@@ -1,0 +1,48 @@
+<!-- Contas do Casal -->
+<div class="pane" id="pane-history">
+  <div class="filter-row">
+    <select id="filtMes"></select>
+    <select id="filtAno"></select>
+    <select id="filtResp">
+      <option value="">Todos os responsáveis</option>
+      <option value="Afonso">Afonso</option>
+      <option value="Mariana">Mariana</option>
+      <option value="Emprestimo">Empréstimo</option>
+      <option value="Casal">Casal</option>
+    </select>
+  </div>
+  <div class="filter-row" style="margin-top: 6px">
+    <select id="filtCat" onchange="renderHistoryFilter()">
+      <option value="">Todas as categorias</option>
+    </select>
+    <select id="filtTipo" onchange="renderHistoryFilter()">
+      <option value="">Despesas e receitas</option>
+      <option value="Despesa">Só despesas</option>
+      <option value="Receita">Só receitas</option>
+    </select>
+  </div>
+  <div style="display: flex; gap: 6px; margin-bottom: 10px; align-items: center">
+    <button class="plan-pill active" id="filtStatusTodos" onclick="setFiltStatus('todos')">Todos</button>
+    <button class="plan-pill" id="filtStatusPago" onclick="setFiltStatus('pago')">
+      <i data-lucide="check-circle-2" style="width:12px;height:12px;vertical-align:middle;margin-right:3px"></i>Pagos
+    </button>
+    <button class="plan-pill" id="filtStatusAPagar" onclick="setFiltStatus('apagar')">
+      <i data-lucide="clock" style="width:12px;height:12px;vertical-align:middle;margin-right:3px"></i>A Pagar
+    </button>
+    <button class="plan-pill" id="btnHistSort" onclick="toggleHistSort()" style="margin-left:auto" title="Ordenar por data">
+      <i data-lucide="arrow-down" id="sortIcon" style="width:12px;height:12px;vertical-align:middle"></i> Data
+    </button>
+  </div>
+  <div style="margin-bottom: 12px; position: relative">
+    <input
+      type="text"
+      id="filtBusca"
+      class="form-control"
+      placeholder="Pesquisar descrição, categoria, fornecedor..."
+      oninput="renderHistoryFilter()"
+      style="padding-left: 16px; font-size: 14px"
+    />
+  </div>
+  <div id="histSummary"></div>
+  <div id="histContent"><div class="loader">Buscando lançamentos</div></div>
+</div>

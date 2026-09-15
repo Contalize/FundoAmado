@@ -1,0 +1,51 @@
+<!-- 💌 Módulo Wedding Planner: Convidados (RSVP) -->
+<div class="pane" id="pane-guests">
+  <div class="kpi-grid">
+    <div class="kpi">
+      <div class="kpi-label">Lista Total</div>
+      <div class="kpi-val" id="kpiTotalConv">0</div>
+      <div class="kpi-sub">Adultos + Crianças</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Confirmados</div>
+      <div class="kpi-val" id="kpiConfConv" style="color: var(--casal)">0</div>
+      <div class="kpi-sub">Presença Garantida</div>
+    </div>
+    <div class="kpi full" style="background: var(--purple-bg); color: var(--purple)">
+      <div class="kpi-label">Custo Atual por Convidado</div>
+      <div class="kpi-val" id="kpiCustoConv">R$ 0,00</div>
+      <div class="kpi-sub">Total Gasto (Casamento) ÷ Confirmados</div>
+    </div>
+  </div>
+
+  <button
+    class="btn-submit"
+    style="margin-bottom: 16px"
+    onclick="document.getElementById('modalConvidado').classList.add('open')"
+  >
+    + Adicionar Grupo/Família
+  </button>
+
+  <div class="filter-row" style="margin-bottom: 8px">
+    <select class="filter-sel" id="filtConvStatus" onchange="renderGuests(_totalCasamentoCache)">
+      <option value="">📋 Todos os status</option>
+      <option value="Confirmado">✅ Confirmados</option>
+      <option value="Pendente">⏳ Pendentes</option>
+      <option value="Recusado">❌ Recusados</option>
+    </select>
+  </div>
+  <div style="margin-bottom: 12px">
+    <input
+      type="text"
+      id="filtConvBusca"
+      class="form-control"
+      placeholder="Pesquisar por nome do grupo/família..."
+      oninput="renderGuests(_totalCasamentoCache)"
+    />
+  </div>
+
+  <div class="card">
+    <div class="card-title">Famílias e Convidados</div>
+    <div id="listaConvidados"><div class="loader">Carregando convidados...</div></div>
+  </div>
+</div>

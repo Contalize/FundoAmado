@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>💰 Finanças ERP — Afonso & Mariana</title>
+    <meta name="description" content="ERP pessoal — Rotina, Casamento e Reforma" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <?!= include('Styles'); ?>
+  </head>
+  <body>
+    <!-- ── SVG Liquid Glass Filters ─────────────────────────────── -->
+    <svg style="position: absolute; width: 0; height: 0; overflow: hidden" aria-hidden="true">
+      <defs>
+        <!-- Liquid distortion — gentle wave for card surfaces -->
+        <filter
+          id="lg"
+          x="-5%"
+          y="-5%"
+          width="110%"
+          height="110%"
+          color-interpolation-filters="sRGB"
+        >
+          <feTurbulence
+            type="fractalNoise"
+            baseFrequency="0.009 0.011"
+            numOctaves="2"
+            seed="5"
+            result="noise"
+          />
+          <feDisplacementMap
+            in="SourceGraphic"
+            in2="noise"
+            scale="4"
+            xChannelSelector="R"
+            yChannelSelector="G"
+            result="displaced"
+          />
+          <feComposite in="displaced" in2="SourceGraphic" operator="in" />
+        </filter>
+        <!-- Stronger distortion — for modals / featured cards -->
+        <filter
+          id="lg2"
+          x="-8%"
+          y="-8%"
+          width="116%"
+          height="116%"
+          color-interpolation-filters="sRGB"
+        >
+          <feTurbulence
+            type="fractalNoise"
+            baseFrequency="0.007 0.009"
+            numOctaves="3"
+            seed="12"
+            result="noise"
+          />
+          <feDisplacementMap
+            in="SourceGraphic"
+            in2="noise"
+            scale="6"
+            xChannelSelector="R"
+            yChannelSelector="G"
+            result="displaced"
+          />
+          <feComposite in="displaced" in2="SourceGraphic" operator="in" />
+        </filter>
+        <!-- Chromatic aberration edges -->
+        <filter id="lg-chroma" x="-5%" y="-5%" width="110%" height="110%">
+          <feColorMatrix
+            type="matrix"
+            values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7"
+            result="edge"
+          />
+          <feComposite in="SourceGraphic" in2="edge" operator="over" />
+        </filter>
+      </defs>
+    </svg>
+
+    <!-- Login Screen -->
+    <div id="loginScreen" class="login-screen">
+      <form id="loginForm" class="card login-card">
+        <div class="login-title">💰 Finanças do Casal</div>
+        <div class="login-subtitle">Entre com seu e-mail e senha</div>
+        <div class="form-group">
+          <label class="form-label" for="loginEmail">E-mail</label>
+          <input
+            type="email"
+            id="loginEmail"
+            class="form-control"
+            autocomplete="username"
+            required
+          />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="loginPassword">Senha</label>
+          <input
+            type="password"
+            id="loginPassword"
+            class="form-control"
+            autocomplete="current-password"
+            required
+          />
+        </div>
+        <p id="loginError" class="login-error" style="display: none"></p>
+        <button type="submit" id="loginSubmitBtn" class="btn-submit">Entrar</button>
+      </form>
+    </div>
+
+    <div id="app" style="display: flex; height: 100vh; flex-direction: column">
+      <!-- Header -->
+      <div class="header">
+        <div class="header-left">
+          <h1>💰 Finanças do Casal</h1>
+          <div class="period" id="headerPeriod">Carregando...</div>
+        </div>
+        <div class="header-right">
+          <div id="headerSaldo"></div>
+          <div class="header-badge" id="headerBadge"></div>
+        </div>
+      </div>
+
+      <div class="content" id="mainContent">
+        <?!= include('ViewDashboard'); ?> <?!= include('ViewHistorico'); ?> <?!=
+        include('ViewProjetos'); ?> <?!= include('ViewOrcamento'); ?> <?!=
+        include('ViewFormulario'); ?> <?!= include('ViewConvites'); ?> <?!= include('ViewTarefas');
+        ?>
+      </div>
+
+      <!-- Tab Bar -->
+      <div class="tab-bar">
+        <button class="tab-item active" id="tab-dashboard" onclick="switchTab('dashboard')">
+          <i data-lucide="layout-dashboard" class="icon"></i><span class="label">Início</span>
+        </button>
+        <button class="tab-item" id="tab-history" onclick="switchTab('history')">
+          <i data-lucide="credit-card" class="icon"></i><span class="label">Contas</span>
+        </button>
+        <button class="tab-item" id="tab-projects" onclick="switchTab('projects')">
+          <i data-lucide="folder-kanban" class="icon"></i><span class="label">Projetos</span>
+        </button>
+        <div class="tab-add-wrap">
+          <button class="tab-add" onclick="openQuickAdd()">
+            <i data-lucide="plus" class="icon"></i>
+          </button>
+        </div>
+        <button class="tab-item" id="tab-budget" onclick="switchTab('budget')">
+          <i data-lucide="calendar" class="icon"></i><span class="label">Planei.</span>
+        </button>
+        <button class="tab-item" id="tab-tarefas" onclick="switchTab('tarefas')">
+          <i data-lucide="check-square" class="icon"></i><span class="label">Tarefas</span>
+        </button>
+        <button class="tab-item" id="tab-guests" onclick="switchTab('guests')">
+          <i data-lucide="mail" class="icon"></i><span class="label">Convites</span>
+        </button>
+      </div>
+    </div>
+
+    <?!= include('Modais'); ?> <?!= include('Scripts'); ?>
+    <script>
+      window.__WEBAPP_URL__ = '<?!= ScriptApp.getService().getUrl() ?>';
+    </script>
+    <?!= include('PWA'); ?>
+    <script>
+      function _showErr(msg) {
+        var d = document.getElementById('_errBanner');
+        if (!d) {
+          d = document.createElement('div');
+          d.id = '_errBanner';
+          d.style.cssText =
+            'position:fixed;bottom:84px;left:8px;right:8px;background:#1e1b2e;color:#f87171;border:1px solid #f87171;border-radius:12px;padding:12px 14px;z-index:99999;font:12px/1.5 monospace;white-space:pre-wrap;max-height:200px;overflow:auto;box-shadow:0 8px 32px rgba(0,0,0,.4)';
+          d.onclick = function () {
+            d.remove();
+          };
+          document.body.appendChild(d);
+        }
+        d.textContent += msg + '\n';
+      }
+      window.onerror = function (msg, src, line, col, err) {
+        _showErr(
+          '❌ ' +
+            msg +
+            '\n   Linha ' +
+            line +
+            ':' +
+            col +
+            (err && err.stack ? '\n' + err.stack.split('\n').slice(0, 3).join('\n') : '')
+        );
+        return false;
+      };
+      window.onunhandledrejection = function (e) {
+        _showErr('❌ Promise: ' + (e.reason && e.reason.message ? e.reason.message : e.reason));
+      };
+      try {
+        lucide.createIcons();
+      } catch (e) {
+        console.warn('Lucide:', e);
+      }
+    </script>
+  </body>
+</html>

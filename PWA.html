@@ -1,0 +1,37 @@
+<script>
+  /**
+   * 📱 Módulo PWA - Injeção Dinâmica
+   * Transforma o Google Apps Script App num Aplicativo Instalável (iOS e Android).
+   * O manifest é servido pelo próprio doGet (?page=manifest) — ver renderManifest_() em Código.gs.
+   */
+  (function initPWA() {
+    const iconUrl = 'https://ui-avatars.com/api/?name=A+M&background=0071E3&color=fff&size=192';
+
+    // 1. Injeta a tag do Manifest no <head>, apontando para o endpoint real do Web App
+    const linkManifest = document.createElement('link');
+    linkManifest.rel = 'manifest';
+    linkManifest.href = window.__WEBAPP_URL__ + '?page=manifest';
+    document.head.appendChild(linkManifest);
+
+    // 2. Injeta Meta-Tags Nativas Específicas para Apple (iOS Safari)
+    const metaTags = [
+      { name: 'apple-mobile-web-app-capable', content: 'yes' },
+      { name: 'apple-mobile-web-app-status-bar-style', content: 'black-translucent' },
+      { name: 'apple-mobile-web-app-title', content: 'Finanças Casal' },
+      { name: 'theme-color', content: '#0071E3' },
+    ];
+
+    metaTags.forEach((tag) => {
+      let el = document.createElement('meta');
+      el.name = tag.name;
+      el.content = tag.content;
+      document.head.appendChild(el);
+    });
+
+    // Ícone nativo para Apple (O que aparece no ecrã principal do iPhone)
+    const appleIcon = document.createElement('link');
+    appleIcon.rel = 'apple-touch-icon';
+    appleIcon.href = iconUrl;
+    document.head.appendChild(appleIcon);
+  })();
+</script>

@@ -1,0 +1,39 @@
+<!-- Planejamento do Casal -->
+<div class="pane" id="pane-budget">
+  <div class="plan-pill-bar" id="planPillBar">
+    <button class="plan-pill active" id="pill-fixos" onclick="switchPlanTab('fixos')">
+      📅 Fixos
+    </button>
+    <button class="plan-pill" id="pill-orcamento" onclick="switchPlanTab('orcamento')">
+      📊 Orçamento
+    </button>
+    <button class="plan-pill" id="pill-metas" onclick="switchPlanTab('metas')">🎯 Metas</button>
+    <button class="plan-pill" id="pill-calendario" onclick="switchPlanTab('calendario')">
+      🗓️ Agenda
+    </button>
+    <button class="plan-pill" id="pill-tendencias" onclick="switchPlanTab('tendencias')">
+      📈 Tendências
+    </button>
+  </div>
+
+  <div id="planFixos" class="plan-section">
+    <div id="fixosContent"><div class="loader">Carregando...</div></div>
+  </div>
+  <div id="planOrcamento" class="plan-section" style="display: none">
+    <div class="period-sel" style="margin-bottom:8px">
+      <select id="orcMes" onchange="loadOrcVsReal()"></select>
+      <select id="orcAno" onchange="loadOrcVsReal()"></select>
+      <button class="btn-refresh" onclick="loadOrcVsReal()">↻</button>
+    </div>
+    <div id="orcContent"><div class="loader">Carregando...</div></div>
+  </div>
+  <div id="planMetas" class="plan-section" style="display: none">
+    <div id="metasContent"><div class="loader">Carregando...</div></div>
+  </div>
+  <div id="planCalendario" class="plan-section" style="display: none">
+    <div id="calendarioContent"><div class="loader">Carregando...</div></div>
+  </div>
+  <div id="planTendencias" class="plan-section" style="display: none">
+    <div id="tendenciasContent"><div class="loader">Carregando...</div></div>
+  </div>
+</div>

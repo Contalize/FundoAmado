@@ -1,0 +1,1495 @@
+<!-- Modal: Editar Orçamento Mensal -->
+<div class="modal-overlay" id="modalEditOrcamento" onclick="if(event.target===this)this.classList.remove('open')">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <button class="modal-close" aria-label="Fechar" onclick="this.closest('.modal-overlay').classList.remove('open')">
+      <i data-lucide="x"></i>
+    </button>
+    <div class="modal-title"><i data-lucide="pencil-line"></i> Editar Orçamento Mensal</div>
+    <p style="font-size:12px;color:var(--grey);margin:-4px 0 14px">Valores aplicados a todos os meses até alterar novamente.</p>
+    <div id="editOrcRows" style="max-height:60vh;overflow-y:auto;padding-right:4px"></div>
+    <button class="btn-submit" style="margin-top:12px" onclick="saveOrcamentoModal()">
+      <i data-lucide="save" style="width:15px;height:15px;vertical-align:middle;margin-right:6px"></i>Salvar Orçamento
+    </button>
+  </div>
+</div>
+
+<!-- Modal: Marcar Como Pago -->
+<div class="modal-overlay" id="modalMarcarPago" onclick="if(event.target===this)this.classList.remove('open')">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <button class="modal-close" aria-label="Fechar" onclick="this.closest('.modal-overlay').classList.remove('open')">
+      <i data-lucide="x"></i>
+    </button>
+    <div class="modal-title"><i data-lucide="check-circle-2"></i> Marcar como Pago</div>
+    <p id="mmpDesc" style="font-size:13px;color:var(--grey);margin-bottom:16px;margin-top:-4px"></p>
+    <div class="form-group">
+      <label class="form-label" for="mmpData">Data do pagamento</label>
+      <input type="date" class="form-control" id="mmpData" />
+    </div>
+    <button class="btn-submit" onclick="confirmarMarcarPago()">
+      <i data-lucide="check-circle-2" style="width:15px;height:15px;vertical-align:middle;margin-right:6px"></i>Confirmar Pagamento
+    </button>
+  </div>
+</div>
+
+<!-- Modal: Registrar Acerto de Contas -->
+<div class="modal-overlay" id="modalAcerto" onclick="if(event.target===this)this.classList.remove('open')">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <button class="modal-close" aria-label="Fechar" onclick="this.closest('.modal-overlay').classList.remove('open')">
+      <i data-lucide="x"></i>
+    </button>
+    <div class="modal-title"><i data-lucide="handshake"></i> <span id="modalAcertoTitle">Registrar Acerto de Contas</span></div>
+    <p style="font-size:12px;color:var(--grey);margin:-4px 0 14px">Registra que uma pessoa transferiu dinheiro à outra para quitar o saldo. Não entra nas despesas do mês.</p>
+    <div class="form-group">
+      <label class="form-label" for="acertoDe">Quem pagou</label>
+      <select class="form-control" id="acertoDe">
+        <option value="Afonso">Afonso</option>
+        <option value="Mariana">Mariana</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="acertoValor">Valor</label>
+      <input type="number" step="0.01" min="0.01" class="form-control" id="acertoValor" placeholder="0,00" />
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="acertoObs">Observação (opcional)</label>
+      <input type="text" class="form-control" id="acertoObs" placeholder="Ex: Transferência via Pix" />
+    </div>
+    <button class="btn-submit" onclick="confirmarAcerto()">
+      <i data-lucide="handshake" style="width:15px;height:15px;vertical-align:middle;margin-right:6px"></i>Registrar Acerto
+    </button>
+  </div>
+</div>
+
+<!-- Modal: Editar Projeto -->
+<div class="modal-overlay" id="modalEditProjeto" onclick="if(event.target===this)this.classList.remove('open')">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <button class="modal-close" aria-label="Fechar" onclick="this.closest('.modal-overlay').classList.remove('open')">
+      <i data-lucide="x"></i>
+    </button>
+    <div class="modal-title"><i data-lucide="pencil-line"></i> <span id="modalProjTitle">Editar Projeto</span></div>
+    <div class="form-group">
+      <label class="form-label" for="projNome">Nome</label>
+      <input type="text" class="form-control" id="projNome" />
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="projOrcamento">Orçamento total</label>
+      <input type="number" step="0.01" min="0" class="form-control" id="projOrcamento" />
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="projPrazo">Prazo (opcional)</label>
+      <input type="date" class="form-control" id="projPrazo" />
+    </div>
+    <button class="btn-submit" onclick="confirmarEditProjeto()">
+      <i data-lucide="save" style="width:15px;height:15px;vertical-align:middle;margin-right:6px"></i>Salvar Projeto
+    </button>
+  </div>
+</div>
+
+<!-- Modal: Cadastro de Convidados -->
+<div
+  class="modal-overlay"
+  id="modalConvidado"
+  onclick="if (event.target === this) this.classList.remove('open');"
+>
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <button
+      class="modal-close"
+      aria-label="Fechar"
+      onclick="this.closest('.modal-overlay').classList.remove('open')"
+    >
+      <i data-lucide="x"></i>
+    </button>
+    <div class="modal-title"><i data-lucide="mail-plus"></i> Adicionar Convidados</div>
+    <div class="form-group">
+      <label class="form-label" for="convNome">Nome do Grupo ou Família</label>
+      <input
+        type="text"
+        class="form-control"
+        id="convNome"
+        placeholder="Ex: Família Silva, Tio João..."
+      />
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="convLado">De quem são os convidados?</label>
+      <select class="form-control" id="convLado">
+        <option value="Em Comum">Casal (Em Comum)</option>
+        <option value="Afonso">Afonso</option>
+        <option value="Mariana">Mariana</option>
+      </select>
+    </div>
+    <div style="display: flex; gap: 10px; margin-bottom: 18px">
+      <div style="flex: 1">
+        <label class="form-label" for="convAdultos">Adultos</label>
+        <input type="number" class="form-control" id="convAdultos" value="2" min="1" />
+      </div>
+      <div style="flex: 1">
+        <label class="form-label" for="convCriancas">Crianças</label>
+        <input type="number" class="form-control" id="convCriancas" value="0" min="0" />
+      </div>
+    </div>
+    <button class="btn-submit" onclick="salvarConvidado()">Salvar na Lista</button>
+  </div>
+</div>
+
+<!-- Modal: Quick Add -->
+<div class="modal-overlay" id="modalQuickAdd" onclick="if (event.target === this) closeQuickAdd();">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <button
+      class="modal-close"
+      aria-label="Fechar"
+      onclick="this.closest('.modal-overlay').classList.remove('open')"
+    >
+      <i data-lucide="x"></i>
+    </button>
+    <div class="modal-title"><i data-lucide="sparkles"></i> O que deseja registrar?</div>
+    <div class="qa-grid">
+      <button
+        class="qa-card"
+        onclick="
+          closeQuickAdd();
+          switchTab('add');
+        "
+      >
+        <div class="qa-icon" style="background: var(--teal-lt); color: var(--teal)">
+          <i data-lucide="banknote"></i>
+        </div>
+        <div class="qa-label">Despesa</div>
+        <div class="qa-sub">Lançar despesa do casal</div>
+      </button>
+      <button
+        class="qa-card"
+        onclick="
+          closeQuickAdd();
+          openCotacaoModal();
+        "
+      >
+        <div class="qa-icon" style="background: var(--purple-bg); color: var(--purple)">
+          <i data-lucide="clipboard-list"></i>
+        </div>
+        <div class="qa-label">Cotação</div>
+        <div class="qa-sub">Comparar fornecedores</div>
+      </button>
+      <button
+        class="qa-card"
+        onclick="
+          closeQuickAdd();
+          document.getElementById('modalConvidado').classList.add('open');
+        "
+      >
+        <div class="qa-icon" style="background: var(--mariana-bg); color: var(--mariana)">
+          <i data-lucide="mail-plus"></i>
+        </div>
+        <div class="qa-label">Convidado</div>
+        <div class="qa-sub">Lista de presença</div>
+      </button>
+      <button
+        class="qa-card"
+        onclick="
+          closeQuickAdd();
+          abrirModalTarefa();
+        "
+      >
+        <div class="qa-icon" style="background: var(--casal-bg); color: var(--casal)">
+          <i data-lucide="check-square"></i>
+        </div>
+        <div class="qa-label">Tarefa</div>
+        <div class="qa-sub">Checklist do projeto</div>
+      </button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- Modal: Categoria Picker -->
+<div
+  class="modal-overlay"
+  id="modalCatPicker"
+  onclick="if (event.target === this) closeCatPicker();"
+>
+  <div class="modal" style="max-height: 90vh; display: flex; flex-direction: column">
+    <div class="modal-handle"></div>
+    <button class="modal-close" aria-label="Fechar" onclick="closeCatPicker()">
+      <i data-lucide="x"></i>
+    </button>
+    <div class="modal-title"><i data-lucide="tag"></i> Categoria</div>
+    <div class="form-group" style="margin-bottom: 10px; flex-shrink: 0">
+      <input
+        type="text"
+        id="catSearch"
+        class="form-control"
+        placeholder="🔍 Buscar categoria..."
+        oninput="filterCatPicker()"
+        style="padding: 12px 14px; font-size: 14px"
+      />
+    </div>
+    <div id="catPickerList" style="overflow-y: auto; flex: 1; padding-right: 2px"></div>
+    <div style="flex-shrink: 0">
+      <div style="display: flex; gap: 8px; margin-bottom: 8px">
+        <button type="button" class="new-cat-btn" style="flex: 1; width: auto" onclick="showNewCatForm()">
+          <i data-lucide="plus-circle" style="width: 15px; height: 15px"></i> Nova Categoria
+        </button>
+        <button type="button" class="new-cat-btn" id="btnCatManage" style="flex: 1; width: auto" onclick="toggleCatManageMode()">
+          <i data-lucide="settings-2" style="width: 15px; height: 15px"></i> Gerir
+        </button>
+      </div>
+      <div id="newCatForm" style="display: none; margin-top: 12px">
+        <div class="form-group">
+          <label class="form-label">Nome da nova categoria</label>
+          <input
+            type="text"
+            id="newCatName"
+            class="form-control"
+            placeholder="Ex: Moradia - IPTU, Reforma - Marcenaria..."
+          />
+        </div>
+        <div class="form-group" style="margin-bottom: 12px">
+          <label class="form-label">Tipo (Nível 1)</label>
+          <select id="newCatNivel1" class="form-control">
+            <option>Despesa Fixa</option>
+            <option>Alimentação</option>
+            <option>Transporte</option>
+            <option>Saúde</option>
+            <option>Lazer</option>
+            <option>Vestuário</option>
+            <option>Assinaturas</option>
+            <option>Poupança</option>
+            <option>Educação</option>
+            <option>Cuidados</option>
+            <option>Pets</option>
+            <option>Casamento</option>
+            <option>Reforma</option>
+            <option>Empréstimo</option>
+            <option>Investimento</option>
+            <option>Receita</option>
+            <option>Outros</option>
+          </select>
+        </div>
+        <button class="btn-submit" style="margin-top: 4px" onclick="submitNewCat()">
+          Salvar e Selecionar
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Nova Cotação -->
+<div class="modal-overlay" id="modalCotacao" onclick="closeCotacaoModal(event)">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <button
+      class="modal-close"
+      aria-label="Fechar"
+      onclick="this.closest('.modal-overlay').classList.remove('open')"
+    >
+      <i data-lucide="x"></i>
+    </button>
+    <div class="modal-title"><i data-lucide="clipboard-list"></i> Nova Cotação</div>
+    <div class="form-group">
+      <label class="form-label" for="cotFornecedor">Fornecedor</label>
+      <input type="text" class="form-control" id="cotFornecedor" placeholder="Nome do fornecedor" />
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="cotDescricao">Descrição do Serviço/Produto</label>
+      <input
+        type="text"
+        class="form-control"
+        id="cotDescricao"
+        placeholder="Ex: Buffet 120 pessoas, Porcelanato 60x60..."
+      />
+    </div>
+    <div class="form-group">
+      <label class="form-label"
+        >Grupo / Item
+        <span style="font-weight: 400; color: var(--grey); font-size: 12px"
+          >(agrupa cotações para comparar)</span
+        ></label
+      >
+      <input
+        type="text"
+        class="form-control"
+        id="cotGrupo"
+        placeholder="Ex: Mármore Cozinha, Buffet, Lembrancinhas..."
+      />
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="cotCC">Projeto</label>
+      <select class="form-control" id="cotCC">
+        <option value="CC_CASAMENTO">💍 Casamento</option>
+        <option value="CC_REFORMA">🏗️ Reforma</option>
+        <option value="CC_LUA_DE_MEL">🌴 Lua de Mel</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="cotCat">Categoria</label>
+      <input
+        type="text"
+        class="form-control"
+        id="cotCat"
+        list="cotCatList"
+        placeholder="Ex: Casamento - Lembranças"
+      />
+      <datalist id="cotCatList"></datalist>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="cotValor">Valor Cotado (R$)</label>
+      <input
+        type="number"
+        class="form-control"
+        id="cotValor"
+        placeholder="0,00"
+        min="0"
+        step="0.01"
+        inputmode="decimal"
+      />
+    </div>
+    <button class="btn-submit" onclick="salvarCotacao()">Registrar Cotação</button>
+  </div>
+</div>
+
+<!-- Modal: Nova Provisão / Lançamento Futuro -->
+<div
+  class="modal-overlay"
+  id="modalProvisao"
+  onclick="if (event.target === this) this.classList.remove('open');"
+>
+  <div class="modal" style="max-width: 420px">
+    <div class="modal-handle"></div>
+    <button
+      class="modal-close"
+      aria-label="Fechar"
+      onclick="this.closest('.modal-overlay').classList.remove('open')"
+    >
+      <i data-lucide="x"></i>
+    </button>
+    <div class="modal-title"><i data-lucide="calendar-plus"></i> Nova Provisão</div>
+    <div class="form-group">
+      <label class="form-label" for="provDesc">O que precisa ser pago?</label>
+      <input
+        type="text"
+        class="form-control"
+        id="provDesc"
+        placeholder="Ex: Sinal do buffet, Passagens lua de mel..."
+      />
+    </div>
+    <div style="display: flex; gap: 10px; margin-bottom: 20px">
+      <div style="flex: 1">
+        <label class="form-label" for="provValor">Valor (R$)</label>
+        <input
+          type="number"
+          class="form-control"
+          id="provValor"
+          placeholder="0,00"
+          min="0"
+          step="0.01"
+          inputmode="decimal"
+        />
+      </div>
+      <div style="flex: 1">
+        <label class="form-label" for="provData">Data Prevista</label>
+        <input type="date" class="form-control" id="provData" />
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="provCC">Projeto</label>
+      <select class="form-control" id="provCC">
+        <option value="CC_ROTINA">🏠 Rotina</option>
+        <option value="CC_CASAMENTO">💍 Casamento</option>
+        <option value="CC_REFORMA">🏗️ Reforma</option>
+        <option value="CC_LUA_DE_MEL">🌴 Lua de Mel</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="provCat">Categoria <span>(opcional)</span></label>
+      <input
+        type="text"
+        class="form-control"
+        id="provCat"
+        list="cotCatList"
+        placeholder="Categoria"
+      />
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="provResp">Responsável</label>
+      <select class="form-control" id="provResp">
+        <option value="Casal">Casal (Ambos)</option>
+        <option value="Afonso">Afonso</option>
+        <option value="Mariana">Mariana</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="provObs">Observação <span>(opcional)</span></label>
+      <input type="text" class="form-control" id="provObs" placeholder="Notas..." />
+    </div>
+    <button class="btn-submit" onclick="salvarProvisao()">Salvar Provisão</button>
+  </div>
+</div>
+
+<!-- Modal: Editar Cotação -->
+<div
+  class="modal-overlay"
+  id="modalEditCotacao"
+  onclick="if (event.target === this) this.classList.remove('open');"
+>
+  <div class="modal" style="max-width: 400px">
+    <div class="modal-handle"></div>
+    <button
+      class="modal-close"
+      aria-label="Fechar"
+      onclick="this.closest('.modal-overlay').classList.remove('open')"
+    >
+      <i data-lucide="x"></i>
+    </button>
+    <div class="modal-title"><i data-lucide="edit-3"></i> Editar Cotação</div>
+    <input type="hidden" id="editCotId" />
+    <div class="form-group">
+      <label class="form-label" for="editCotFornecedor">Fornecedor</label>
+      <input
+        type="text"
+        class="form-control"
+        id="editCotFornecedor"
+        placeholder="Nome do fornecedor"
+      />
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="editCotDescricao">Descrição</label>
+      <input
+        type="text"
+        class="form-control"
+        id="editCotDescricao"
+        placeholder="Descrição do serviço"
+      />
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="editCotGrupo">Grupo / Item</label>
+      <input
+        type="text"
+        class="form-control"
+        id="editCotGrupo"
+        placeholder="Ex: Mármore Cozinha, Buffet..."
+      />
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="editCotCat">Categoria</label>
+      <input
+        type="text"
+        class="form-control"
+        id="editCotCat"
+        list="cotCatList"
+        placeholder="Categoria"
+      />
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="editCotValor">Valor (R$)</label>
+      <input
+        type="number"
+        class="form-control"
+        id="editCotValor"
+        placeholder="0,00"
+        min="0"
+        step="0.01"
+        inputmode="decimal"
+      />
+    </div>
+    <button class="btn-submit" onclick="salvarEdicaoCotacao()">Salvar Alterações</button>
+  </div>
+</div>
+
+<!-- Modal: Editar Lançamento -->
+<div
+  class="modal-overlay"
+  id="modalEditLancamento"
+  onclick="if (event.target === this) this.classList.remove('open');"
+>
+  <div class="modal" style="max-width: 440px">
+    <div class="modal-handle"></div>
+    <button
+      class="modal-close"
+      aria-label="Fechar"
+      onclick="this.closest('.modal-overlay').classList.remove('open')"
+    >
+      <i data-lucide="x"></i>
+    </button>
+    <div class="modal-title"><i data-lucide="edit-3"></i> Editar Lançamento</div>
+    <input type="hidden" id="editLancId" />
+    <div style="display: flex; gap: 10px; margin-bottom: 16px">
+      <div style="flex: 1">
+        <label class="form-label" for="editLancData">Data</label>
+        <input type="date" class="form-control" id="editLancData" />
+      </div>
+      <div style="flex: 1">
+        <label class="form-label" for="editLancTipo">Tipo</label>
+        <select class="form-control" id="editLancTipo">
+          <option value="Despesa">Despesa</option>
+          <option value="Receita">Receita</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="editLancDesc">Descrição</label>
+      <input
+        type="text"
+        class="form-control"
+        id="editLancDesc"
+        placeholder="Descrição do lançamento"
+      />
+    </div>
+    <div style="display: flex; gap: 10px; margin-bottom: 16px">
+      <div style="flex: 1">
+        <label class="form-label" for="editLancValor">Valor (R$)</label>
+        <input
+          type="number"
+          class="form-control"
+          id="editLancValor"
+          min="0"
+          step="0.01"
+          inputmode="decimal"
+        />
+      </div>
+      <div style="flex: 1">
+        <label class="form-label" for="editLancResp">Responsável</label>
+        <select class="form-control" id="editLancResp">
+          <option value="Afonso">Afonso</option>
+          <option value="Mariana">Mariana</option>
+          <option value="Casal">Casal</option>
+          <option value="Emprestimo">Empréstimo</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="editLancCat">Categoria</label>
+      <input
+        type="text"
+        class="form-control"
+        id="editLancCat"
+        list="catList"
+        placeholder="Categoria"
+      />
+      <datalist id="catList"></datalist>
+    </div>
+    <div style="display: flex; gap: 10px; margin-bottom: 16px">
+      <div style="flex: 1">
+        <label class="form-label" for="editLancForma">Forma Pagamento</label>
+        <input
+          type="text"
+          class="form-control"
+          id="editLancForma"
+          list="editLancFormaList"
+          placeholder="Forma"
+        />
+        <datalist id="editLancFormaList">
+          <option value="Pix"></option>
+          <option value="Débito"></option>
+          <option value="Crédito"></option>
+          <option value="Dinheiro"></option>
+          <option value="Boleto"></option>
+          <option value="Débito Automático"></option>
+        </datalist>
+      </div>
+      <div style="flex: 1">
+        <label class="form-label" for="editLancCC">Projeto</label>
+        <select class="form-control" id="editLancCC">
+          <option value="CC_ROTINA">🏠 Rotina</option>
+          <option value="CC_CASAMENTO">💍 Casamento</option>
+          <option value="CC_REFORMA">🏗️ Reforma</option>
+          <option value="CC_LUA_DE_MEL">🌴 Lua de Mel</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="editLancConta">Conta</label>
+      <input
+        type="text"
+        class="form-control"
+        id="editLancConta"
+        list="contaList"
+        placeholder="Conta"
+      />
+    </div>
+    <div class="form-group">
+      <label class="form-label"
+        >Fornecedor
+        <span style="color: var(--grey); font-weight: 400; font-size: 12px">(opcional)</span></label
+      >
+      <input type="text" class="form-control" id="editLancFornecedor" placeholder="Fornecedor" />
+    </div>
+    <div style="display: flex; gap: 10px; margin-bottom: 16px">
+      <div style="flex: 1">
+        <label class="form-label"
+          >📅 Data Pagamento
+          <span style="color: var(--grey); font-weight: 400; font-size: 11px"
+            >(quando saiu da conta)</span
+          ></label
+        >
+        <input type="date" class="form-control" id="editLancDataPagamento" />
+      </div>
+      <div style="flex: 1">
+        <label class="form-label" for="editLancStatusPagamento">Status Pagamento</label>
+        <select class="form-control" id="editLancStatusPagamento">
+          <option value="Pago">✅ Pago</option>
+          <option value="A Pagar">🟡 A Pagar</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label"
+        >Observação
+        <span style="color: var(--grey); font-weight: 400; font-size: 12px">(opcional)</span></label
+      >
+      <input type="text" class="form-control" id="editLancObs" placeholder="Notas" />
+    </div>
+    <button class="btn-submit" onclick="salvarEdicaoLancamento()">Salvar Alterações</button>
+  </div>
+</div>
+
+<!-- Modal: Editar Provisão -->
+<div
+  class="modal-overlay"
+  id="modalEditProvisao"
+  onclick="if (event.target === this) this.classList.remove('open');"
+>
+  <div class="modal" style="max-width: 420px">
+    <div class="modal-handle"></div>
+    <button
+      class="modal-close"
+      aria-label="Fechar"
+      onclick="this.closest('.modal-overlay').classList.remove('open')"
+    >
+      <i data-lucide="x"></i>
+    </button>
+    <div class="modal-title"><i data-lucide="edit-3"></i> Editar Provisão</div>
+    <input type="hidden" id="editProvId" />
+    <div class="form-group">
+      <label class="form-label" for="editProvDesc">O que precisa ser pago?</label>
+      <input type="text" class="form-control" id="editProvDesc" placeholder="Descrição" />
+    </div>
+    <div style="display: flex; gap: 10px; margin-bottom: 16px">
+      <div style="flex: 1">
+        <label class="form-label" for="editProvValor">Valor (R$)</label>
+        <input
+          type="number"
+          class="form-control"
+          id="editProvValor"
+          min="0"
+          step="0.01"
+          inputmode="decimal"
+        />
+      </div>
+      <div style="flex: 1">
+        <label class="form-label" for="editProvData">Data Prevista</label>
+        <input type="date" class="form-control" id="editProvData" />
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="editProvCC">Projeto</label>
+      <select class="form-control" id="editProvCC">
+        <option value="CC_ROTINA">🏠 Rotina</option>
+        <option value="CC_CASAMENTO">💍 Casamento</option>
+        <option value="CC_REFORMA">🏗️ Reforma</option>
+        <option value="CC_LUA_DE_MEL">🌴 Lua de Mel</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="editProvResp">Responsável</label>
+      <select class="form-control" id="editProvResp">
+        <option value="Casal">Casal (Ambos)</option>
+        <option value="Afonso">Afonso</option>
+        <option value="Mariana">Mariana</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label"
+        >Categoria
+        <span style="color: var(--grey); font-weight: 400; font-size: 12px">(opcional)</span></label
+      >
+      <input
+        type="text"
+        class="form-control"
+        id="editProvCat"
+        list="cotCatList"
+        placeholder="Categoria"
+      />
+    </div>
+    <div class="form-group">
+      <label class="form-label"
+        >Observação
+        <span style="color: var(--grey); font-weight: 400; font-size: 12px">(opcional)</span></label
+      >
+      <input type="text" class="form-control" id="editProvObs" placeholder="Notas" />
+    </div>
+    <button class="btn-submit" onclick="salvarEdicaoProvisao()">Salvar Alterações</button>
+  </div>
+</div>
+
+<!-- Modal: Editar Recorrente -->
+<div
+  class="modal-overlay"
+  id="modalEditRecorrente"
+  onclick="if (event.target === this) this.classList.remove('open');"
+>
+  <div class="modal" style="max-width: 420px">
+    <div class="modal-handle"></div>
+    <button
+      class="modal-close"
+      aria-label="Fechar"
+      onclick="this.closest('.modal-overlay').classList.remove('open')"
+    >
+      <i data-lucide="x"></i>
+    </button>
+    <div class="modal-title"><i data-lucide="edit-3"></i> <span id="modalRecTitle">Editar Compromisso Fixo</span></div>
+    <input type="hidden" id="editRecId" />
+    <div class="form-group">
+      <label class="form-label" for="editRecDesc">Descrição</label>
+      <input
+        type="text"
+        class="form-control"
+        id="editRecDesc"
+        placeholder="Ex: Financiamento Apartamento"
+      />
+    </div>
+    <div style="display: flex; gap: 10px; margin-bottom: 16px">
+      <div style="flex: 1">
+        <label class="form-label" for="editRecValor">Valor (R$)</label>
+        <input
+          type="number"
+          class="form-control"
+          id="editRecValor"
+          min="0"
+          step="0.01"
+          inputmode="decimal"
+        />
+      </div>
+      <div style="flex: 1">
+        <label class="form-label" for="editRecDia">Dia Vencimento</label>
+        <input type="number" class="form-control" id="editRecDia" min="1" max="31" />
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="editRecCat">Categoria</label>
+      <input
+        type="text"
+        class="form-control"
+        id="editRecCat"
+        list="catList"
+        placeholder="Categoria"
+      />
+    </div>
+    <div style="display: flex; gap: 10px; margin-bottom: 16px">
+      <div style="flex: 1">
+        <label class="form-label" for="editRecForma">Forma Pagamento</label>
+        <input
+          type="text"
+          class="form-control"
+          id="editRecForma"
+          list="editLancFormaList"
+          placeholder="Forma"
+        />
+      </div>
+      <div style="flex: 1">
+        <label class="form-label" for="editRecPct">% Afonso (0–100)</label>
+        <input type="number" class="form-control" id="editRecPct" min="0" max="100" step="10" />
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="editRecConta">Conta</label>
+      <input
+        type="text"
+        class="form-control"
+        id="editRecConta"
+        list="contaList"
+        placeholder="Conta"
+      />
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="editRecCC">Projeto</label>
+      <select class="form-control" id="editRecCC">
+        <option value="CC_ROTINA">🏠 Rotina</option>
+        <option value="CC_CASAMENTO">💍 Casamento</option>
+        <option value="CC_REFORMA">🏗️ Reforma</option>
+        <option value="CC_LUA_DE_MEL">🌴 Lua de Mel</option>
+      </select>
+    </div>
+    <button class="btn-submit" onclick="salvarEdicaoRecorrente()">Salvar Alterações</button>
+  </div>
+</div>
+
+<!-- Modal: Editar Convidado -->
+<div
+  class="modal-overlay"
+  id="modalEditConvidado"
+  onclick="if (event.target === this) this.classList.remove('open');"
+>
+  <div class="modal" style="max-width: 380px">
+    <div class="modal-handle"></div>
+    <button
+      class="modal-close"
+      aria-label="Fechar"
+      onclick="this.closest('.modal-overlay').classList.remove('open')"
+    >
+      <i data-lucide="x"></i>
+    </button>
+    <div class="modal-title"><i data-lucide="edit-3"></i> Editar Convidado</div>
+    <input type="hidden" id="editConvId" />
+    <div class="form-group">
+      <label class="form-label" for="editConvNome">Nome do Grupo ou Família</label>
+      <input
+        type="text"
+        class="form-control"
+        id="editConvNome"
+        placeholder="Ex: Família Silva, Tio João..."
+      />
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="editConvLado">De quem são os convidados?</label>
+      <select class="form-control" id="editConvLado">
+        <option value="Em Comum">Casal (Em Comum)</option>
+        <option value="Afonso">Afonso</option>
+        <option value="Mariana">Mariana</option>
+      </select>
+    </div>
+    <div style="display: flex; gap: 10px; margin-bottom: 18px">
+      <div style="flex: 1">
+        <label class="form-label" for="editConvAdultos">Adultos</label>
+        <input type="number" class="form-control" id="editConvAdultos" min="0" />
+      </div>
+      <div style="flex: 1">
+        <label class="form-label" for="editConvCriancas">Crianças</label>
+        <input type="number" class="form-control" id="editConvCriancas" min="0" />
+      </div>
+    </div>
+    <button class="btn-submit" onclick="salvarEdicaoConvidado()">Salvar Alterações</button>
+  </div>
+</div>
+
+<!-- Modal: Lançar Parcela de Empréstimo/Financiamento -->
+<div
+  class="modal-overlay"
+  id="modalLancarParcela"
+  onclick="if (event.target === this) this.classList.remove('open');"
+>
+  <div class="modal" style="max-width: 400px">
+    <div class="modal-handle"></div>
+    <button
+      class="modal-close"
+      aria-label="Fechar"
+      onclick="this.closest('.modal-overlay').classList.remove('open')"
+    >
+      <i data-lucide="x"></i>
+    </button>
+    <div class="modal-title"><i data-lucide="banknote"></i> Lançar Parcela</div>
+    <input type="hidden" id="lpEmpId" />
+    <div
+      style="
+        background: #e3f2fd;
+        border-radius: 10px;
+        padding: 10px 14px;
+        margin-bottom: 16px;
+        font-size: 13px;
+        color: #1565c0;
+        font-weight: 700;
+      "
+    >
+      🏦 <span id="lpCreador"></span>
+    </div>
+    <div style="display: flex; gap: 10px; margin-bottom: 16px">
+      <div style="flex: 1">
+        <label class="form-label" for="lpValor">Valor da Parcela (R$)</label>
+        <input
+          type="number"
+          class="form-control"
+          id="lpValor"
+          min="0"
+          step="0.01"
+          inputmode="decimal"
+          placeholder="0,00"
+        />
+      </div>
+      <div style="flex: 1">
+        <label class="form-label" for="lpData">Data de Vencimento</label>
+        <input type="date" class="form-control" id="lpData" />
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="lpTipo">Como deseja registrar?</label>
+      <select class="form-control" id="lpTipo">
+        <option value="provisao">📅 Criar como Provisão (lançar depois)</option>
+        <option value="lancamento">💸 Lançar no extrato agora</option>
+      </select>
+    </div>
+    <div
+      style="
+        background: #fff8e1;
+        border-radius: 10px;
+        padding: 10px 12px;
+        font-size: 11px;
+        color: #795548;
+        margin-bottom: 16px;
+      "
+    >
+      💡 <b>Provisão</b>: aparece na seção de lançamentos futuros para você confirmar depois.<br />
+      <b>Extrato agora</b>: leva para o formulário pré-preenchido (você confirma conta/forma de
+      pagamento).
+    </div>
+    <button class="btn-submit" onclick="confirmarLancarParcela()">Confirmar</button>
+  </div>
+</div>
+
+<!-- Modal: Amortização Extra -->
+<div
+  class="modal-overlay"
+  id="modalAmortizacao"
+  onclick="if (event.target === this) this.classList.remove('open');"
+>
+  <div class="modal" style="max-width: 400px">
+    <div class="modal-handle"></div>
+    <button
+      class="modal-close"
+      aria-label="Fechar"
+      onclick="this.closest('.modal-overlay').classList.remove('open')"
+    >
+      <i data-lucide="x"></i>
+    </button>
+    <div class="modal-title"><i data-lucide="trending-down"></i> Registrar Amortização</div>
+    <input type="hidden" id="amEmpId" />
+    <div
+      style="
+        background: #f3e5f5;
+        border-radius: 10px;
+        padding: 10px 14px;
+        margin-bottom: 8px;
+        font-size: 13px;
+        color: #6a1b9a;
+        font-weight: 700;
+      "
+    >
+      🏦 <span id="amCreador"></span>
+    </div>
+    <div style="font-size: 11px; color: #888; margin-bottom: 14px" id="amValorRef"></div>
+    <div class="form-group">
+      <label class="form-label" for="amTipoCat">Tipo de Lançamento</label>
+      <select class="form-control" id="amTipoCat">
+        <option value="amortizacao">📉 Amortização do Principal (reduz saldo devedor)</option>
+        <option value="juros">💰 Pagamento de Juros / Encargos</option>
+      </select>
+    </div>
+    <div style="display: flex; gap: 10px; margin-bottom: 16px">
+      <div style="flex: 1">
+        <label class="form-label" for="amValor">Valor (R$)</label>
+        <input
+          type="number"
+          class="form-control"
+          id="amValor"
+          min="0"
+          step="0.01"
+          inputmode="decimal"
+          placeholder="0,00"
+        />
+      </div>
+      <div style="flex: 1">
+        <label class="form-label" for="amData">Data</label>
+        <input type="date" class="form-control" id="amData" />
+      </div>
+    </div>
+    <div
+      style="
+        background: #fff8e1;
+        border-radius: 10px;
+        padding: 10px 12px;
+        font-size: 11px;
+        color: #795548;
+        margin-bottom: 16px;
+      "
+    >
+      💡 O formulário será pré-preenchido para você confirmar a conta debitada e salvar.
+    </div>
+    <button class="btn-submit" onclick="confirmarAmortizacao()">Ir para o Formulário →</button>
+  </div>
+</div>
+
+<!-- Modal: Novo Financiamento / Empréstimo -->
+<div
+  class="modal-overlay"
+  id="modalNovoEmprestimo"
+  onclick="if (event.target === this) this.classList.remove('open');"
+>
+  <div class="modal" style="max-width: 440px">
+    <div class="modal-handle"></div>
+    <button
+      class="modal-close"
+      aria-label="Fechar"
+      onclick="this.closest('.modal-overlay').classList.remove('open')"
+    >
+      <i data-lucide="x"></i>
+    </button>
+    <div class="modal-title">
+      <i data-lucide="landmark"></i> Cadastrar Financiamento / Empréstimo
+    </div>
+    <div
+      style="
+        background: #e3f2fd;
+        border-radius: 10px;
+        padding: 10px 12px;
+        font-size: 11px;
+        color: #1565c0;
+        margin-bottom: 16px;
+      "
+    >
+      💡 Ex: Financiamento Caixa do apartamento → ID: <b>EMPR_CAIXA</b>, Credor:
+      <b>Caixa Econômica</b>, Projetos: <b>CC_ROTINA</b>
+    </div>
+    <div style="display: flex; gap: 10px; margin-bottom: 16px">
+      <div style="flex: 1">
+        <label class="form-label" for="novoEmpId"
+          >ID Único <span style="color: var(--red)">*</span></label
+        >
+        <input
+          type="text"
+          class="form-control"
+          id="novoEmpId"
+          placeholder="Ex: EMPR_CAIXA"
+          style="text-transform: uppercase"
+        />
+      </div>
+      <div style="flex: 1">
+        <label class="form-label" for="novoEmpCreador"
+          >Banco / Credor <span style="color: var(--red)">*</span></label
+        >
+        <input
+          type="text"
+          class="form-control"
+          id="novoEmpCreador"
+          placeholder="Ex: Caixa Econômica"
+        />
+      </div>
+    </div>
+    <div style="display: flex; gap: 10px; margin-bottom: 16px">
+      <div style="flex: 1">
+        <label class="form-label" for="novoEmpTotal">Valor Total (R$)</label>
+        <input
+          type="number"
+          class="form-control"
+          id="novoEmpTotal"
+          placeholder="0,00"
+          min="0"
+          step="0.01"
+          inputmode="decimal"
+        />
+      </div>
+      <div style="flex: 1">
+        <label class="form-label" for="novoEmpDataInicio">Data Início</label>
+        <input type="date" class="form-control" id="novoEmpDataInicio" />
+      </div>
+    </div>
+    <div style="display: flex; gap: 10px; margin-bottom: 16px">
+      <div style="flex: 1">
+        <label class="form-label" for="novoEmpTaxa">Taxa Mensal (%)</label>
+        <input
+          type="number"
+          class="form-control"
+          id="novoEmpTaxa"
+          placeholder="0,8"
+          min="0"
+          step="0.01"
+          inputmode="decimal"
+        />
+      </div>
+      <div style="flex: 1">
+        <label class="form-label" for="novoEmpParcelas">Nº de Parcelas</label>
+        <input type="number" class="form-control" id="novoEmpParcelas" placeholder="360" min="1" />
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="novoEmpConta">Nome da Conta Virtual</label>
+      <input
+        type="text"
+        class="form-control"
+        id="novoEmpConta"
+        placeholder="Ex: Saldo Financiamento Caixa"
+      />
+    </div>
+    <div class="form-group">
+      <label class="form-label"
+        >Projetos vinculados
+        <span style="color: var(--grey); font-weight: 400; font-size: 12px"
+          >(separados por vírgula)</span
+        ></label
+      >
+      <input type="text" class="form-control" id="novoEmpCCs" placeholder="CC_ROTINA,CC_REFORMA" />
+    </div>
+    <button class="btn-submit" onclick="salvarNovoEmprestimo()">Cadastrar Financiamento</button>
+  </div>
+</div>
+
+<!-- Modal: Editar Financiamento -->
+<div
+  class="modal-overlay"
+  id="modalEditEmprestimo"
+  onclick="if (event.target === this) this.classList.remove('open');"
+>
+  <div class="modal" style="max-width: 420px">
+    <div class="modal-handle"></div>
+    <div class="modal-title">⚙️ Configurar Financiamento</div>
+    <input type="hidden" id="editEmpId" />
+    <div class="form-group">
+      <label class="form-label" for="editEmpCreador">Banco / Credor</label>
+      <input
+        type="text"
+        class="form-control"
+        id="editEmpCreador"
+        placeholder="Ex: Caixa Econômica"
+      />
+    </div>
+    <div style="display: flex; gap: 10px; margin-bottom: 16px">
+      <div style="flex: 1">
+        <label class="form-label" for="editEmpTotal">Valor Total (R$)</label>
+        <input
+          type="number"
+          class="form-control"
+          id="editEmpTotal"
+          min="0"
+          step="0.01"
+          inputmode="decimal"
+        />
+      </div>
+      <div style="flex: 1">
+        <label class="form-label" for="editEmpTaxa">Taxa Mensal (%)</label>
+        <input
+          type="number"
+          class="form-control"
+          id="editEmpTaxa"
+          min="0"
+          step="0.01"
+          inputmode="decimal"
+        />
+      </div>
+    </div>
+    <div style="display: flex; gap: 10px; margin-bottom: 16px">
+      <div style="flex: 1">
+        <label class="form-label" for="editEmpParcelas">Nº de Parcelas</label>
+        <input type="number" class="form-control" id="editEmpParcelas" min="1" />
+      </div>
+      <div style="flex: 1">
+        <label class="form-label" for="editEmpConta">Conta Virtual</label>
+        <input type="text" class="form-control" id="editEmpConta" />
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label"
+        >Projetos vinculados
+        <span style="color: var(--grey); font-weight: 400; font-size: 12px"
+          >(ex: CC_ROTINA,CC_REFORMA)</span
+        ></label
+      >
+      <input type="text" class="form-control" id="editEmpCCs" />
+    </div>
+    <button class="btn-submit" onclick="salvarEdicaoEmprestimo()">Salvar Configuração</button>
+  </div>
+</div>
+
+<!-- Modal: Nova Meta do Casal -->
+<div
+  class="modal-overlay"
+  id="modalNovaMeta"
+  onclick="if (event.target === this) this.classList.remove('open');"
+>
+  <div class="modal" style="max-width: 420px">
+    <div class="modal-handle"></div>
+    <div class="modal-title">🎯 Nova Meta do Casal</div>
+    <div class="form-group">
+      <label class="form-label" for="metaTitulo">Título da Meta</label>
+      <input
+        type="text"
+        class="form-control"
+        id="metaTitulo"
+        placeholder="Ex: Reserva emergência, Entrada carro..."
+      />
+    </div>
+    <div style="display: flex; gap: 10px; margin-bottom: 16px">
+      <div style="flex: 1">
+        <label class="form-label" for="metaValorAlvo">Valor Alvo (R$)</label>
+        <input
+          type="number"
+          class="form-control"
+          id="metaValorAlvo"
+          placeholder="0,00"
+          min="0"
+          step="0.01"
+          inputmode="decimal"
+        />
+      </div>
+      <div style="flex: 1">
+        <label class="form-label" for="metaValorAtual">Já guardado (R$)</label>
+        <input
+          type="number"
+          class="form-control"
+          id="metaValorAtual"
+          placeholder="0,00"
+          min="0"
+          step="0.01"
+          inputmode="decimal"
+          value="0"
+        />
+      </div>
+    </div>
+    <div style="display: flex; gap: 10px; margin-bottom: 16px">
+      <div style="flex: 1">
+        <label class="form-label" for="metaIcone">Ícone</label>
+        <input
+          type="text"
+          class="form-control"
+          id="metaIcone"
+          placeholder="🎯"
+          value="🎯"
+          maxlength="4"
+        />
+      </div>
+      <div style="flex: 1">
+        <label class="form-label" for="metaDataAlvo">Data Alvo</label>
+        <input type="date" class="form-control" id="metaDataAlvo" />
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="metaCategoria">Categoria</label>
+      <input
+        type="text"
+        class="form-control"
+        id="metaCategoria"
+        placeholder="Ex: Reserva, Viagem, Veículo..."
+      />
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="metaObs">Observação</label>
+      <input type="text" class="form-control" id="metaObs" placeholder="Detalhes..." />
+    </div>
+    <button class="btn-submit" onclick="salvarNovaMeta()">Criar Meta</button>
+  </div>
+</div>
+
+<!-- Modal: Editar Meta -->
+<div
+  class="modal-overlay"
+  id="modalEditMeta"
+  onclick="if (event.target === this) this.classList.remove('open');"
+>
+  <div class="modal" style="max-width: 420px">
+    <div class="modal-handle"></div>
+    <div class="modal-title">✏️ Editar Meta</div>
+    <input type="hidden" id="editMetaId" />
+    <div class="form-group">
+      <label class="form-label" for="editMetaTitulo">Título</label>
+      <input type="text" class="form-control" id="editMetaTitulo" />
+    </div>
+    <div style="display: flex; gap: 10px; margin-bottom: 16px">
+      <div style="flex: 1">
+        <label class="form-label" for="editMetaAlvo">Valor Alvo (R$)</label>
+        <input
+          type="number"
+          class="form-control"
+          id="editMetaAlvo"
+          min="0"
+          step="0.01"
+          inputmode="decimal"
+        />
+      </div>
+      <div style="flex: 1">
+        <label class="form-label" for="editMetaAtual">Valor Atual (R$)</label>
+        <input
+          type="number"
+          class="form-control"
+          id="editMetaAtual"
+          min="0"
+          step="0.01"
+          inputmode="decimal"
+        />
+      </div>
+    </div>
+    <div style="display: flex; gap: 10px; margin-bottom: 16px">
+      <div style="flex: 1">
+        <label class="form-label" for="editMetaIcone">Ícone</label>
+        <input type="text" class="form-control" id="editMetaIcone" maxlength="4" />
+      </div>
+      <div style="flex: 1">
+        <label class="form-label" for="editMetaDataAlvo">Data Alvo</label>
+        <input type="date" class="form-control" id="editMetaDataAlvo" />
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="editMetaCategoria">Categoria</label>
+      <input type="text" class="form-control" id="editMetaCategoria" />
+    </div>
+    <button class="btn-submit" onclick="salvarEdicaoMeta()">Salvar Alterações</button>
+  </div>
+</div>
+
+<!-- Modal: Novo Item Lua de Mel -->
+<div
+  class="modal-overlay"
+  id="modalNovoItemLDM"
+  onclick="if (event.target === this) this.classList.remove('open');"
+>
+  <div class="modal" style="max-width: 420px">
+    <div class="modal-handle"></div>
+    <div class="modal-title">🌴 Adicionar Item — Lua de Mel</div>
+    <div class="form-group">
+      <label class="form-label" for="ldmDesc">Descrição</label>
+      <input
+        type="text"
+        class="form-control"
+        id="ldmDesc"
+        placeholder="Ex: Passagem para Cancún, Passaporte..."
+      />
+    </div>
+    <div style="display: flex; gap: 10px; margin-bottom: 16px">
+      <div style="flex: 1">
+        <label class="form-label" for="ldmTipo">Tipo</label>
+        <select class="form-control" id="ldmTipo">
+          <option value="checklist">☑️ Checklist</option>
+          <option value="doc">📄 Documentação</option>
+          <option value="reserva">🏨 Reserva / Compra</option>
+          <option value="roteiro">🗺️ Roteiro / Destino</option>
+        </select>
+      </div>
+      <div style="flex: 1">
+        <label class="form-label" for="ldmCat">Categoria</label>
+        <input
+          type="text"
+          class="form-control"
+          id="ldmCat"
+          placeholder="Transporte, Hospedagem..."
+        />
+      </div>
+    </div>
+    <div style="display: flex; gap: 10px; margin-bottom: 16px">
+      <div style="flex: 1">
+        <label class="form-label"
+          >Valor (R$) <span style="color: var(--grey); font-weight: 400">(opcional)</span></label
+        >
+        <input
+          type="number"
+          class="form-control"
+          id="ldmValor"
+          placeholder="0,00"
+          min="0"
+          step="0.01"
+          inputmode="decimal"
+          value="0"
+        />
+      </div>
+      <div style="flex: 1">
+        <label class="form-label"
+          >Data <span style="color: var(--grey); font-weight: 400">(opcional)</span></label
+        >
+        <input type="date" class="form-control" id="ldmData" />
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="ldmObs">Observação</label>
+      <input type="text" class="form-control" id="ldmObs" placeholder="Notas..." />
+    </div>
+    <button class="btn-submit" onclick="salvarNovoItemLDM()">Adicionar</button>
+  </div>
+</div>
+
+<!-- Modal: Fases da Reforma -->
+<div
+  class="modal-overlay"
+  id="modalFasesReforma"
+  onclick="if (event.target === this) this.classList.remove('open');"
+>
+  <div class="modal" style="max-width: 480px; max-height: 85vh; overflow-y: auto">
+    <div class="modal-handle"></div>
+    <div class="modal-title">🏗️ Fases da Reforma</div>
+    <div id="fasesContent"><div class="loader">Carregando...</div></div>
+  </div>
+</div>
+
+<!-- Modal: Lua de Mel — Roteiro & Checklist -->
+<div
+  class="modal-overlay"
+  id="modalLuaDeMel"
+  onclick="if (event.target === this) this.classList.remove('open');"
+>
+  <div class="modal" style="max-width: 480px; max-height: 85vh; overflow-y: auto">
+    <div class="modal-handle"></div>
+    <div class="modal-title">🌴 Lua de Mel — Roteiro & Checklist</div>
+    <div id="luaDeMelContent"><div class="loader">Carregando...</div></div>
+    <button
+      onclick="document.getElementById('modalNovoItemLDM').classList.add('open')"
+      style="
+        width: 100%;
+        padding: 12px;
+        background: white;
+        color: var(--lualdemel);
+        border: 2px dashed var(--lualdemel);
+        border-radius: 12px;
+        font-size: 13px;
+        font-weight: 700;
+        font-family: inherit;
+        cursor: pointer;
+        margin-top: 8px;
+      "
+    >
+      🌴 + Adicionar Item
+    </button>
+  </div>
+</div>
+
+<!-- Modal: Projeção de Quitação -->
+<div
+  class="modal-overlay"
+  id="modalProjecao"
+  onclick="if (event.target === this) this.classList.remove('open');"
+>
+  <div class="modal rel-modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">📉 Projeção de Quitação</div>
+    <div id="projecaoContent"><div class="loader">Calculando...</div></div>
+  </div>
+</div>
+
+<!-- Modal: Relatório Anual -->
+<div
+  class="modal-overlay"
+  id="modalRelatorio"
+  onclick="if (event.target === this) this.classList.remove('open');"
+>
+  <div class="modal rel-modal">
+    <div class="modal-handle"></div>
+    <div
+      style="
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 16px;
+      "
+    >
+      <div class="modal-title" style="margin: 0">📊 Relatório Anual</div>
+      <select
+        class="form-control"
+        id="relAno"
+        onchange="loadRelatorio()"
+        style="width: 90px; padding: 6px 10px; font-size: 13px; margin: 0"
+      ></select>
+    </div>
+    <div id="relatorioContent"><div class="loader">Carregando...</div></div>
+  </div>
+</div>
+
+<!-- Modal: Resumo Casamento -->
+<div
+  class="modal-overlay"
+  id="modalResumoCasamento"
+  onclick="if (event.target === this) this.classList.remove('open');"
+>
+  <div class="modal rel-modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">💍 Resumo do Casamento</div>
+    <div id="resumoCasamentoContent"><div class="loader">Calculando...</div></div>
+  </div>
+</div>

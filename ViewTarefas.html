@@ -1,0 +1,852 @@
+<style>
+  .tasks-container {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 10px 0;
+  }
+
+  /* ── Stats ── */
+  .task-stats-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+  .task-stat {
+    background: white;
+    border-radius: 12px;
+    padding: 10px 6px;
+    text-align: center;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  }
+  .task-stat .stat-num {
+    font-size: 22px;
+    font-weight: 800;
+    line-height: 1;
+  }
+  .task-stat .stat-label {
+    font-size: 8px;
+    color: #888;
+    margin-top: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+  }
+  .task-stat--pendente .stat-num   { color: #fb8c00; }
+  .task-stat--andamento .stat-num  { color: #1e88e5; }
+  .task-stat--aguardando .stat-num { color: #7b1fa2; }
+  .task-stat--concluido .stat-num  { color: #43a047; }
+
+  /* ── Filters ── */
+  .task-filters-bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .filter-sel {
+    width: 100%;
+    padding: 8px 28px 8px 10px;
+    border: 1px solid #e0e0e0;
+    border-radius: 8px;
+    font-size: 12px;
+    color: var(--dark, #0f0f1a);
+    background: white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 8px center;
+    appearance: none;
+    -webkit-appearance: none;
+    cursor: pointer;
+  }
+
+  /* ── Board ── */
+  .task-board {
+    background: white;
+    border-radius: 14px;
+    padding: 16px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
+  }
+  .task-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+  .task-header h3 { font-size: 15px; color: var(--navy, #16213e); margin: 0; }
+  .btn-add-task {
+    background: var(--teal, #00bfa5);
+    color: white;
+    border: none;
+    padding: 7px 14px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: opacity 0.2s;
+  }
+  .btn-add-task:hover { opacity: 0.85; }
+
+  /* ── Group labels ── */
+  .task-group-label {
+    font-size: 10px;
+    font-weight: 700;
+    color: #aaa;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin: 14px 0 8px;
+    padding-left: 2px;
+  }
+  .task-group-label:first-child { margin-top: 0; }
+  .task-list { display: flex; flex-direction: column; }
+
+  /* ── Task card ── */
+  .task-card {
+    border: 1px solid #eee;
+    border-left: 4px solid #ccc;
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 8px;
+    background: white;
+    transition: box-shadow 0.2s, transform 0.15s;
+  }
+  .task-card:hover { box-shadow: 0 4px 14px rgba(0,0,0,0.09); transform: translateX(2px); }
+  .task-card.projeto-CC_CASAMENTO  { border-left-color: var(--mariana, #d81b60); }
+  .task-card.projeto-CC_REFORMA    { border-left-color: var(--afonso, #1e88e5); }
+  .task-card.projeto-CC_ROTINA     { border-left-color: var(--casal, #43a047); }
+  .task-card.projeto-CC_LUA_DE_MEL { border-left-color: var(--teal, #00bfa5); }
+  .task-card.is-concluido { opacity: 0.6; }
+  .task-card.is-aguardando { border-left-color: #9c27b0; }
+
+  .task-card-header { display: flex; align-items: flex-start; gap: 8px; }
+  .task-prio-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    margin-top: 5px;
+  }
+  .prio-Alta  { background: #ef5350; }
+  .prio-Média { background: #fb8c00; }
+  .prio-Baixa { background: #66bb6a; }
+
+  .task-card-content { flex: 1; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .task-title-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; }
+  .task-title {
+    font-size: 13px; font-weight: 600;
+    color: var(--dark, #0f0f1a);
+    line-height: 1.35; flex: 1;
+    word-break: break-word;
+    cursor: pointer;
+    text-decoration: none;
+  }
+  .task-title:hover { color: var(--teal, #00bfa5); }
+  .task-title.done { text-decoration: line-through; color: #bbb; cursor: pointer; }
+  .task-status-badge {
+    font-size: 9px; font-weight: 700;
+    padding: 2px 7px; border-radius: 10px;
+    white-space: nowrap; flex-shrink: 0;
+  }
+  .sbadge-Pendente   { background: #fff3e0; color: #e65100; }
+  .sbadge-Andamento  { background: #e3f2fd; color: #1565c0; }
+  .sbadge-Concluido  { background: #e8f5e9; color: #2e7d32; }
+  .sbadge-Aguardando { background: #f3e5f5; color: #7b1fa2; }
+
+  .task-desc {
+    font-size: 11px; color: #777; line-height: 1.4;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .task-meta { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-top: 2px; }
+  .task-badge { background: #f5f5f5; padding: 2px 7px; border-radius: 10px; font-size: 10px; color: #666; }
+  .task-badge-aguardando { background: #f3e5f5; padding: 2px 7px; border-radius: 10px; font-size: 10px; color: #7b1fa2; font-weight: 600; }
+  .task-badge-comentarios { background: #e8f5e9; padding: 2px 7px; border-radius: 10px; font-size: 10px; color: #2e7d32; cursor: pointer; }
+  .task-valor { font-size: 11px; font-weight: 700; color: var(--teal, #00bfa5); }
+  .prazo-atrasado { font-size: 10px; font-weight: 700; color: #c62828; }
+  .prazo-hoje     { font-size: 10px; font-weight: 700; color: #e65100; }
+  .prazo-proximo  { font-size: 10px; color: #f57f17; }
+  .prazo-ok       { font-size: 10px; color: #888; }
+  .prazo-concluido { font-size: 10px; color: #43a047; }
+
+  .task-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .btn-task-action {
+    padding: 4px 10px; border-radius: 12px;
+    font-size: 11px; font-weight: 500;
+    cursor: pointer; border: 1px solid transparent;
+    transition: opacity 0.2s;
+  }
+  .btn-task-action:hover { opacity: 0.75; }
+  .btn-start      { background: #e3f2fd; color: #1565c0; border-color: #bbdefb; }
+  .btn-check      { background: #e8f5e9; color: #2e7d32; border-color: #c8e6c9; }
+  .btn-reopen     { background: #f3e5f5; color: #7b1fa2; border-color: #e1bee7; }
+  .btn-wait       { background: #f3e5f5; color: #7b1fa2; border-color: #e1bee7; }
+  .btn-edit-task  { background: #fafafa; color: #555; border-color: #e0e0e0; }
+  .btn-del-task   { background: #ffebee; color: #c62828; border-color: #ffcdd2; }
+  .btn-comment    { background: #e8f5e9; color: #2e7d32; border-color: #c8e6c9; }
+
+  /* ── Modal Detalhe / Comentários ── */
+  .comentarios-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; max-height: 280px; overflow-y: auto; }
+  .comentario-item {
+    background: #f8f8f8; border-radius: 10px; padding: 10px 12px;
+    border-left: 3px solid var(--teal, #00bfa5);
+  }
+  .comentario-header { display: flex; justify-content: space-between; margin-bottom: 4px; }
+  .comentario-autor { font-size: 11px; font-weight: 700; color: var(--navy, #16213e); }
+  .comentario-ts    { font-size: 10px; color: #aaa; }
+  .comentario-texto { font-size: 12px; color: #444; line-height: 1.4; white-space: pre-wrap; }
+  .comentarios-empty { text-align: center; padding: 20px; color: #bbb; font-size: 12px; }
+  .add-comentario-row { display: flex; gap: 8px; align-items: flex-end; }
+  .add-comentario-row textarea {
+    flex: 1; resize: none;
+    border: 1px solid #e0e0e0; border-radius: 10px;
+    padding: 8px 10px; font-size: 12px; font-family: inherit;
+    min-height: 52px;
+  }
+  .btn-send-comment {
+    background: var(--teal, #00bfa5); color: white;
+    border: none; border-radius: 10px;
+    padding: 8px 14px; font-size: 12px; font-weight: 700;
+    cursor: pointer; white-space: nowrap;
+    align-self: flex-end;
+  }
+
+  /* ── Modal Aguardando ── */
+  .modal-aguardando-fields { display: flex; flex-direction: column; gap: 12px; }
+</style>
+
+<!-- ──────────── UI PRINCIPAL ──────────── -->
+<div class="pane" id="pane-tarefas">
+  <div class="tasks-container">
+
+    <!-- Stats -->
+    <div class="task-stats-row">
+      <div class="task-stat task-stat--pendente">
+        <div class="stat-num" id="statNumPendente">–</div>
+        <div class="stat-label">Pendentes</div>
+      </div>
+      <div class="task-stat task-stat--andamento">
+        <div class="stat-num" id="statNumAndamento">–</div>
+        <div class="stat-label">Andamento</div>
+      </div>
+      <div class="task-stat task-stat--aguardando">
+        <div class="stat-num" id="statNumAguardando">–</div>
+        <div class="stat-label">Aguardando</div>
+      </div>
+      <div class="task-stat task-stat--concluido">
+        <div class="stat-num" id="statNumConcluido">–</div>
+        <div class="stat-label">Concluídas</div>
+      </div>
+    </div>
+
+    <!-- Filtros -->
+    <div class="task-filters-bar">
+      <select class="filter-sel" id="filtProjeto" onchange="aplicarFiltros()">
+        <option value="Todos">📁 Todos os Projetos</option>
+        <option value="CC_CASAMENTO">💍 Casamento</option>
+        <option value="CC_REFORMA">🏗️ Reforma</option>
+        <option value="CC_ROTINA">🏠 Rotina</option>
+        <option value="CC_LUA_DE_MEL">🌴 Lua de Mel</option>
+      </select>
+      <select class="filter-sel" id="filtTarefaResp" onchange="aplicarFiltros()">
+        <option value="Todos">👥 Todos</option>
+        <option value="Casal">Casal</option>
+        <option value="Afonso">Afonso</option>
+        <option value="Mariana">Mariana</option>
+      </select>
+      <select class="filter-sel" id="filtStatus" onchange="aplicarFiltros()">
+        <option value="Todos">📋 Todos</option>
+        <option value="Ativos">🔵 Ativos</option>
+        <option value="Pendente">⏳ Pendentes</option>
+        <option value="Em Andamento">▶️ Em Andamento</option>
+        <option value="Aguardando">⏸ Aguardando</option>
+        <option value="Concluído">✅ Concluídas</option>
+      </select>
+      <select class="filter-sel" id="filtPrioridade" onchange="aplicarFiltros()">
+        <option value="Todos">🎯 Todas Prioridades</option>
+        <option value="Alta">🔴 Alta</option>
+        <option value="Média">🟡 Média</option>
+        <option value="Baixa">🟢 Baixa</option>
+      </select>
+    </div>
+
+    <!-- Board -->
+    <div class="task-board">
+      <div class="task-header">
+        <h3>📋 Painel de Tarefas</h3>
+        <button class="btn-add-task" onclick="abrirModalTarefa()">+ Nova Tarefa</button>
+      </div>
+      <div class="task-list" id="listaTarefas">
+        <div style="text-align:center;padding:24px;color:#bbb;font-size:12px;">Carregando tarefas...</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ──────────── MODAL: NOVA TAREFA ──────────── -->
+<div class="modal-overlay" id="modalNovaTarefa" onclick="if(event.target===this)this.classList.remove('open')">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-handle"></div>
+    <div class="modal-title">📋 Nova Tarefa</div>
+
+    <div class="form-group">
+      <label class="form-label">O que precisa ser feito?</label>
+      <input type="text" class="form-control" id="tTitulo" placeholder="Ex: Pagar sinal do Buffet" />
+    </div>
+
+    <div style="display:flex;gap:10px;margin-bottom:16px">
+      <div style="flex:1">
+        <label class="form-label">Projeto</label>
+        <select class="form-control" id="tProjeto">
+          <option value="CC_CASAMENTO">💍 Casamento</option>
+          <option value="CC_REFORMA">🏗️ Reforma</option>
+          <option value="CC_ROTINA">🏠 Rotina</option>
+          <option value="CC_LUA_DE_MEL">🌴 Lua de Mel</option>
+        </select>
+      </div>
+      <div style="flex:1">
+        <label class="form-label">Fase (Casamento)</label>
+        <select class="form-control" id="tFase">
+          <option value="Sem Fase">Sem Fase</option>
+          <option value="12 a 9 meses antes">💍 12–9 meses</option>
+          <option value="6 a 3 meses antes">⏳ 6–3 meses</option>
+          <option value="Mês do Casamento">🗓️ Mês do Evento</option>
+          <option value="Semana do Evento">🔥 Semana do Evento</option>
+        </select>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:10px;margin-bottom:16px">
+      <div style="flex:1">
+        <label class="form-label">Prioridade</label>
+        <select class="form-control" id="tPrioridade">
+          <option value="Alta">🔴 Alta</option>
+          <option value="Média" selected>🟡 Média</option>
+          <option value="Baixa">🟢 Baixa</option>
+        </select>
+      </div>
+      <div style="flex:1">
+        <label class="form-label">Responsável</label>
+        <select class="form-control" id="tResp">
+          <option value="Casal">Casal (Ambos)</option>
+          <option value="Afonso">Afonso</option>
+          <option value="Mariana">Mariana</option>
+        </select>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:10px;margin-bottom:16px">
+      <div style="flex:1">
+        <label class="form-label">Prazo</label>
+        <input type="date" class="form-control" id="tPrazo" />
+      </div>
+      <div style="flex:1">
+        <label class="form-label">Valor Previsto (R$)</label>
+        <input type="number" class="form-control" id="tValor" placeholder="0.00" />
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">Descrição</label>
+      <textarea class="form-control" id="tDescricao" rows="2" placeholder="O que é essa tarefa..." style="resize:vertical;font-family:inherit;font-size:13px"></textarea>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">Aguardando resposta de (opcional)</label>
+      <input type="text" class="form-control" id="tAguardandoDe" placeholder="Ex: Buffet Ipê — proposta final" />
+    </div>
+
+    <button class="btn-submit" onclick="salvarTarefa()">Criar Tarefa</button>
+  </div>
+</div>
+
+<!-- ──────────── MODAL: EDITAR TAREFA ──────────── -->
+<div class="modal-overlay" id="modalEditTarefa" onclick="if(event.target===this)this.classList.remove('open')">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-handle"></div>
+    <div class="modal-title">✏️ Editar Tarefa</div>
+    <input type="hidden" id="editTarefaId" />
+
+    <div class="form-group">
+      <label class="form-label">O que precisa ser feito?</label>
+      <input type="text" class="form-control" id="editTarefaTitulo" />
+    </div>
+
+    <div style="display:flex;gap:10px;margin-bottom:16px">
+      <div style="flex:1">
+        <label class="form-label">Projeto</label>
+        <select class="form-control" id="editTarefaProjeto">
+          <option value="CC_CASAMENTO">💍 Casamento</option>
+          <option value="CC_REFORMA">🏗️ Reforma</option>
+          <option value="CC_ROTINA">🏠 Rotina</option>
+          <option value="CC_LUA_DE_MEL">🌴 Lua de Mel</option>
+        </select>
+      </div>
+      <div style="flex:1">
+        <label class="form-label">Fase (Casamento)</label>
+        <select class="form-control" id="editTarefaFase">
+          <option value="Sem Fase">Sem Fase</option>
+          <option value="12 a 9 meses antes">💍 12–9 meses</option>
+          <option value="6 a 3 meses antes">⏳ 6–3 meses</option>
+          <option value="Mês do Casamento">🗓️ Mês do Evento</option>
+          <option value="Semana do Evento">🔥 Semana do Evento</option>
+        </select>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:10px;margin-bottom:16px">
+      <div style="flex:1">
+        <label class="form-label">Prioridade</label>
+        <select class="form-control" id="editTarefaPrioridade">
+          <option value="Alta">🔴 Alta</option>
+          <option value="Média">🟡 Média</option>
+          <option value="Baixa">🟢 Baixa</option>
+        </select>
+      </div>
+      <div style="flex:1">
+        <label class="form-label">Responsável</label>
+        <select class="form-control" id="editTarefaResp">
+          <option value="Casal">Casal (Ambos)</option>
+          <option value="Afonso">Afonso</option>
+          <option value="Mariana">Mariana</option>
+        </select>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:10px;margin-bottom:16px">
+      <div style="flex:1">
+        <label class="form-label">Prazo</label>
+        <input type="date" class="form-control" id="editTarefaPrazo" />
+      </div>
+      <div style="flex:1">
+        <label class="form-label">Valor Previsto (R$)</label>
+        <input type="number" class="form-control" id="editTarefaValor" placeholder="0.00" />
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">Descrição</label>
+      <textarea class="form-control" id="editTarefaDescricao" rows="2" style="resize:vertical;font-family:inherit;font-size:13px"></textarea>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">Aguardando resposta de</label>
+      <input type="text" class="form-control" id="editTarefaAguardandoDe" placeholder="Ex: Fornecedor XYZ — orçamento" />
+    </div>
+
+    <button class="btn-submit" onclick="salvarEdicaoTarefa()">Salvar Alterações</button>
+  </div>
+</div>
+
+<!-- ──────────── MODAL: DETALHE + COMENTÁRIOS ──────────── -->
+<div class="modal-overlay" id="modalDetalhe" onclick="if(event.target===this)this.classList.remove('open')">
+  <div class="modal" style="max-width:440px">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="detalheTitle">📋 Tarefa</div>
+    <input type="hidden" id="detalheId" />
+
+    <div id="detalheComentarios" class="comentarios-list"></div>
+
+    <div class="add-comentario-row">
+      <textarea id="novoComentarioTexto" placeholder="Adicionar atualização ou comentário..." rows="2"></textarea>
+      <div style="display:flex;flex-direction:column;gap:6px;align-self:flex-end">
+        <select class="form-control" id="novoComentarioAutor" style="font-size:12px;padding:6px 8px">
+          <option value="Casal">Casal</option>
+          <option value="Afonso">Afonso</option>
+          <option value="Mariana">Mariana</option>
+        </select>
+        <button class="btn-send-comment" onclick="enviarComentario()">Enviar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ──────────── MODAL: MARCAR AGUARDANDO ──────────── -->
+<div class="modal-overlay" id="modalAguardando" onclick="if(event.target===this)this.classList.remove('open')">
+  <div class="modal" style="max-width:380px">
+    <div class="modal-handle"></div>
+    <div class="modal-title">⏸ Aguardando resposta</div>
+    <input type="hidden" id="aguardandoId" />
+
+    <div class="form-group">
+      <label class="form-label">Aguardando resposta de quem / o quê?</label>
+      <input type="text" class="form-control" id="aguardandoDeInput"
+        placeholder="Ex: Buffet Ipê — proposta atualizada" />
+    </div>
+    <p style="font-size:11px;color:#888;margin:-8px 0 16px">Deixe em branco para apenas bloquear sem detalhes.</p>
+
+    <button class="btn-submit" onclick="confirmarAguardando()">Confirmar</button>
+  </div>
+</div>
+
+<script>
+  let _allTarefas = [];
+
+  /* ── Carregar ── */
+  async function carregarTarefas() {
+    const container = document.getElementById('listaTarefas');
+    container.innerHTML = '<div style="text-align:center;padding:24px;color:#bbb;font-size:12px;">Carregando...</div>';
+    document.getElementById('filtProjeto').value      = 'Todos';
+    document.getElementById('filtTarefaResp').value   = 'Todos';
+    document.getElementById('filtStatus').value       = 'Ativos';
+    document.getElementById('filtPrioridade').value   = 'Todos';
+    try {
+      _allTarefas = (await runGas('getTarefas')) || [];
+      atualizarStats(_allTarefas);
+      aplicarFiltros();
+    } catch (e) {
+      const msg = e.message || String(e);
+      container.innerHTML =
+        '<div style="text-align:center;padding:20px;color:#D32F2F;font-size:12px;">Erro ao carregar tarefas.<br>' +
+        '<small style="color:#aaa;word-break:break-word">' + msg + '</small></div>';
+      if (typeof showToast === 'function') showToast('Erro tarefas: ' + msg);
+    }
+  }
+
+  function atualizarStats(tarefas) {
+    document.getElementById('statNumPendente').textContent   = tarefas.filter(t => t.status === 'Pendente').length;
+    document.getElementById('statNumAndamento').textContent  = tarefas.filter(t => t.status === 'Em Andamento').length;
+    document.getElementById('statNumAguardando').textContent = tarefas.filter(t => t.status === 'Aguardando').length;
+    document.getElementById('statNumConcluido').textContent  = tarefas.filter(t => t.status === 'Concluído').length;
+  }
+
+  function aplicarFiltros() {
+    const proj = document.getElementById('filtProjeto').value;
+    const resp = document.getElementById('filtTarefaResp').value;
+    const stat = document.getElementById('filtStatus').value;
+    const prio = document.getElementById('filtPrioridade').value;
+
+    let lista = _allTarefas;
+    if (proj !== 'Todos') lista = lista.filter(t => t.projetoId === proj);
+    if (resp !== 'Todos') lista = lista.filter(t => t.resp === resp);
+    if (stat === 'Ativos')     lista = lista.filter(t => t.status === 'Pendente' || t.status === 'Em Andamento' || t.status === 'Aguardando');
+    else if (stat !== 'Todos') lista = lista.filter(t => t.status === stat);
+    if (prio !== 'Todos') lista = lista.filter(t => (t.prioridade || 'Média') === prio);
+
+    renderizarTarefas(lista);
+  }
+
+  /* ── Renderiza agrupado ── */
+  function renderizarTarefas(tarefas) {
+    const container = document.getElementById('listaTarefas');
+    if (!tarefas || tarefas.length === 0) {
+      container.innerHTML = '<div style="text-align:center;padding:24px;color:#bbb;font-size:12px;">Nenhuma tarefa encontrada 🎉</div>';
+      return;
+    }
+    const grupos = { 'Em Andamento': [], 'Aguardando': [], 'Pendente': [], 'Concluído': [] };
+    tarefas.forEach(t => (grupos[t.status] || grupos['Pendente']).push(t));
+    const rotulos = {
+      'Em Andamento': '▶ Em Andamento',
+      'Aguardando':   '⏸ Aguardando',
+      'Pendente':     '⏳ Pendentes',
+      'Concluído':    '✅ Concluídas',
+    };
+    let html = '';
+    for (const status of ['Em Andamento', 'Aguardando', 'Pendente', 'Concluído']) {
+      const grupo = grupos[status];
+      if (!grupo.length) continue;
+      html += `<div class="task-group-label">${rotulos[status]} · ${grupo.length}</div>`;
+      grupo.forEach(t => { html += gerarCardHtml(t); });
+    }
+    container.innerHTML = html;
+  }
+
+  /* ── Card HTML ── */
+  function gerarCardHtml(t) {
+    const projNomes = {
+      CC_CASAMENTO: '💍 Casamento', CC_REFORMA: '🏗️ Reforma',
+      CC_ROTINA: '🏠 Rotina', CC_LUA_DE_MEL: '🌴 Lua de Mel',
+    };
+    const isConcluida  = t.status === 'Concluído';
+    const isAndamento  = t.status === 'Em Andamento';
+    const isAguardando = t.status === 'Aguardando';
+    const statusClass  = isConcluida ? 'sbadge-Concluido' : isAndamento ? 'sbadge-Andamento' : isAguardando ? 'sbadge-Aguardando' : 'sbadge-Pendente';
+    const statusLabel  = isConcluida ? '✅ Concluída' : isAndamento ? '▶ Em Andamento' : isAguardando ? '⏸ Aguardando' : '⏳ Pendente';
+    const prio         = t.prioridade || 'Média';
+    const descHtml     = t.descricao ? `<div class="task-desc">${escHtml(t.descricao)}</div>` : '';
+    const valorHtml    = t.valorEstimado > 0 ? `<span class="task-valor">R$ ${t.valorEstimado.toFixed(2)}</span>` : '';
+    const faseHtml     = (t.faseCasamento && t.faseCasamento !== 'Sem Fase') ? `<span class="task-badge">📍 ${escHtml(t.faseCasamento)}</span>` : '';
+    const aguardHtml   = t.aguardandoDe ? `<span class="task-badge-aguardando">⏸ ${escHtml(t.aguardandoDe)}</span>` : '';
+    const nComent      = (t.comentarios || []).length;
+    const comentHtml   = nComent > 0 ? `<span class="task-badge-comentarios" onclick="abrirDetalhe('${t._id}')">💬 ${nComent}</span>` : '';
+    const id           = t._id;
+    const tituloEsc    = escAttr(t.titulo);
+
+    let prazoHtml = '';
+    if (isConcluida && t.dataConclusao) {
+      const d = new Date(t.dataConclusao);
+      prazoHtml = `<span class="prazo-concluido">✅ concluída em ${d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit'})}</span>`;
+    } else if (!isConcluida && t.prazo) {
+      prazoHtml = formatPrazo(t.prazo);
+    }
+
+    let actionsHtml;
+    if (isConcluida) {
+      actionsHtml =
+        `<button class="btn-task-action btn-reopen" onclick="reabrirTarefa('${id}')">↩ Reabrir</button>` +
+        `<button class="btn-task-action btn-comment" onclick="abrirDetalhe('${id}')">💬 Comentar</button>` +
+        `<button class="btn-task-action btn-del-task" onclick="excluirTarefa('${id}')">🗑️</button>`;
+    } else if (isAndamento) {
+      actionsHtml =
+        `<button class="btn-task-action btn-check" onclick="concluirTarefa('${id}','${tituloEsc}',${t.valorEstimado},'${t.projetoId}')">✔ Concluir</button>` +
+        `<button class="btn-task-action btn-wait" onclick="abrirModalAguardando('${id}')">⏸ Aguardar</button>` +
+        `<button class="btn-task-action btn-comment" onclick="abrirDetalhe('${id}')">💬</button>` +
+        `<button class="btn-task-action btn-edit-task" onclick="abrirEditTarefa('${id}')">✏️</button>` +
+        `<button class="btn-task-action btn-del-task" onclick="excluirTarefa('${id}')">🗑️</button>`;
+    } else if (isAguardando) {
+      actionsHtml =
+        `<button class="btn-task-action btn-start" onclick="iniciarTarefa('${id}')">▶ Retomar</button>` +
+        `<button class="btn-task-action btn-check" onclick="concluirTarefa('${id}','${tituloEsc}',${t.valorEstimado},'${t.projetoId}')">✔ Concluir</button>` +
+        `<button class="btn-task-action btn-comment" onclick="abrirDetalhe('${id}')">💬</button>` +
+        `<button class="btn-task-action btn-edit-task" onclick="abrirEditTarefa('${id}')">✏️</button>` +
+        `<button class="btn-task-action btn-del-task" onclick="excluirTarefa('${id}')">🗑️</button>`;
+    } else {
+      actionsHtml =
+        `<button class="btn-task-action btn-start" onclick="iniciarTarefa('${id}')">▶ Iniciar</button>` +
+        `<button class="btn-task-action btn-check" onclick="concluirTarefa('${id}','${tituloEsc}',${t.valorEstimado},'${t.projetoId}')">✔ Concluir</button>` +
+        `<button class="btn-task-action btn-wait" onclick="abrirModalAguardando('${id}')">⏸ Aguardar</button>` +
+        `<button class="btn-task-action btn-comment" onclick="abrirDetalhe('${id}')">💬</button>` +
+        `<button class="btn-task-action btn-edit-task" onclick="abrirEditTarefa('${id}')">✏️</button>` +
+        `<button class="btn-task-action btn-del-task" onclick="excluirTarefa('${id}')">🗑️</button>`;
+    }
+
+    return `<div class="task-card projeto-${t.projetoId}${isConcluida ? ' is-concluido' : ''}${isAguardando ? ' is-aguardando' : ''}">
+      <div class="task-card-header">
+        <div class="task-prio-dot prio-${prio}"></div>
+        <div class="task-card-content">
+          <div class="task-title-row">
+            <span class="task-title${isConcluida ? ' done' : ''}" onclick="abrirDetalhe('${id}')">${escHtml(t.titulo)}</span>
+            <span class="task-status-badge ${statusClass}">${statusLabel}</span>
+          </div>
+          ${descHtml}
+          <div class="task-meta">
+            <span class="task-badge">${projNomes[t.projetoId] || t.projetoId}</span>
+            <span class="task-badge">👤 ${escHtml(t.resp)}</span>
+            ${valorHtml}${prazoHtml}${faseHtml}${aguardHtml}${comentHtml}
+          </div>
+        </div>
+      </div>
+      <div class="task-actions">${actionsHtml}</div>
+    </div>`;
+  }
+
+  /* ── Helpers ── */
+  function escHtml(s) {
+    return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+  function escAttr(s) {
+    return String(s || '').replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'&quot;');
+  }
+  function formatPrazo(prazoStr) {
+    if (!prazoStr) return '';
+    const prazo = new Date(prazoStr);
+    if (isNaN(prazo.getTime())) return '';
+    const hoje = new Date(); hoje.setHours(0,0,0,0);
+    prazo.setHours(0,0,0,0);
+    const diff = Math.round((prazo - hoje) / 86400000);
+    const ds = prazo.toLocaleDateString('pt-BR', {day:'2-digit',month:'2-digit'});
+    if (diff < 0)   return `<span class="prazo-atrasado">⚠️ ${Math.abs(diff)}d atrasado</span>`;
+    if (diff === 0) return `<span class="prazo-hoje">⚡ Vence hoje</span>`;
+    if (diff <= 7)  return `<span class="prazo-proximo">📅 ${ds}</span>`;
+    return `<span class="prazo-ok">📅 ${ds}</span>`;
+  }
+
+  /* ── Modal: Nova Tarefa ── */
+  function abrirModalTarefa() {
+    document.getElementById('tTitulo').value        = '';
+    document.getElementById('tValor').value         = '';
+    document.getElementById('tPrazo').value         = '';
+    document.getElementById('tDescricao').value     = '';
+    document.getElementById('tAguardandoDe').value  = '';
+    document.getElementById('tPrioridade').value    = 'Média';
+    document.getElementById('tProjeto').value       = 'CC_CASAMENTO';
+    document.getElementById('tFase').value          = 'Sem Fase';
+    document.getElementById('tResp').value          = 'Casal';
+    document.getElementById('modalNovaTarefa').classList.add('open');
+  }
+
+  async function salvarTarefa() {
+    const titulo = document.getElementById('tTitulo').value.trim();
+    if (!titulo) { alert('Preencha o título da tarefa!'); return; }
+    const projetoId = document.getElementById('tProjeto').value;
+    const aguardandoDe = document.getElementById('tAguardandoDe').value.trim();
+    const novaTarefa = {
+      titulo,
+      projetoId,
+      faseCasamento: projetoId === 'CC_CASAMENTO' ? document.getElementById('tFase').value : 'Sem Fase',
+      valorEstimado: parseFloat(document.getElementById('tValor').value) || 0,
+      resp:          document.getElementById('tResp').value,
+      prioridade:    document.getElementById('tPrioridade').value,
+      prazo:         document.getElementById('tPrazo').value || '',
+      descricao:     document.getElementById('tDescricao').value.trim(),
+      aguardandoDe,
+      status: aguardandoDe ? 'Aguardando' : 'Pendente',
+    };
+    try {
+      const res = await runGas('saveTarefa', novaTarefa);
+      if (!res || !res.ok) throw new Error('Planilha não respondeu corretamente.');
+      document.getElementById('modalNovaTarefa').classList.remove('open');
+      if (typeof showToast === 'function') showToast('✅ Tarefa adicionada!');
+      carregarTarefas();
+    } catch (e) {
+      alert('Erro ao salvar tarefa: ' + e.message);
+    }
+  }
+
+  /* ── Modal: Editar Tarefa ── */
+  function abrirEditTarefa(id) {
+    const t = _allTarefas.find(x => x._id === id);
+    if (!t) { if (typeof showToast === 'function') showToast('⚠️ Tarefa não encontrada'); return; }
+    document.getElementById('editTarefaId').value              = id;
+    document.getElementById('editTarefaTitulo').value          = t.titulo || '';
+    document.getElementById('editTarefaProjeto').value         = t.projetoId || 'CC_CASAMENTO';
+    document.getElementById('editTarefaFase').value            = t.faseCasamento || 'Sem Fase';
+    document.getElementById('editTarefaValor').value           = t.valorEstimado || '';
+    document.getElementById('editTarefaResp').value            = t.resp || 'Casal';
+    document.getElementById('editTarefaPrioridade').value      = t.prioridade || 'Média';
+    document.getElementById('editTarefaPrazo').value           = t.prazo ? t.prazo.substring(0,10) : '';
+    document.getElementById('editTarefaDescricao').value       = t.descricao || '';
+    document.getElementById('editTarefaAguardandoDe').value    = t.aguardandoDe || '';
+    document.getElementById('modalEditTarefa').classList.add('open');
+  }
+
+  async function salvarEdicaoTarefa() {
+    const id     = document.getElementById('editTarefaId').value;
+    const titulo = document.getElementById('editTarefaTitulo').value.trim();
+    if (!titulo) { alert('Preencha o título!'); return; }
+    const projetoId = document.getElementById('editTarefaProjeto').value;
+    try {
+      const res = await runGas('editTarefa', id, {
+        titulo,
+        projetoId,
+        faseCasamento: projetoId === 'CC_CASAMENTO' ? document.getElementById('editTarefaFase').value : 'Sem Fase',
+        valorEstimado: parseFloat(document.getElementById('editTarefaValor').value) || 0,
+        resp:          document.getElementById('editTarefaResp').value,
+        prioridade:    document.getElementById('editTarefaPrioridade').value,
+        prazo:         document.getElementById('editTarefaPrazo').value || '',
+        descricao:     document.getElementById('editTarefaDescricao').value.trim(),
+        aguardandoDe:  document.getElementById('editTarefaAguardandoDe').value.trim(),
+      });
+      if (res && res.ok) {
+        document.getElementById('modalEditTarefa').classList.remove('open');
+        if (typeof showToast === 'function') showToast('✅ Tarefa atualizada!');
+        carregarTarefas();
+      } else {
+        alert('Erro ao atualizar: ' + ((res && res.msg) || 'desconhecido'));
+      }
+    } catch (e) { alert('Erro: ' + e.message); }
+  }
+
+  /* ── Modal: Detalhe / Comentários ── */
+  function abrirDetalhe(id) {
+    const t = _allTarefas.find(x => x._id === id);
+    if (!t) return;
+    document.getElementById('detalheId').value    = id;
+    document.getElementById('detalheTitle').textContent = '💬 ' + t.titulo;
+    document.getElementById('novoComentarioTexto').value = '';
+    renderComentarios(t.comentarios || []);
+    document.getElementById('modalDetalhe').classList.add('open');
+  }
+
+  function renderComentarios(lista) {
+    const el = document.getElementById('detalheComentarios');
+    if (!lista.length) {
+      el.innerHTML = '<div class="comentarios-empty">Nenhum comentário ainda.<br>Adicione a primeira atualização abaixo.</div>';
+      return;
+    }
+    el.innerHTML = lista.map(c => {
+      const dt = new Date(c.ts);
+      const dsFormatted = dt.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit'}) +
+        ' ' + dt.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+      return `<div class="comentario-item">
+        <div class="comentario-header">
+          <span class="comentario-autor">👤 ${escHtml(c.autor)}</span>
+          <span class="comentario-ts">${dsFormatted}</span>
+        </div>
+        <div class="comentario-texto">${escHtml(c.texto)}</div>
+      </div>`;
+    }).join('');
+    el.scrollTop = el.scrollHeight;
+  }
+
+  async function enviarComentario() {
+    const id     = document.getElementById('detalheId').value;
+    const texto  = document.getElementById('novoComentarioTexto').value.trim();
+    const autor  = document.getElementById('novoComentarioAutor').value;
+    if (!texto) return;
+    try {
+      const res = await runGas('addComentarioTarefa', id, texto, autor);
+      if (res && res.ok) {
+        document.getElementById('novoComentarioTexto').value = '';
+        const t = _allTarefas.find(x => x._id === id);
+        if (t) { t.comentarios = res.comentarios; atualizarStats(_allTarefas); aplicarFiltros(); }
+        renderComentarios(res.comentarios || []);
+        if (typeof showToast === 'function') showToast('💬 Comentário adicionado!');
+      }
+    } catch (e) { alert('Erro: ' + e.message); }
+  }
+
+  /* ── Modal: Aguardando ── */
+  function abrirModalAguardando(id) {
+    const t = _allTarefas.find(x => x._id === id);
+    document.getElementById('aguardandoId').value       = id;
+    document.getElementById('aguardandoDeInput').value  = (t && t.aguardandoDe) || '';
+    document.getElementById('modalAguardando').classList.add('open');
+  }
+
+  async function confirmarAguardando() {
+    const id         = document.getElementById('aguardandoId').value;
+    const aguardando = document.getElementById('aguardandoDeInput').value.trim();
+    try {
+      await runGas('updateTarefaStatus', id, 'Aguardando', aguardando);
+      document.getElementById('modalAguardando').classList.remove('open');
+      if (typeof showToast === 'function') showToast('⏸ Tarefa marcada como Aguardando!');
+      carregarTarefas();
+    } catch (e) { alert('Erro: ' + e.message); }
+  }
+
+  /* ── Ações de status ── */
+  async function iniciarTarefa(id) {
+    try {
+      await runGas('updateTarefaStatus', id, 'Em Andamento');
+      if (typeof showToast === 'function') showToast('▶ Tarefa iniciada!');
+      carregarTarefas();
+    } catch (e) { alert('Erro: ' + e.message); }
+  }
+
+  async function concluirTarefa(id, titulo, valor, projetoId) {
+    try {
+      await runGas('updateTarefaStatus', id, 'Concluído');
+      if (valor > 0) {
+        const gerarDespesa = confirm(`Tarefa concluída!\n\nDeseja lançar os R$ ${valor} referentes a "${titulo}" no extrato agora?`);
+        if (gerarDespesa) {
+          if (typeof switchTab === 'function') {
+            document.getElementById('fDesc').value = titulo;
+            document.getElementById('fValor').value = valor;
+            setCC(projetoId, projetoId === 'CC_CASAMENTO' ? 'casamento' : projetoId === 'CC_REFORMA' ? 'reforma' : 'rotina');
+            switchTab('add');
+            if (typeof showToast === 'function') showToast('Complete os dados e clique em Salvar!');
+          }
+        }
+      } else {
+        if (typeof showToast === 'function') showToast('✅ Tarefa concluída!');
+      }
+      carregarTarefas();
+    } catch (e) { alert('Erro ao concluir tarefa: ' + e.message); }
+  }
+
+  async function reabrirTarefa(id) {
+    try {
+      await runGas('updateTarefaStatus', id, 'Pendente');
+      if (typeof showToast === 'function') showToast('↩ Tarefa reaberta!');
+      carregarTarefas();
+    } catch (e) { alert('Erro: ' + e.message); }
+  }
+
+  async function excluirTarefa(id) {
+    const t = _allTarefas.find(x => x._id === id);
+    const nome = t ? `"${t.titulo}"` : 'esta tarefa';
+    if (!confirm(`Excluir ${nome}? Esta ação não pode ser desfeita.`)) return;
+    try {
+      await runGas('deleteTarefa', id);
+      if (typeof showToast === 'function') showToast('🗑️ Tarefa excluída!');
+      carregarTarefas();
+    } catch (e) { alert('Erro: ' + e.message); }
+  }
+</script>

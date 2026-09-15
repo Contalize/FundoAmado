@@ -1,0 +1,25 @@
+{
+  "name": "financas-casal-afonso-mariana",
+  "version": "3.1.0",
+  "description": "ERP Financeiro — Afonso & Mariana",
+  "scripts": {
+    "lint": "eslint *.gs",
+    "format": "prettier --write *.gs *.html",
+    "test": "jest",
+    "push": "clasp push"
+  },
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/google-apps-script": "^2.0.11",
+    "eslint": "^10.4.1",
+    "eslint-plugin-googleappsscript": "^1.0.5",
+    "jest": "^30.4.2",
+    "prettier": "^3.8.3"
+  },
+  "dependencies": {
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.116.0"
+  }
+}

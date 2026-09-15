@@ -1,0 +1,236 @@
+<!-- Nova Despesa do Casal -->
+<div class="pane" id="pane-add">
+  <div class="card">
+    <div class="card-title" id="formTitle">💸 Nova Despesa do Casal</div>
+
+    <!-- Tipo: Despesa / Receita -->
+    <div class="form-group" id="tipoGroup">
+      <div class="tipo-grid">
+        <button class="tipo-btn active-despesa" id="tipoDespesa" onclick="setTipo('Despesa')">
+          💸 Despesa
+        </button>
+        <button class="tipo-btn" id="tipoReceita" onclick="setTipo('Receita')">💵 Receita</button>
+      </div>
+    </div>
+
+    <!-- Valor -->
+    <div class="form-group">
+      <label class="form-label">Valor (R$)</label>
+      <input
+        type="number"
+        class="form-control input-value"
+        id="fValor"
+        placeholder="0,00"
+        min="0"
+        step="0.01"
+        inputmode="decimal"
+        oninput="updateParcelaPreview()"
+      />
+    </div>
+
+    <!-- Descrição -->
+    <div class="form-group">
+      <label class="form-label">Descrição</label>
+      <input
+        type="text"
+        class="form-control"
+        id="fDesc"
+        placeholder="Ex: Buffet catering, Porcelanato Dexco..."
+        autocomplete="off"
+      />
+    </div>
+
+    <!-- Projeto -->
+    <div id="projetoGroup" class="form-group">
+      <label class="form-label">Projeto</label>
+      <div class="cc-grid" id="ccGrid" style="grid-template-columns: 1fr 1fr"></div>
+    </div>
+
+    <!-- Categoria — picker customizado -->
+    <div class="form-group">
+      <label class="form-label">
+        Categoria
+        <button
+          type="button"
+          onclick="criarNovaCategoria()"
+          style="
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--teal);
+            background: none;
+            border: none;
+            cursor: pointer;
+            padding: 0;
+            letter-spacing: 0;
+            text-transform: none;
+          "
+        >
+          + Nova
+        </button>
+      </label>
+      <button
+        type="button"
+        id="btnCatPicker"
+        class="form-control cat-picker-btn"
+        onclick="openCatPicker()"
+      >
+        <span id="catPickerLabel" class="placeholder">Toque para selecionar...</span>
+        <i
+          data-lucide="chevron-right"
+          style="width: 16px; height: 16px; opacity: 0.35; flex-shrink: 0"
+        ></i>
+      </button>
+      <input type="hidden" id="fCat" />
+    </div>
+
+    <!-- De qual conta saiu? — 2×2 grid com Casal -->
+    <div class="form-group">
+      <label class="form-label">De qual conta saiu?</label>
+      <div class="resp-grid resp-grid-2">
+        <button class="resp-btn active-afonso" id="fonteAfonso" onclick="setFonte('Afonso')">
+          💳 Afonso
+        </button>
+        <button class="resp-btn" id="fonteMariana" onclick="setFonte('Mariana')">💳 Mariana</button>
+        <button class="resp-btn" id="fonteEmprestimo" onclick="setFonte('Emprestimo')">
+          🏦 Empréstimo
+        </button>
+        <button class="resp-btn" id="fonteCasal" onclick="setFonte('Casal')">💑 Casal</button>
+      </div>
+    </div>
+
+    <!-- Split slider — aparece para Casal e Empréstimo -->
+    <div id="splitGroup" style="display: none" class="form-group">
+      <label class="form-label">Divisão do casal</label>
+      <div class="split-display" id="splitDisplay">
+        <span class="split-pill af">💳 Afonso 50%</span>
+        <span class="split-pill mr">💳 Mariana 50%</span>
+      </div>
+      <div class="split-bar-wrap">
+        <div class="split-bar-fill" id="splitBarFill" style="width: 50%"></div>
+      </div>
+      <input
+        type="range"
+        id="fPctAfonso"
+        min="0"
+        max="100"
+        step="5"
+        value="50"
+        oninput="updateSplit()"
+      />
+      <div
+        style="
+          display: flex;
+          justify-content: space-between;
+          font-size: 10px;
+          color: var(--grey);
+          margin-top: 4px;
+          font-weight: 600;
+        "
+      >
+        <span>0% Afonso</span><span>50 / 50</span><span>100% Afonso</span>
+      </div>
+    </div>
+
+    <!-- Cartão / Conta -->
+    <div class="form-group">
+      <label class="form-label"
+        >Cartão / Conta <span style="font-weight: 400; color: var(--grey)">(opcional)</span></label
+      >
+      <input
+        type="text"
+        class="form-control"
+        id="fConta"
+        list="contaList"
+        placeholder="Ex: Nubank Afonso, Itaú..."
+      />
+      <datalist id="contaList"></datalist>
+    </div>
+
+    <!-- Fornecedor (opcional, não-rotina) -->
+    <div class="form-group" id="fornecedorGroup" style="display: none">
+      <label class="form-label">Fornecedor <span>(opcional)</span></label>
+      <input
+        type="text"
+        class="form-control"
+        id="fFornecedor"
+        placeholder="Ex: Casa Dexco, Buffet Ideal..."
+      />
+    </div>
+
+    <!-- Data de Competência -->
+    <div class="form-group">
+      <label class="form-label"
+        >📅 Data de Competência
+        <span>quando aconteceu</span>
+      </label>
+      <input type="date" class="form-control" id="fData" onchange="updateParcelaPreview()" />
+    </div>
+
+    <!-- Forma de Pagamento -->
+    <div class="form-group">
+      <label class="form-label">Forma de Pagamento</label>
+      <select class="form-control" id="fForma" onchange="onFormaChange()"></select>
+    </div>
+
+    <!-- Parcelas — só aparece no Crédito -->
+    <div class="form-group" id="parcelasGroup" style="display: none">
+      <label class="form-label">Número de Parcelas</label>
+      <select class="form-control" id="fParcelas" onchange="updateParcelaPreview()">
+        <option value="1">1x (à vista no crédito)</option>
+        <option value="2">2x</option>
+        <option value="3">3x</option>
+        <option value="4">4x</option>
+        <option value="5">5x</option>
+        <option value="6">6x</option>
+        <option value="7">7x</option>
+        <option value="8">8x</option>
+        <option value="9">9x</option>
+        <option value="10">10x</option>
+        <option value="11">11x</option>
+        <option value="12">12x</option>
+        <option value="18">18x</option>
+        <option value="24">24x</option>
+        <option value="36">36x</option>
+        <option value="48">48x</option>
+      </select>
+      <div id="parcelaPreview" style="display:none;margin-top:10px;background:var(--teal-lt);border-radius:12px;padding:12px 14px">
+        <div style="font-size:11px;font-weight:700;color:var(--teal-dk);margin-bottom:4px">📅 Preview do parcelamento</div>
+        <div id="parcelaPreviewText" style="font-size:13px;font-weight:600;color:var(--dark)"></div>
+        <div id="parcelaPreviewRange" style="font-size:11px;color:var(--grey);margin-top:3px"></div>
+      </div>
+    </div>
+
+    <!-- Data de Pagamento — sempre visível, opcional -->
+    <div class="form-group">
+      <label class="form-label"
+        >💳 Data de Pagamento
+        <span id="pagamentoHint">quando saiu da conta</span>
+      </label>
+      <input type="date" class="form-control" id="fDataPagamento" />
+      <div style="font-size: 11px; color: var(--grey); margin-top: 4px" id="pagamentoInfo">
+        💡 Deixe em branco se for o mesmo dia da competência.
+      </div>
+    </div>
+
+    <!-- Status de Pagamento -->
+    <div class="form-group">
+      <label class="form-label">Status</label>
+      <div class="tipo-grid">
+        <button class="tipo-btn active-receita" id="statusPago" onclick="setStatus('Pago')">
+          ✅ Pago
+        </button>
+        <button class="tipo-btn" id="statusAPagar" onclick="setStatus('A Pagar')">
+          🟡 A Pagar
+        </button>
+      </div>
+    </div>
+
+    <!-- Observação -->
+    <div class="form-group">
+      <label class="form-label">Observação <span>(opcional)</span></label>
+      <input type="text" class="form-control" id="fObs" placeholder="Notas adicionais..." />
+    </div>
+
+    <button class="btn-submit" id="btnSalvar" onclick="salvarLancamento()">Salvar Despesa</button>
+  </div>
+</div>
