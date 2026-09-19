@@ -15,6 +15,7 @@
   /* ── Brand ── */
   --teal: #5b5ef4;
   --teal-dk: #4338ca;
+  --logo: #8b6f6c;
 
   /* ── People ── */
   --afonso: #2563eb;
@@ -33,6 +34,7 @@
   --radius: 22px;
   --radius-sm: 14px;
   --tab-h: 80px;
+  --sidebar-w: 216px;
   --surface: #e8e4f8;
 
   /* ── Liquid Glass Material ── */
@@ -270,9 +272,40 @@ body::before {
   display: flex;
   align-items: center;
   justify-content: center;
-  cursor: not-allowed;
-  opacity: 0.6;
+  cursor: pointer;
   color: white;
+  text-decoration: none;
+  transition: transform 0.18s;
+}
+.tab-add:active {
+  transform: scale(0.9);
+}
+
+/* ── Logo (Fundo!) ───────────────────────────────────────────── */
+.logo-mark {
+  display: inline-flex;
+  align-items: baseline;
+  font-size: 22px;
+  font-weight: 400;
+  letter-spacing: -0.3px;
+  color: var(--logo);
+  margin-bottom: 4px;
+}
+.logo-mark .logo-slash {
+  display: inline-block;
+  width: 0.22em;
+  height: 0.78em;
+  margin-left: 0.05em;
+  background: var(--logo);
+  border-radius: 1px;
+  transform: skewX(-16deg);
+  align-self: flex-end;
+}
+.logo-mark--sm {
+  font-size: 13px;
+  font-weight: 500;
+  margin-bottom: 0;
+  vertical-align: baseline;
 }
 
 /* ── Login Screen ────────────────────────────────────────────── */
@@ -315,6 +348,32 @@ body::before {
   padding: 9px 12px;
   margin-bottom: 12px;
 }
+.login-switch {
+  font-size: 12.5px;
+  color: var(--grey);
+  text-align: center;
+  margin-top: 14px;
+}
+.login-switch a,
+.login-switch-link {
+  color: var(--teal-dk);
+  font-weight: 600;
+  text-decoration: none;
+}
+.login-switch a:hover,
+.login-switch-link:hover {
+  text-decoration: underline;
+}
+.login-switch-link {
+  display: inline-block;
+  margin-top: 8px;
+  background: none;
+  border: none;
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+  padding: 0;
+}
 
 /* ── Form ────────────────────────────────────────────────────── */
 .form-group {
@@ -350,6 +409,31 @@ body::before {
     0 0 0 3.5px rgba(91, 94, 244, 0.13),
     inset 0 2px 5px rgba(255, 255, 255, 0.98);
   background: linear-gradient(148deg, rgba(255, 255, 255, 0.86) 0%, rgba(255, 255, 255, 0.7) 100%);
+}
+
+/* ── Password Field ──────────────────────────────────────────── */
+.password-field {
+  position: relative;
+}
+.password-field .form-control {
+  padding-right: 44px;
+}
+.password-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.password-toggle:hover {
+  color: var(--ink);
 }
 
 /* ── Buttons ─────────────────────────────────────────────────── */
@@ -388,4 +472,407 @@ body::before {
 }
 .btn-logout:hover {
   color: var(--red);
+}
+
+/* ── Lançamento form — tipo / resp / categoria / split ──────────── */
+.input-value {
+  font-size: 38px;
+  font-weight: 900;
+  text-align: center;
+  color: var(--ink);
+  letter-spacing: -1.5px;
+  border: 1.5px solid rgba(255, 255, 255, 0.78);
+  border-radius: 16px;
+  background: linear-gradient(148deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.52) 100%);
+}
+.input-value:focus {
+  background: linear-gradient(148deg, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.72) 100%);
+  box-shadow:
+    0 0 0 3.5px rgba(91, 94, 244, 0.13),
+    inset 0 3px 6px rgba(255, 255, 255, 0.98);
+  border-color: rgba(91, 94, 244, 0.45);
+}
+
+.resp-grid,
+.tipo-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.resp-grid {
+  grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+}
+
+.resp-btn,
+.tipo-btn {
+  border: 1.5px solid rgba(255, 255, 255, 0.72);
+  border-radius: 14px;
+  cursor: pointer;
+  background: linear-gradient(148deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.42) 100%);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  box-shadow:
+    0 2px 10px rgba(0, 0, 0, 0.04),
+    inset 0 2px 4px rgba(255, 255, 255, 0.95);
+  transition: all 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+  font-family: inherit;
+  font-weight: 600;
+  color: var(--grey);
+  padding: 14px 8px;
+  text-align: center;
+  font-size: 14px;
+}
+.resp-btn:active,
+.tipo-btn:active {
+  transform: scale(0.93);
+}
+.resp-btn.active-afonso {
+  background: linear-gradient(148deg, rgba(219, 234, 254, 0.9) 0%, rgba(191, 219, 254, 0.7) 100%);
+  color: var(--afonso);
+  border-color: rgba(37, 99, 235, 0.3);
+  box-shadow:
+    0 6px 18px rgba(37, 99, 235, 0.2),
+    inset 0 2px 5px rgba(255, 255, 255, 0.95);
+}
+.resp-btn.active-casal {
+  background: linear-gradient(148deg, rgba(209, 250, 229, 0.9) 0%, rgba(167, 243, 208, 0.7) 100%);
+  color: var(--casal);
+  border-color: rgba(5, 150, 105, 0.28);
+  box-shadow:
+    0 6px 18px rgba(5, 150, 105, 0.18),
+    inset 0 2px 5px rgba(255, 255, 255, 0.95);
+}
+.tipo-btn.active-despesa {
+  background: linear-gradient(148deg, rgba(237, 233, 254, 0.9) 0%, rgba(221, 214, 254, 0.7) 100%);
+  color: var(--teal-dk);
+  border-color: rgba(91, 94, 244, 0.28);
+  box-shadow:
+    0 6px 18px rgba(91, 94, 244, 0.18),
+    inset 0 2px 5px rgba(255, 255, 255, 0.95);
+}
+.tipo-btn.active-receita {
+  background: linear-gradient(148deg, rgba(209, 250, 229, 0.9) 0%, rgba(167, 243, 208, 0.7) 100%);
+  color: var(--casal);
+  border-color: rgba(5, 150, 105, 0.28);
+  box-shadow:
+    0 6px 18px rgba(5, 150, 105, 0.18),
+    inset 0 2px 5px rgba(255, 255, 255, 0.95);
+}
+
+.split-display {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  gap: 8px;
+}
+.split-pill {
+  border-radius: 99px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 700;
+  flex: 1;
+  text-align: center;
+  border: 1px solid transparent;
+}
+.split-pill.af {
+  background: var(--afonso-bg);
+  color: var(--afonso);
+  border-color: rgba(37, 99, 235, 0.2);
+}
+.split-pill.mr {
+  background: var(--mariana-bg);
+  color: var(--mariana);
+  border-color: rgba(219, 39, 119, 0.2);
+}
+
+input[type="range"] {
+  -webkit-appearance: none;
+  width: 100%;
+  height: 6px;
+  background: rgba(91, 94, 244, 0.12);
+  border-radius: 99px;
+  outline: none;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #ffffff, #e0e7ff);
+  border: 1.5px solid rgba(91, 94, 244, 0.22);
+  cursor: pointer;
+  box-shadow:
+    0 4px 14px rgba(91, 94, 244, 0.3),
+    0 1px 4px rgba(0, 0, 0, 0.1),
+    inset 0 1px 2px rgba(255, 255, 255, 1);
+}
+
+.cat-list {
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1.5px solid rgba(255, 255, 255, 0.78);
+  border-radius: 14px;
+  margin-top: 8px;
+  background: linear-gradient(148deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.35) 100%);
+}
+.cat-group-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--grey);
+  padding: 10px 12px 4px;
+}
+.cat-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 10px 14px;
+  border: none;
+  background: none;
+  font-family: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.cat-item:hover {
+  background: rgba(91, 94, 244, 0.08);
+}
+.cat-item.active {
+  background: var(--teal-lt, rgba(91, 94, 244, 0.13));
+  color: var(--teal-dk);
+  font-weight: 700;
+}
+
+/* ── Dashboard — KPIs / barras / vazio ──────────────────────────── */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.kpi {
+  border-radius: var(--radius);
+  padding: 18px 16px;
+  background: var(--lg-bg);
+  backdrop-filter: var(--lg-blur);
+  -webkit-backdrop-filter: var(--lg-blur);
+  border: 1px solid var(--lg-bd);
+  box-shadow: var(--lg-shadow);
+}
+.kpi.full {
+  grid-column: 1 / -1;
+}
+.kpi .kpi-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--grey);
+  margin-bottom: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+.kpi .kpi-val {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -1px;
+  color: var(--ink);
+}
+.kpi .kpi-sub {
+  font-size: 12px;
+  color: var(--grey);
+  margin-top: 6px;
+}
+.kpi.receita .kpi-val {
+  color: var(--casal);
+}
+.kpi.despesa .kpi-val {
+  color: var(--red);
+}
+.kpi.amber .kpi-val {
+  color: var(--amber);
+}
+
+.budget-bar {
+  height: 10px;
+  background: rgba(91, 94, 244, 0.08);
+  border-radius: 99px;
+  overflow: hidden;
+  box-shadow: inset 0 1px 3px rgba(91, 94, 244, 0.1);
+}
+.budget-fill {
+  height: 100%;
+  border-radius: 99px;
+  transition: width 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.budget-fill.casal {
+  background: linear-gradient(90deg, #34d399, #059669);
+}
+.budget-fill.membro-0 {
+  background: linear-gradient(90deg, #60a5fa, #2563eb);
+}
+.budget-fill.membro-1 {
+  background: linear-gradient(90deg, #f472b6, #db2777);
+}
+.budget-fill.membro-2 {
+  background: linear-gradient(90deg, #fbbf24, #d97706);
+}
+
+.empty {
+  text-align: center;
+  padding: 50px 20px;
+  color: var(--grey);
+}
+.empty .empty-icon {
+  font-size: 54px;
+  margin-bottom: 16px;
+  opacity: 0.65;
+}
+.empty p {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+/* ── Filtro de período (mês/ano) ─────────────────────────────────── */
+.filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--lg-bg);
+  backdrop-filter: var(--lg-blur);
+  -webkit-backdrop-filter: var(--lg-blur);
+  border: 1px solid var(--lg-bd);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--lg-shadow);
+  padding: 10px 12px;
+  margin-bottom: 14px;
+}
+.filter-bar-btn {
+  border: 1.5px solid rgba(255, 255, 255, 0.72);
+  border-radius: 12px;
+  background: linear-gradient(148deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.42) 100%);
+  color: var(--teal-dk);
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 12.5px;
+  padding: 8px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.15s;
+}
+.filter-bar-btn:active {
+  transform: scale(0.94);
+}
+.filter-bar-label {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink);
+  text-align: center;
+  flex: 1;
+}
+
+/* ── Ações de linha (editar/marcar pago/excluir) ─────────────────── */
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(124, 117, 160, 0.14);
+}
+.row-action-btn {
+  border: 1px solid rgba(124, 117, 160, 0.22);
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--ink-2);
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 12px;
+  padding: 7px 14px;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+  transition: transform 0.15s;
+}
+.row-action-btn:active {
+  transform: scale(0.95);
+}
+.row-action-btn.pago {
+  color: var(--casal);
+  border-color: rgba(5, 150, 105, 0.3);
+  background: var(--casal-bg, rgba(5, 150, 105, 0.09));
+}
+.row-action-btn.excluir {
+  color: var(--red);
+  border-color: rgba(220, 38, 38, 0.25);
+  background: var(--red-bg);
+}
+.row-action-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ── Adaptive Layout — sidebar nav from 1024px up ───────────────
+   Abaixo de 1024px nada muda (layout mobile original). A partir
+   daí a mesma tab-bar vira sidebar lateral fixa, e o conteúdo
+   ganha largura de leitura confortável em vez de esticar a tela.
+══════════════════════════════════════════════════════════════ */
+@media (min-width: 1024px) {
+  #app {
+    max-width: none;
+  }
+
+  .content {
+    margin-left: var(--sidebar-w);
+    max-width: 900px;
+    padding: 24px 32px 24px;
+  }
+
+  .tab-bar {
+    top: 68px;
+    left: 0;
+    bottom: 0;
+    transform: none;
+    width: var(--sidebar-w);
+    max-width: none;
+    height: auto;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 6px;
+    padding: 20px 10px;
+    border-top: none;
+    border-right: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow:
+      6px 0 24px rgba(91, 94, 244, 0.1),
+      1px 0 5px rgba(0, 0, 0, 0.05),
+      inset -1px 0 0 rgba(255, 255, 255, 0.98);
+  }
+  .tab-item {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 11px 14px;
+    border-radius: var(--radius-sm);
+  }
+  .tab-item.active {
+    background: rgba(91, 94, 244, 0.1);
+  }
+  .tab-item.active .icon {
+    transform: none;
+  }
+  .tab-item .label {
+    font-size: 13px;
+  }
+  .tab-add-wrap {
+    top: 0;
+    padding: 0 14px 8px;
+  }
+  .tab-add {
+    width: 100%;
+    height: 46px;
+    border-radius: var(--radius-sm);
+  }
 }

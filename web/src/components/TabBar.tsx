@@ -52,9 +52,9 @@ export function TabBar() {
         <TabLink key={tab.href} {...tab} active={pathname.startsWith(tab.href)} />
       ))}
       <div className="tab-add-wrap">
-        <button className="tab-add" disabled title="Lançamento rápido — em breve">
+        <Link href="/lancamentos/novo" className="tab-add" title="Novo lançamento">
           <Plus size={28} />
-        </button>
+        </Link>
       </div>
       {TABS_RIGHT.map((tab) => (
         <TabLink key={tab.href} {...tab} active={pathname.startsWith(tab.href)} />

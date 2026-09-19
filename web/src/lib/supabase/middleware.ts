@@ -1,7 +1,13 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login"];
+// Acessíveis sem sessão.
+const PUBLIC_PATHS = ["/login", "/cadastro", "/esqueci-senha", "/redefinir-senha"];
+// Dentre as públicas, essas mandam quem já está logado direto pro dashboard
+// (não faz sentido logado ver tela de login/cadastro/recuperação de senha).
+// "/redefinir-senha" fica de fora de propósito: o link de recuperação cria
+// uma sessão válida, e é nela que o usuário precisa cair para trocar a senha.
+const REDIRECT_IF_AUTHENTICATED = ["/login", "/cadastro", "/esqueci-senha"];
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -29,15 +35,15 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const isPublicPath = PUBLIC_PATHS.includes(request.nextUrl.pathname);
+  const pathname = request.nextUrl.pathname;
 
-  if (!user && !isPublicPath) {
+  if (!user && !PUBLIC_PATHS.includes(pathname)) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     return NextResponse.redirect(url);
   }
 
-  if (user && isPublicPath) {
+  if (user && REDIRECT_IF_AUTHENTICATED.includes(pathname)) {
     const url = request.nextUrl.clone();
     url.pathname = "/dashboard";
     return NextResponse.redirect(url);

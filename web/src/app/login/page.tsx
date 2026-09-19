@@ -2,7 +2,10 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { Logo } from "@/components/Logo";
+import { PasswordInput } from "@/components/PasswordInput";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -35,7 +38,7 @@ export default function LoginPage() {
   return (
     <div className="login-screen">
       <form className="card login-card" onSubmit={handleSubmit}>
-        <div className="login-title">💰 Finanças do Casal</div>
+        <Logo />
         <div className="login-subtitle">Entre com seu e-mail e senha</div>
 
         <div className="form-group">
@@ -57,10 +60,8 @@ export default function LoginPage() {
           <label className="form-label" htmlFor="password">
             Senha
           </label>
-          <input
+          <PasswordInput
             id="password"
-            type="password"
-            className="form-control"
             autoComplete="current-password"
             required
             value={password}
@@ -68,11 +69,22 @@ export default function LoginPage() {
           />
         </div>
 
-        {error && <p className="login-error">{error}</p>}
+        {error && (
+          <p className="login-error" role="alert">
+            {error}
+          </p>
+        )}
 
         <button type="submit" className="btn-submit" disabled={loading}>
           {loading ? "Entrando..." : "Entrar"}
         </button>
+
+        <p className="login-switch">
+          <Link href="/esqueci-senha">Esqueci minha senha</Link>
+        </p>
+        <p className="login-switch">
+          Não tem conta? <Link href="/cadastro">Cadastre-se</Link>
+        </p>
       </form>
     </div>
   );

@@ -8,7 +8,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "💰 Finanças ERP — Afonso & Mariana",
+  title: "Fundo! — Afonso & Mariana",
   description: "ERP pessoal — Rotina, Casamento e Reforma",
 };
 
