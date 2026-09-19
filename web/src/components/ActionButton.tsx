@@ -3,7 +3,7 @@
 import { useTransition } from "react";
 
 interface Props {
-  action: () => Promise<void>;
+  action: () => Promise<{ error: string | null }>;
   label: string;
   confirmMsg?: string;
   className?: string;
@@ -15,7 +15,8 @@ export function ActionButton({ action, label, confirmMsg, className = "row-actio
   function handleClick() {
     if (confirmMsg && !confirm(confirmMsg)) return;
     startTransition(async () => {
-      await action();
+      const { error } = await action();
+      if (error) alert(error);
     });
   }
 

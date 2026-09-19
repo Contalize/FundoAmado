@@ -6,6 +6,7 @@ import { periodoAtual, rangeDoMes } from "@/lib/periodo";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { MonthSelector } from "@/components/MonthSelector";
 import { ActionButton } from "@/components/ActionButton";
+import { ActionForm } from "@/components/ActionForm";
 import { RespFields } from "@/components/planejamento/RespFields";
 import type {
   Categoria,
@@ -109,7 +110,7 @@ async function AbaOrcamento({ ctx, mes, ano }: { ctx: HouseholdContext } & Perio
         </div>
       </div>
 
-      <form action={salvarOrcamento} className="card">
+      <ActionForm action={salvarOrcamento} className="card">
         <p style={{ fontSize: 12, color: "var(--ink-3)", margin: "0 0 14px" }}>
           O valor orçado vale para todos os meses. Deixe em branco para não orçar a categoria.
         </p>
@@ -156,7 +157,7 @@ async function AbaOrcamento({ ctx, mes, ano }: { ctx: HouseholdContext } & Perio
         <button type="submit" className="btn-submit">
           Salvar orçamento
         </button>
-      </form>
+      </ActionForm>
     </>
   );
 }
@@ -269,7 +270,7 @@ async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) 
         <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>
           Novo compromisso fixo
         </summary>
-        <form action={criarRecorrente} style={{ marginTop: 14 }}>
+        <ActionForm action={criarRecorrente} resetOnSuccess style={{ marginTop: 14 }}>
           <div className="form-group">
             <label className="form-label" htmlFor="rec-descricao">
               Descrição
@@ -347,7 +348,7 @@ async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) 
           <button type="submit" className="btn-submit">
             Salvar compromisso
           </button>
-        </form>
+        </ActionForm>
       </details>
     </>
   );
@@ -435,7 +436,7 @@ async function AbaProvisoes({ ctx }: { ctx: HouseholdContext }) {
 
       <details className="card">
         <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Nova provisão</summary>
-        <form action={criarProvisao} style={{ marginTop: 14 }}>
+        <ActionForm action={criarProvisao} resetOnSuccess style={{ marginTop: 14 }}>
           <div className="form-group">
             <label className="form-label" htmlFor="prov-descricao">
               Descrição
@@ -488,7 +489,7 @@ async function AbaProvisoes({ ctx }: { ctx: HouseholdContext }) {
           <button type="submit" className="btn-submit">
             Salvar provisão
           </button>
-        </form>
+        </ActionForm>
       </details>
     </>
   );

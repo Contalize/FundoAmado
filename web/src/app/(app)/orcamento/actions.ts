@@ -6,6 +6,14 @@ import { getHouseholdContext, type HouseholdContext } from "@/lib/household";
 import { rangeDoMes } from "@/lib/periodo";
 import type { Recorrente } from "@/lib/supabase/types";
 
+export interface ActionResult {
+  error: string | null;
+}
+
+const OK: ActionResult = { error: null };
+const falha = (error: string): ActionResult => ({ error });
+const SEM_SESSAO = falha("Sessão inválida.");
+
 type RecorrenteComForma = Recorrente & { formas_pagamento: { nome: string } | null };
 
 function revalidarPlanejamento() {
@@ -19,6 +27,7 @@ function lerResponsavel(formData: FormData, ctx: HouseholdContext) {
   const resp = String(formData.get("resp") ?? "casal");
   if (resp === "casal") {
     const pct = Number(formData.get("splitPct") ?? 50);
+    if (!Number.isFinite(pct)) return null;
     return {
       resp_type: "casal" as const,
       resp_member_id: null,
@@ -30,9 +39,9 @@ function lerResponsavel(formData: FormData, ctx: HouseholdContext) {
 }
 
 // ── Orçamento ───────────────────────────────────────────────────
-export async function salvarOrcamento(formData: FormData) {
+export async function salvarOrcamento(formData: FormData): Promise<ActionResult> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return;
+  if (!ctx) return SEM_SESSAO;
 
   const definir: { household_id: string; categoria_id: string; valor: number }[] = [];
   const remover: string[] = [];
@@ -40,6 +49,7 @@ export async function salvarOrcamento(formData: FormData) {
     if (!key.startsWith("orc_")) continue;
     const categoriaId = key.slice(4);
     const valor = Number(raw);
+    if (!Number.isFinite(valor) || valor < 0) return falha("Valor de orçamento inválido.");
     if (valor > 0) {
       definir.push({
         household_id: ctx.householdId,
@@ -53,33 +63,40 @@ export async function salvarOrcamento(formData: FormData) {
 
   const supabase = await createClient();
   if (definir.length) {
-    await supabase.from("orcamentos").upsert(definir, { onConflict: "household_id,categoria_id" });
+    const { error } = await supabase
+      .from("orcamentos")
+      .upsert(definir, { onConflict: "household_id,categoria_id" });
+    if (error) return falha(error.message);
   }
   if (remover.length) {
-    await supabase
+    const { error } = await supabase
       .from("orcamentos")
       .delete()
       .eq("household_id", ctx.householdId)
       .in("categoria_id", remover);
+    if (error) return falha(error.message);
   }
   revalidarPlanejamento();
+  return OK;
 }
 
 // ── Recorrentes ─────────────────────────────────────────────────
-export async function criarRecorrente(formData: FormData) {
+export async function criarRecorrente(formData: FormData): Promise<ActionResult> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return;
+  if (!ctx) return SEM_SESSAO;
   const resp = lerResponsavel(formData, ctx);
   const valor = Number(formData.get("valor") ?? 0);
   const dia = Math.floor(Number(formData.get("dia") ?? 0));
   const descricao = String(formData.get("descricao") ?? "").trim();
   const categoriaId = String(formData.get("categoriaId") ?? "");
   const formaPagamentoId = String(formData.get("formaPagamentoId") ?? "");
-  if (!resp || !descricao || !categoriaId || !formaPagamentoId) return;
-  if (!(valor > 0) || dia < 1 || dia > 31) return;
+  if (!resp) return falha("Responsável inválido.");
+  if (!descricao || !categoriaId || !formaPagamentoId) return falha("Preencha todos os campos.");
+  if (!(valor > 0)) return falha("Valor inválido.");
+  if (!Number.isInteger(dia) || dia < 1 || dia > 31) return falha("Dia de vencimento inválido.");
 
   const supabase = await createClient();
-  await supabase.from("recorrentes").insert({
+  const { error } = await supabase.from("recorrentes").insert({
     household_id: ctx.householdId,
     descricao,
     categoria_id: categoriaId,
@@ -89,27 +106,37 @@ export async function criarRecorrente(formData: FormData) {
     conta: String(formData.get("conta") ?? "").trim() || null,
     ...resp,
   });
+  if (error) return falha(error.message);
   revalidarPlanejamento();
+  return OK;
 }
 
-export async function excluirRecorrente(id: string) {
+export async function excluirRecorrente(id: string): Promise<ActionResult> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return;
+  if (!ctx) return SEM_SESSAO;
   const supabase = await createClient();
-  await supabase.from("recorrentes").delete().eq("id", id).eq("household_id", ctx.householdId);
+  const { error } = await supabase
+    .from("recorrentes")
+    .delete()
+    .eq("id", id)
+    .eq("household_id", ctx.householdId);
+  if (error) return falha(error.message);
   revalidarPlanejamento();
+  return OK;
 }
 
-export async function alternarRecorrente(id: string, ativo: boolean) {
+export async function alternarRecorrente(id: string, ativo: boolean): Promise<ActionResult> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return;
+  if (!ctx) return SEM_SESSAO;
   const supabase = await createClient();
-  await supabase
+  const { error } = await supabase
     .from("recorrentes")
     .update({ ativo })
     .eq("id", id)
     .eq("household_id", ctx.householdId);
+  if (error) return falha(error.message);
   revalidarPlanejamento();
+  return OK;
 }
 
 function linhaLancamento(ctx: HouseholdContext, rec: RecorrenteComForma, mes: number, ano: number) {
@@ -136,9 +163,15 @@ function linhaLancamento(ctx: HouseholdContext, rec: RecorrenteComForma, mes: nu
 
 // Lança um recorrente (ou todos os ativos ainda não lançados) no mês.
 // Pula os que já têm lançamento no mês, então é seguro repetir.
-async function lancarNoMes(recorrenteId: string | null, mes: number, ano: number) {
+async function lancarNoMes(
+  recorrenteId: string | null,
+  mes: number,
+  ano: number,
+): Promise<ActionResult> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return;
+  if (!ctx) return SEM_SESSAO;
+  if (!Number.isInteger(mes) || mes < 1 || mes > 12) return falha("Mês inválido.");
+  if (!Number.isInteger(ano) || ano < 2000 || ano > 2100) return falha("Ano inválido.");
   const supabase = await createClient();
 
   let query = supabase
@@ -147,10 +180,11 @@ async function lancarNoMes(recorrenteId: string | null, mes: number, ano: number
     .eq("household_id", ctx.householdId)
     .eq("ativo", true);
   if (recorrenteId) query = query.eq("id", recorrenteId);
-  const { data: recorrentes } = await query.returns<RecorrenteComForma[]>();
+  const { data: recorrentes, error: erroRec } = await query.returns<RecorrenteComForma[]>();
+  if (erroRec) return falha(erroRec.message);
 
   const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
-  const { data: jaLancados } = await supabase
+  const { data: jaLancados, error: erroJa } = await supabase
     .from("lancamentos")
     .select("recorrente_id")
     .eq("household_id", ctx.householdId)
@@ -158,35 +192,42 @@ async function lancarNoMes(recorrenteId: string | null, mes: number, ano: number
     .lt("data", fimExclusivo)
     .not("recorrente_id", "is", null)
     .returns<{ recorrente_id: string }[]>();
+  if (erroJa) return falha(erroJa.message);
   const feitos = new Set((jaLancados ?? []).map((l) => l.recorrente_id));
 
   const rows = (recorrentes ?? [])
     .filter((r) => !feitos.has(r.id))
     .map((r) => linhaLancamento(ctx, r, mes, ano));
-  if (rows.length) await supabase.from("lancamentos").insert(rows);
+  if (rows.length) {
+    const { error } = await supabase.from("lancamentos").insert(rows);
+    if (error) return falha(error.message);
+  }
   revalidarPlanejamento();
+  return OK;
 }
 
 export async function lancarRecorrente(id: string, mes: number, ano: number) {
-  await lancarNoMes(id, mes, ano);
+  return lancarNoMes(id, mes, ano);
 }
 
 export async function lancarTodosRecorrentes(mes: number, ano: number) {
-  await lancarNoMes(null, mes, ano);
+  return lancarNoMes(null, mes, ano);
 }
 
 // ── Provisões ───────────────────────────────────────────────────
-export async function criarProvisao(formData: FormData) {
+export async function criarProvisao(formData: FormData): Promise<ActionResult> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return;
+  if (!ctx) return SEM_SESSAO;
   const resp = lerResponsavel(formData, ctx);
   const valor = Number(formData.get("valor") ?? 0);
   const descricao = String(formData.get("descricao") ?? "").trim();
   const dataPrevista = String(formData.get("dataPrevista") ?? "");
-  if (!resp || !descricao || !dataPrevista || !(valor > 0)) return;
+  if (!resp) return falha("Responsável inválido.");
+  if (!descricao || !dataPrevista) return falha("Preencha todos os campos.");
+  if (!(valor > 0)) return falha("Valor inválido.");
 
   const supabase = await createClient();
-  await supabase.from("provisoes").insert({
+  const { error } = await supabase.from("provisoes").insert({
     household_id: ctx.householdId,
     descricao,
     valor,
@@ -195,25 +236,35 @@ export async function criarProvisao(formData: FormData) {
     obs: String(formData.get("obs") ?? "").trim() || null,
     ...resp,
   });
+  if (error) return falha(error.message);
   revalidarPlanejamento();
+  return OK;
 }
 
-export async function marcarProvisaoPaga(id: string) {
+export async function marcarProvisaoPaga(id: string): Promise<ActionResult> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return;
+  if (!ctx) return SEM_SESSAO;
   const supabase = await createClient();
-  await supabase
+  const { error } = await supabase
     .from("provisoes")
     .update({ status: "Pago" })
     .eq("id", id)
     .eq("household_id", ctx.householdId);
+  if (error) return falha(error.message);
   revalidarPlanejamento();
+  return OK;
 }
 
-export async function excluirProvisao(id: string) {
+export async function excluirProvisao(id: string): Promise<ActionResult> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return;
+  if (!ctx) return SEM_SESSAO;
   const supabase = await createClient();
-  await supabase.from("provisoes").delete().eq("id", id).eq("household_id", ctx.householdId);
+  const { error } = await supabase
+    .from("provisoes")
+    .delete()
+    .eq("id", id)
+    .eq("household_id", ctx.householdId);
+  if (error) return falha(error.message);
   revalidarPlanejamento();
+  return OK;
 }
