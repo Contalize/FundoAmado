@@ -1,5 +1,534 @@
-import { PlaceholderPane } from "@/components/PlaceholderPane";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { getHouseholdContext, type HouseholdContext } from "@/lib/household";
+import { periodoAtual, rangeDoMes } from "@/lib/periodo";
+import { fmtBRL, fmtDataBR } from "@/lib/format";
+import { MonthSelector } from "@/components/MonthSelector";
+import { ActionButton } from "@/components/ActionButton";
+import { RespFields } from "@/components/planejamento/RespFields";
+import type {
+  Categoria,
+  FormaPagamento,
+  Lancamento,
+  Orcamento,
+  Provisao,
+  Recorrente,
+} from "@/lib/supabase/types";
+import {
+  alternarRecorrente,
+  criarProvisao,
+  criarRecorrente,
+  excluirProvisao,
+  excluirRecorrente,
+  lancarRecorrente,
+  lancarTodosRecorrentes,
+  marcarProvisaoPaga,
+  salvarOrcamento,
+} from "./actions";
 
-export default function OrcamentoPage() {
-  return <PlaceholderPane title="Planejamento" />;
+type Aba = "fixos" | "orcamento" | "provisoes";
+const ABAS: { id: Aba; label: string }[] = [
+  { id: "fixos", label: "Fixos" },
+  { id: "orcamento", label: "Orçamento" },
+  { id: "provisoes", label: "Provisões" },
+];
+
+interface Periodo {
+  mes: number;
+  ano: number;
+}
+
+function nomeResponsavel(
+  r: { resp_type: string; resp_member_id: string | null; split_pct: number | null },
+  ctx: HouseholdContext,
+): string {
+  if (r.resp_type === "casal") {
+    return `Casal (${r.split_pct ?? 50}/${100 - (r.split_pct ?? 50)})`;
+  }
+  return ctx.members.find((m) => m.id === r.resp_member_id)?.profiles?.display_name ?? "—";
+}
+
+async function categoriasDoHousehold(householdId: string) {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("categorias")
+    .select("id, household_id, nome, nivel1, nivel2")
+    .eq("household_id", householdId)
+    .order("nivel1")
+    .order("nome")
+    .returns<Categoria[]>();
+  return data ?? [];
+}
+
+// ── Aba: Orçamento ──────────────────────────────────────────────
+async function AbaOrcamento({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) {
+  const supabase = await createClient();
+  const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
+  const [categorias, { data: orcamentos }, { data: despesas }] = await Promise.all([
+    categoriasDoHousehold(ctx.householdId),
+    supabase
+      .from("orcamentos")
+      .select("id, household_id, categoria_id, valor")
+      .eq("household_id", ctx.householdId)
+      .returns<Orcamento[]>(),
+    supabase
+      .from("lancamentos")
+      .select("categoria_id, valor")
+      .eq("household_id", ctx.householdId)
+      .eq("tipo", "Despesa")
+      .gte("data", inicio)
+      .lt("data", fimExclusivo)
+      .returns<Pick<Lancamento, "categoria_id" | "valor">[]>(),
+  ]);
+
+  const orcado = new Map((orcamentos ?? []).map((o) => [o.categoria_id, o.valor]));
+  const realizado = new Map<string, number>();
+  for (const d of despesas ?? []) {
+    realizado.set(d.categoria_id, (realizado.get(d.categoria_id) ?? 0) + d.valor);
+  }
+
+  const linhas = categorias
+    .filter((c) => c.nivel1 !== "Receita")
+    .map((c) => ({ ...c, orcado: orcado.get(c.id) ?? 0, realizado: realizado.get(c.id) ?? 0 }))
+    .sort((a, b) => Number(b.orcado > 0 || b.realizado > 0) - Number(a.orcado > 0 || a.realizado > 0));
+
+  const totalOrcado = linhas.reduce((s, l) => s + l.orcado, 0);
+  const totalRealizado = linhas.reduce((s, l) => s + l.realizado, 0);
+
+  return (
+    <>
+      <div className="kpi-grid">
+        <div className="kpi">
+          <div className="kpi-label">Orçado</div>
+          <div className="kpi-val">{fmtBRL(totalOrcado)}</div>
+        </div>
+        <div className={`kpi ${totalRealizado > totalOrcado && totalOrcado > 0 ? "despesa" : ""}`}>
+          <div className="kpi-label">Realizado</div>
+          <div className="kpi-val">{fmtBRL(totalRealizado)}</div>
+        </div>
+      </div>
+
+      <form action={salvarOrcamento} className="card">
+        <p style={{ fontSize: 12, color: "var(--ink-3)", margin: "0 0 14px" }}>
+          O valor orçado vale para todos os meses. Deixe em branco para não orçar a categoria.
+        </p>
+        {linhas.map((l) => {
+          const pct = l.orcado > 0 ? Math.min(100, (l.realizado / l.orcado) * 100) : 0;
+          const estourou = l.orcado > 0 && l.realizado > l.orcado;
+          return (
+            <div key={l.id} style={{ marginBottom: 16 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13 }}>
+                <label htmlFor={`orc_${l.id}`} style={{ fontWeight: 600 }}>
+                  {l.nome}
+                </label>
+                <span style={{ color: estourou ? "var(--red)" : "var(--ink-3)", fontWeight: 600 }}>
+                  {fmtBRL(l.realizado)}
+                  {l.orcado > 0 && ` de ${fmtBRL(l.orcado)}`}
+                </span>
+              </div>
+              {l.orcado > 0 && (
+                <div className="budget-bar" style={{ margin: "6px 0" }}>
+                  <div
+                    className="budget-fill casal"
+                    style={{
+                      width: `${pct.toFixed(0)}%`,
+                      background: estourou ? "var(--red)" : undefined,
+                    }}
+                  />
+                </div>
+              )}
+              <input
+                id={`orc_${l.id}`}
+                name={`orc_${l.id}`}
+                type="number"
+                min={0}
+                step="0.01"
+                inputMode="decimal"
+                placeholder="Orçamento mensal (R$)"
+                defaultValue={l.orcado || ""}
+                className="form-control"
+                style={{ marginTop: 6 }}
+              />
+            </div>
+          );
+        })}
+        <button type="submit" className="btn-submit">
+          Salvar orçamento
+        </button>
+      </form>
+    </>
+  );
+}
+
+// ── Aba: Fixos (recorrentes) ────────────────────────────────────
+async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) {
+  const supabase = await createClient();
+  const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
+  const [categorias, { data: formas }, { data: recorrentes }, { data: jaLancados }] =
+    await Promise.all([
+      categoriasDoHousehold(ctx.householdId),
+      supabase
+        .from("formas_pagamento")
+        .select("id, household_id, nome")
+        .eq("household_id", ctx.householdId)
+        .order("nome")
+        .returns<FormaPagamento[]>(),
+      supabase
+        .from("recorrentes")
+        .select("*")
+        .eq("household_id", ctx.householdId)
+        .order("dia_vencimento")
+        .returns<Recorrente[]>(),
+      supabase
+        .from("lancamentos")
+        .select("recorrente_id")
+        .eq("household_id", ctx.householdId)
+        .gte("data", inicio)
+        .lt("data", fimExclusivo)
+        .not("recorrente_id", "is", null)
+        .returns<{ recorrente_id: string }[]>(),
+    ]);
+
+  const nomeCategoria = new Map(categorias.map((c) => [c.id, c.nome]));
+  const feitos = new Set((jaLancados ?? []).map((l) => l.recorrente_id));
+  const lista = recorrentes ?? [];
+  const pendentes = lista.filter((r) => r.ativo && !feitos.has(r.id));
+
+  return (
+    <>
+      {pendentes.length > 0 && (
+        <div className="card">
+          <ActionButton
+            className="btn-submit"
+            label={`Lançar ${pendentes.length} pendente(s) de ${String(mes).padStart(2, "0")}/${ano}`}
+            confirmMsg={`Lançar ${pendentes.length} compromisso(s) fixo(s) neste mês?`}
+            action={lancarTodosRecorrentes.bind(null, mes, ano)}
+          />
+        </div>
+      )}
+
+      {lista.length === 0 ? (
+        <div className="empty">
+          <p>Nenhum compromisso fixo ainda. Cadastre aluguel, condomínio, assinaturas...</p>
+        </div>
+      ) : (
+        lista.map((r) => {
+          const lancado = feitos.has(r.id);
+          return (
+            <div className="card" key={r.id} style={{ opacity: r.ativo ? 1 : 0.55 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 700, fontSize: 14 }}>{r.descricao}</div>
+                  <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>
+                    {nomeCategoria.get(r.categoria_id)} · todo dia {r.dia_vencimento}
+                  </div>
+                  <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>
+                    {nomeResponsavel(r, ctx)}
+                  </div>
+                </div>
+                <div style={{ textAlign: "right", flexShrink: 0 }}>
+                  <div style={{ fontWeight: 800, fontSize: 15 }}>{fmtBRL(r.valor)}</div>
+                  <div
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 600,
+                      marginTop: 2,
+                      color: !r.ativo ? "var(--ink-3)" : lancado ? "var(--casal)" : "var(--amber)",
+                    }}
+                  >
+                    {!r.ativo ? "Inativo" : lancado ? "Lançado no mês" : "Pendente no mês"}
+                  </div>
+                </div>
+              </div>
+              <div className="row-actions">
+                {r.ativo && !lancado && (
+                  <ActionButton
+                    className="row-action-btn pago"
+                    label="Lançar"
+                    action={lancarRecorrente.bind(null, r.id, mes, ano)}
+                  />
+                )}
+                <ActionButton
+                  label={r.ativo ? "Desativar" : "Reativar"}
+                  action={alternarRecorrente.bind(null, r.id, !r.ativo)}
+                />
+                <ActionButton
+                  className="row-action-btn excluir"
+                  label="Excluir"
+                  confirmMsg="Excluir este compromisso fixo? Os lançamentos já feitos são mantidos."
+                  action={excluirRecorrente.bind(null, r.id)}
+                />
+              </div>
+            </div>
+          );
+        })
+      )}
+
+      <details className="card">
+        <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>
+          Novo compromisso fixo
+        </summary>
+        <form action={criarRecorrente} style={{ marginTop: 14 }}>
+          <div className="form-group">
+            <label className="form-label" htmlFor="rec-descricao">
+              Descrição
+            </label>
+            <input id="rec-descricao" name="descricao" required maxLength={80} className="form-control" />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="rec-valor">
+              Valor (R$)
+            </label>
+            <input
+              id="rec-valor"
+              name="valor"
+              type="number"
+              min={0.01}
+              step="0.01"
+              inputMode="decimal"
+              required
+              className="form-control"
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="rec-dia">
+              Dia do vencimento
+            </label>
+            <input
+              id="rec-dia"
+              name="dia"
+              type="number"
+              min={1}
+              max={31}
+              required
+              className="form-control"
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="rec-categoria">
+              Categoria
+            </label>
+            <select id="rec-categoria" name="categoriaId" required className="form-control" defaultValue="">
+              <option value="" disabled>
+                Selecione
+              </option>
+              {categorias
+                .filter((c) => c.nivel1 !== "Receita")
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome}
+                  </option>
+                ))}
+            </select>
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="rec-forma">
+              Forma de pagamento
+            </label>
+            <select id="rec-forma" name="formaPagamentoId" required className="form-control" defaultValue="">
+              <option value="" disabled>
+                Selecione
+              </option>
+              {(formas ?? []).map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.nome}
+                </option>
+              ))}
+            </select>
+          </div>
+          <RespFields members={ctx.members} />
+          <div className="form-group">
+            <label className="form-label" htmlFor="rec-conta">
+              Conta <span>(opcional)</span>
+            </label>
+            <input id="rec-conta" name="conta" maxLength={60} className="form-control" />
+          </div>
+          <button type="submit" className="btn-submit">
+            Salvar compromisso
+          </button>
+        </form>
+      </details>
+    </>
+  );
+}
+
+// ── Aba: Provisões ──────────────────────────────────────────────
+async function AbaProvisoes({ ctx }: { ctx: HouseholdContext }) {
+  const supabase = await createClient();
+  const [categorias, { data: provisoes }] = await Promise.all([
+    categoriasDoHousehold(ctx.householdId),
+    supabase
+      .from("provisoes")
+      .select("*")
+      .eq("household_id", ctx.householdId)
+      .order("data_prevista")
+      .returns<Provisao[]>(),
+  ]);
+
+  const nomeCategoria = new Map(categorias.map((c) => [c.id, c.nome]));
+  const lista = provisoes ?? [];
+  const pendentes = lista.filter((p) => p.status === "Pendente");
+  const totalPendente = pendentes.reduce((s, p) => s + p.valor, 0);
+
+  return (
+    <>
+      <div className="kpi-grid">
+        <div className="kpi full amber">
+          <div className="kpi-label">Provisionado (pendente)</div>
+          <div className="kpi-val">{fmtBRL(totalPendente)}</div>
+          <div className="kpi-sub">{pendentes.length} item(ns)</div>
+        </div>
+      </div>
+
+      {lista.length === 0 ? (
+        <div className="empty">
+          <p>Nenhuma provisão ainda. Use para gastos que você já sabe que vão vir.</p>
+        </div>
+      ) : (
+        lista.map((p) => (
+          <div className="card" key={p.id} style={{ opacity: p.status === "Pago" ? 0.6 : 1 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: 14 }}>{p.descricao}</div>
+                <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>
+                  {fmtDataBR(p.data_prevista)}
+                  {p.categoria_id && ` · ${nomeCategoria.get(p.categoria_id)}`}
+                </div>
+                <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>
+                  {nomeResponsavel(p, ctx)}
+                  {p.obs && ` · ${p.obs}`}
+                </div>
+              </div>
+              <div style={{ textAlign: "right", flexShrink: 0 }}>
+                <div style={{ fontWeight: 800, fontSize: 15 }}>{fmtBRL(p.valor)}</div>
+                <div
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 600,
+                    marginTop: 2,
+                    color: p.status === "Pago" ? "var(--casal)" : "var(--amber)",
+                  }}
+                >
+                  {p.status}
+                </div>
+              </div>
+            </div>
+            <div className="row-actions">
+              {p.status === "Pendente" && (
+                <ActionButton
+                  className="row-action-btn pago"
+                  label="Marcar paga"
+                  action={marcarProvisaoPaga.bind(null, p.id)}
+                />
+              )}
+              <ActionButton
+                className="row-action-btn excluir"
+                label="Excluir"
+                confirmMsg="Excluir esta provisão?"
+                action={excluirProvisao.bind(null, p.id)}
+              />
+            </div>
+          </div>
+        ))
+      )}
+
+      <details className="card">
+        <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Nova provisão</summary>
+        <form action={criarProvisao} style={{ marginTop: 14 }}>
+          <div className="form-group">
+            <label className="form-label" htmlFor="prov-descricao">
+              Descrição
+            </label>
+            <input id="prov-descricao" name="descricao" required maxLength={80} className="form-control" />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="prov-valor">
+              Valor (R$)
+            </label>
+            <input
+              id="prov-valor"
+              name="valor"
+              type="number"
+              min={0.01}
+              step="0.01"
+              inputMode="decimal"
+              required
+              className="form-control"
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="prov-data">
+              Data prevista
+            </label>
+            <input id="prov-data" name="dataPrevista" type="date" required className="form-control" />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="prov-categoria">
+              Categoria <span>(opcional)</span>
+            </label>
+            <select id="prov-categoria" name="categoriaId" className="form-control" defaultValue="">
+              <option value="">Sem categoria</option>
+              {categorias
+                .filter((c) => c.nivel1 !== "Receita")
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome}
+                  </option>
+                ))}
+            </select>
+          </div>
+          <RespFields members={ctx.members} />
+          <div className="form-group">
+            <label className="form-label" htmlFor="prov-obs">
+              Observação <span>(opcional)</span>
+            </label>
+            <input id="prov-obs" name="obs" maxLength={120} className="form-control" />
+          </div>
+          <button type="submit" className="btn-submit">
+            Salvar provisão
+          </button>
+        </form>
+      </details>
+    </>
+  );
+}
+
+export default async function PlanejamentoPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ aba?: string; mes?: string; ano?: string }>;
+}) {
+  const ctx = await getHouseholdContext();
+  if (!ctx) redirect("/onboarding");
+
+  const sp = await searchParams;
+  const atual = periodoAtual();
+  const mes = Number(sp.mes) || atual.mes;
+  const ano = Number(sp.ano) || atual.ano;
+  const aba: Aba = ABAS.some((a) => a.id === sp.aba) ? (sp.aba as Aba) : "fixos";
+
+  return (
+    <>
+      <div className="plan-pill-bar" role="tablist">
+        {ABAS.map((a) => (
+          <Link
+            key={a.id}
+            role="tab"
+            aria-selected={a.id === aba}
+            href={`/orcamento?aba=${a.id}&mes=${mes}&ano=${ano}`}
+            className={`plan-pill${a.id === aba ? " active" : ""}`}
+          >
+            {a.label}
+          </Link>
+        ))}
+      </div>
+
+      {aba !== "provisoes" && <MonthSelector mes={mes} ano={ano} />}
+
+      {aba === "fixos" && <AbaFixos ctx={ctx} mes={mes} ano={ano} />}
+      {aba === "orcamento" && <AbaOrcamento ctx={ctx} mes={mes} ano={ano} />}
+      {aba === "provisoes" && <AbaProvisoes ctx={ctx} />}
+    </>
+  );
 }

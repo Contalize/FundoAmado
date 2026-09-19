@@ -1,4 +1,4 @@
-# Fundo! — App Web (Fase 2: households + Lançamentos + Dashboard)
+# Fundo! — App Web (Fase 3: Planejamento)
 
 Novo app web (Next.js + Supabase) que vai substituir, módulo por módulo, o ERP atual em
 Google Apps Script (arquivos `.gs`/`.html` na raiz do repositório, que **continuam
@@ -42,14 +42,27 @@ Abra http://localhost:3000 — deve redirecionar para `/login`.
   selecionado (total de despesas, a pagar, por categoria, por responsável, recentes).
 - Botão "+" da barra de abas agora abre o formulário de novo lançamento.
 
-**Fora do escopo ainda**: Projeto/Centro de Custo, Empréstimos, Recorrentes, Provisões,
+## Estado atual (Fase 3)
+
+- **Planejamento** (`/orcamento`, aba "Planej."), com 3 abas:
+  - **Fixos**: compromissos recorrentes (cadastrar, ativar/desativar, excluir) e botão
+    "Lançar" por item ou "Lançar pendentes" do mês. Cada lançamento gerado guarda
+    `recorrente_id`, então não duplica se clicar de novo.
+  - **Orçamento**: valor mensal por categoria (vale para todo mês) x realizado do mês
+    selecionado, com barra e alerta quando estoura.
+  - **Provisões**: gastos previstos com data, marcar como paga e excluir.
+- Editar um recorrente/provisão ainda não existe: exclua e cadastre de novo.
+- Centro de custo/projeto fica para a Fase 4.
+
+**Fora do escopo ainda**: Projeto/Centro de Custo, Empréstimos,
 Metas, Acertos, saldo de equidade, relatórios por e-mail — fases seguintes do roteiro.
 
 ## Rodar a migração do banco (obrigatório antes de usar)
 
 1. Painel do Supabase → **Database → SQL Editor → New query**.
-2. Cole o conteúdo inteiro de `supabase/migrations/0001_households_lancamentos.sql` e
-   rode.
+2. Cole e rode, nesta ordem, `supabase/migrations/0001_households_lancamentos.sql` e
+   depois `supabase/migrations/0002_planejamento.sql` (tabelas `orcamentos`,
+   `recorrentes` e `provisoes`).
 3. Confirme que as tabelas `profiles`, `households`, `household_members`,
    `household_invites`, `categorias`, `formas_pagamento` e `lancamentos` apareceram em
    **Table Editor**.

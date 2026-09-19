@@ -1,0 +1,219 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+import { getHouseholdContext, type HouseholdContext } from "@/lib/household";
+import { rangeDoMes } from "@/lib/periodo";
+import type { Recorrente } from "@/lib/supabase/types";
+
+type RecorrenteComForma = Recorrente & { formas_pagamento: { nome: string } | null };
+
+function revalidarPlanejamento() {
+  revalidatePath("/orcamento");
+  revalidatePath("/dashboard");
+  revalidatePath("/historico");
+}
+
+// "casal" → divide por splitPct; senão o valor é o id de um membro do household.
+function lerResponsavel(formData: FormData, ctx: HouseholdContext) {
+  const resp = String(formData.get("resp") ?? "casal");
+  if (resp === "casal") {
+    const pct = Number(formData.get("splitPct") ?? 50);
+    return {
+      resp_type: "casal" as const,
+      resp_member_id: null,
+      split_pct: Math.min(100, Math.max(0, pct)),
+    };
+  }
+  if (!ctx.members.some((m) => m.id === resp)) return null;
+  return { resp_type: "member" as const, resp_member_id: resp, split_pct: null };
+}
+
+// ── Orçamento ───────────────────────────────────────────────────
+export async function salvarOrcamento(formData: FormData) {
+  const ctx = await getHouseholdContext();
+  if (!ctx) return;
+
+  const definir: { household_id: string; categoria_id: string; valor: number }[] = [];
+  const remover: string[] = [];
+  for (const [key, raw] of formData.entries()) {
+    if (!key.startsWith("orc_")) continue;
+    const categoriaId = key.slice(4);
+    const valor = Number(raw);
+    if (valor > 0) {
+      definir.push({
+        household_id: ctx.householdId,
+        categoria_id: categoriaId,
+        valor: Number(valor.toFixed(2)),
+      });
+    } else {
+      remover.push(categoriaId);
+    }
+  }
+
+  const supabase = await createClient();
+  if (definir.length) {
+    await supabase.from("orcamentos").upsert(definir, { onConflict: "household_id,categoria_id" });
+  }
+  if (remover.length) {
+    await supabase
+      .from("orcamentos")
+      .delete()
+      .eq("household_id", ctx.householdId)
+      .in("categoria_id", remover);
+  }
+  revalidarPlanejamento();
+}
+
+// ── Recorrentes ─────────────────────────────────────────────────
+export async function criarRecorrente(formData: FormData) {
+  const ctx = await getHouseholdContext();
+  if (!ctx) return;
+  const resp = lerResponsavel(formData, ctx);
+  const valor = Number(formData.get("valor") ?? 0);
+  const dia = Math.floor(Number(formData.get("dia") ?? 0));
+  const descricao = String(formData.get("descricao") ?? "").trim();
+  const categoriaId = String(formData.get("categoriaId") ?? "");
+  const formaPagamentoId = String(formData.get("formaPagamentoId") ?? "");
+  if (!resp || !descricao || !categoriaId || !formaPagamentoId) return;
+  if (!(valor > 0) || dia < 1 || dia > 31) return;
+
+  const supabase = await createClient();
+  await supabase.from("recorrentes").insert({
+    household_id: ctx.householdId,
+    descricao,
+    categoria_id: categoriaId,
+    forma_pagamento_id: formaPagamentoId,
+    valor,
+    dia_vencimento: dia,
+    conta: String(formData.get("conta") ?? "").trim() || null,
+    ...resp,
+  });
+  revalidarPlanejamento();
+}
+
+export async function excluirRecorrente(id: string) {
+  const ctx = await getHouseholdContext();
+  if (!ctx) return;
+  const supabase = await createClient();
+  await supabase.from("recorrentes").delete().eq("id", id).eq("household_id", ctx.householdId);
+  revalidarPlanejamento();
+}
+
+export async function alternarRecorrente(id: string, ativo: boolean) {
+  const ctx = await getHouseholdContext();
+  if (!ctx) return;
+  const supabase = await createClient();
+  await supabase
+    .from("recorrentes")
+    .update({ ativo })
+    .eq("id", id)
+    .eq("household_id", ctx.householdId);
+  revalidarPlanejamento();
+}
+
+function linhaLancamento(ctx: HouseholdContext, rec: RecorrenteComForma, mes: number, ano: number) {
+  const dia = Math.min(rec.dia_vencimento, new Date(ano, mes, 0).getDate());
+  const data = `${ano}-${String(mes).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
+  return {
+    household_id: ctx.householdId,
+    data,
+    descricao: rec.descricao,
+    categoria_id: rec.categoria_id,
+    forma_pagamento_id: rec.forma_pagamento_id,
+    tipo: "Despesa" as const,
+    resp_type: rec.resp_type,
+    resp_member_id: rec.resp_member_id,
+    split_pct: rec.split_pct,
+    valor: rec.valor,
+    conta: rec.conta,
+    data_pagamento: data,
+    status_pagamento: rec.formas_pagamento?.nome === "Crédito" ? ("A Pagar" as const) : ("Pago" as const),
+    recorrente_id: rec.id,
+    created_by: ctx.userId,
+  };
+}
+
+// Lança um recorrente (ou todos os ativos ainda não lançados) no mês.
+// Pula os que já têm lançamento no mês, então é seguro repetir.
+async function lancarNoMes(recorrenteId: string | null, mes: number, ano: number) {
+  const ctx = await getHouseholdContext();
+  if (!ctx) return;
+  const supabase = await createClient();
+
+  let query = supabase
+    .from("recorrentes")
+    .select("*, formas_pagamento(nome)")
+    .eq("household_id", ctx.householdId)
+    .eq("ativo", true);
+  if (recorrenteId) query = query.eq("id", recorrenteId);
+  const { data: recorrentes } = await query.returns<RecorrenteComForma[]>();
+
+  const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
+  const { data: jaLancados } = await supabase
+    .from("lancamentos")
+    .select("recorrente_id")
+    .eq("household_id", ctx.householdId)
+    .gte("data", inicio)
+    .lt("data", fimExclusivo)
+    .not("recorrente_id", "is", null)
+    .returns<{ recorrente_id: string }[]>();
+  const feitos = new Set((jaLancados ?? []).map((l) => l.recorrente_id));
+
+  const rows = (recorrentes ?? [])
+    .filter((r) => !feitos.has(r.id))
+    .map((r) => linhaLancamento(ctx, r, mes, ano));
+  if (rows.length) await supabase.from("lancamentos").insert(rows);
+  revalidarPlanejamento();
+}
+
+export async function lancarRecorrente(id: string, mes: number, ano: number) {
+  await lancarNoMes(id, mes, ano);
+}
+
+export async function lancarTodosRecorrentes(mes: number, ano: number) {
+  await lancarNoMes(null, mes, ano);
+}
+
+// ── Provisões ───────────────────────────────────────────────────
+export async function criarProvisao(formData: FormData) {
+  const ctx = await getHouseholdContext();
+  if (!ctx) return;
+  const resp = lerResponsavel(formData, ctx);
+  const valor = Number(formData.get("valor") ?? 0);
+  const descricao = String(formData.get("descricao") ?? "").trim();
+  const dataPrevista = String(formData.get("dataPrevista") ?? "");
+  if (!resp || !descricao || !dataPrevista || !(valor > 0)) return;
+
+  const supabase = await createClient();
+  await supabase.from("provisoes").insert({
+    household_id: ctx.householdId,
+    descricao,
+    valor,
+    data_prevista: dataPrevista,
+    categoria_id: String(formData.get("categoriaId") ?? "") || null,
+    obs: String(formData.get("obs") ?? "").trim() || null,
+    ...resp,
+  });
+  revalidarPlanejamento();
+}
+
+export async function marcarProvisaoPaga(id: string) {
+  const ctx = await getHouseholdContext();
+  if (!ctx) return;
+  const supabase = await createClient();
+  await supabase
+    .from("provisoes")
+    .update({ status: "Pago" })
+    .eq("id", id)
+    .eq("household_id", ctx.householdId);
+  revalidarPlanejamento();
+}
+
+export async function excluirProvisao(id: string) {
+  const ctx = await getHouseholdContext();
+  if (!ctx) return;
+  const supabase = await createClient();
+  await supabase.from("provisoes").delete().eq("id", id).eq("household_id", ctx.householdId);
+  revalidarPlanejamento();
+}

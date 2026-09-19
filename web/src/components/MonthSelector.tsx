@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { MONTH_NAMES } from "@/lib/format";
 
 interface Props {
@@ -11,9 +11,13 @@ interface Props {
 export function MonthSelector({ mes, ano }: Props) {
   const router = useRouter();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
 
   function irPara(novoMes: number, novoAno: number) {
-    router.push(`${pathname}?mes=${novoMes}&ano=${novoAno}`);
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("mes", String(novoMes));
+    params.set("ano", String(novoAno));
+    router.push(`${pathname}?${params.toString()}`);
   }
 
   function mudarMes(delta: number) {
