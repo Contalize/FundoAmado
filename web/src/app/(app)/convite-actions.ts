@@ -1,7 +1,9 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getHouseholdContext } from "@/lib/household";
+import { msgErro } from "@/lib/erros";
 
 export async function gerarConvite(): Promise<{ code?: string; error?: string }> {
   const ctx = await getHouseholdContext();
@@ -11,7 +13,24 @@ export async function gerarConvite(): Promise<{ code?: string; error?: string }>
   const { data, error } = await supabase.rpc("create_invite", {
     target_household_id: ctx.householdId,
   });
-  if (error) return { error: error.message };
+  if (error) return { error: msgErro(error, "Não foi possível gerar o convite.") };
 
+  revalidatePath("/convites");
   return { code: data as string };
+}
+
+// Também serve para remover convite expirado; a RPC só apaga convite não usado.
+export async function revogarConvite(inviteId: string): Promise<{ error: string | null }> {
+  const ctx = await getHouseholdContext();
+  if (!ctx) return { error: "Sessão inválida." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("revoke_invite", {
+    target_household_id: ctx.householdId,
+    invite_id: inviteId,
+  });
+  if (error) return { error: msgErro(error, "Não foi possível revogar o convite.") };
+
+  revalidatePath("/convites");
+  return { error: null };
 }
