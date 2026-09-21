@@ -1,6 +1,12 @@
 import type { HouseholdMember } from "@/lib/supabase/types";
 
-export function RespFields({ members }: { members: HouseholdMember[] }) {
+export function RespFields({
+  members,
+  meuMembroId,
+}: {
+  members: HouseholdMember[];
+  meuMembroId: string;
+}) {
   const primeiro = members[0]?.profiles?.display_name ?? "1º membro";
   return (
     <>
@@ -10,11 +16,13 @@ export function RespFields({ members }: { members: HouseholdMember[] }) {
         </label>
         <select id="resp" name="resp" className="form-control" defaultValue="casal">
           <option value="casal">Casal (dividido)</option>
-          {members.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.profiles?.display_name}
-            </option>
-          ))}
+          {members
+            .filter((m) => m.id === meuMembroId)
+            .map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.profiles?.display_name} (só eu vejo)
+              </option>
+            ))}
         </select>
       </div>
       <div className="form-group">

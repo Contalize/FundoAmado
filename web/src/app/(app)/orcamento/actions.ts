@@ -22,20 +22,33 @@ function revalidarPlanejamento() {
   revalidatePath("/historico");
 }
 
-// "casal" → divide por splitPct; senão o valor é o id de um membro do household.
+// Porcentagem 0..100. Campo vazio ou fora da faixa é inválido (Number("") daria 0% e
+// jogaria o gasto todo pro 2º membro; cortar 250 em 100 esconderia o erro).
+function lerPct(raw: FormDataEntryValue): number | null {
+  if (typeof raw !== "string" || raw.trim() === "") return null;
+  const pct = Number(raw);
+  return Number.isFinite(pct) && pct >= 0 && pct <= 100 ? pct : null;
+}
+
+// "casal" → divide por splitPct; senão só vale o id do próprio usuário (individual).
 function lerResponsavel(formData: FormData, ctx: HouseholdContext) {
   const resp = String(formData.get("resp") ?? "casal");
   if (resp === "casal") {
-    const pct = Number(formData.get("splitPct") ?? 50);
-    if (!Number.isFinite(pct)) return null;
-    return {
-      resp_type: "casal" as const,
-      resp_member_id: null,
-      split_pct: Math.min(100, Math.max(0, pct)),
-    };
+    const pct = lerPct(formData.get("splitPct") ?? "50");
+    if (pct === null) return null;
+    return { resp_type: "casal" as const, resp_member_id: null, split_pct: pct };
   }
-  if (!ctx.members.some((m) => m.id === resp)) return null;
+  if (resp !== ctx.memberId) return null;
   return { resp_type: "member" as const, resp_member_id: resp, split_pct: null };
+}
+
+// Na edição o responsável nunca muda (senão um membro tira uma linha Casal do outro).
+// Só linhas Casal mandam splitPct; em linha individual o check do banco rejeita.
+function lerSplitEdicao(formData: FormData): { split_pct?: number } | null {
+  const raw = formData.get("splitPct");
+  if (raw === null) return {};
+  const pct = lerPct(raw);
+  return pct === null ? null : { split_pct: pct };
 }
 
 // ── Orçamento ───────────────────────────────────────────────────
@@ -106,6 +119,39 @@ export async function criarRecorrente(formData: FormData): Promise<ActionResult>
     conta: String(formData.get("conta") ?? "").trim() || null,
     ...resp,
   });
+  if (error) return falha(error.message);
+  revalidarPlanejamento();
+  return OK;
+}
+
+export async function editarRecorrente(id: string, formData: FormData): Promise<ActionResult> {
+  const ctx = await getHouseholdContext();
+  if (!ctx) return SEM_SESSAO;
+  const split = lerSplitEdicao(formData);
+  const valor = Number(formData.get("valor") ?? 0);
+  const dia = Math.floor(Number(formData.get("dia") ?? 0));
+  const descricao = String(formData.get("descricao") ?? "").trim();
+  const categoriaId = String(formData.get("categoriaId") ?? "");
+  const formaPagamentoId = String(formData.get("formaPagamentoId") ?? "");
+  if (!split) return falha("Divisão inválida.");
+  if (!descricao || !categoriaId || !formaPagamentoId) return falha("Preencha todos os campos.");
+  if (!(valor > 0)) return falha("Valor inválido.");
+  if (!Number.isInteger(dia) || dia < 1 || dia > 31) return falha("Dia de vencimento inválido.");
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("recorrentes")
+    .update({
+      descricao,
+      categoria_id: categoriaId,
+      forma_pagamento_id: formaPagamentoId,
+      valor,
+      dia_vencimento: dia,
+      conta: String(formData.get("conta") ?? "").trim() || null,
+      ...split,
+    })
+    .eq("id", id)
+    .eq("household_id", ctx.householdId);
   if (error) return falha(error.message);
   revalidarPlanejamento();
   return OK;
@@ -198,9 +244,14 @@ async function lancarNoMes(
   const rows = (recorrentes ?? [])
     .filter((r) => !feitos.has(r.id))
     .map((r) => linhaLancamento(ctx, r, mes, ano));
-  if (rows.length) {
-    const { error } = await supabase.from("lancamentos").insert(rows);
-    if (error) return falha(error.message);
+  // Um a um: 23505 = já existe lançamento desse recorrente nesta data, que pode ser um
+  // individual do parceiro (o RLS esconde de jaLancados). Pula esse e segue o lote.
+  for (const row of rows) {
+    const { error } = await supabase.from("lancamentos").insert(row);
+    if (error && error.code !== "23505") {
+      revalidarPlanejamento(); // as linhas anteriores do lote já foram gravadas
+      return falha(error.message);
+    }
   }
   revalidarPlanejamento();
   return OK;
@@ -236,6 +287,35 @@ export async function criarProvisao(formData: FormData): Promise<ActionResult> {
     obs: String(formData.get("obs") ?? "").trim() || null,
     ...resp,
   });
+  if (error) return falha(error.message);
+  revalidarPlanejamento();
+  return OK;
+}
+
+export async function editarProvisao(id: string, formData: FormData): Promise<ActionResult> {
+  const ctx = await getHouseholdContext();
+  if (!ctx) return SEM_SESSAO;
+  const split = lerSplitEdicao(formData);
+  const valor = Number(formData.get("valor") ?? 0);
+  const descricao = String(formData.get("descricao") ?? "").trim();
+  const dataPrevista = String(formData.get("dataPrevista") ?? "");
+  if (!split) return falha("Divisão inválida.");
+  if (!descricao || !dataPrevista) return falha("Preencha todos os campos.");
+  if (!(valor > 0)) return falha("Valor inválido.");
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("provisoes")
+    .update({
+      descricao,
+      valor,
+      data_prevista: dataPrevista,
+      categoria_id: String(formData.get("categoriaId") ?? "") || null,
+      obs: String(formData.get("obs") ?? "").trim() || null,
+      ...split,
+    })
+    .eq("id", id)
+    .eq("household_id", ctx.householdId);
   if (error) return falha(error.message);
   revalidarPlanejamento();
   return OK;

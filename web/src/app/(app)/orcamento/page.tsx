@@ -1,13 +1,14 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getHouseholdContext, type HouseholdContext } from "@/lib/household";
+import { exigirHousehold, type HouseholdContext } from "@/lib/household";
 import { periodoAtual, rangeDoMes } from "@/lib/periodo";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { MonthSelector } from "@/components/MonthSelector";
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
 import { RespFields } from "@/components/planejamento/RespFields";
+import { EditarRecorrente } from "@/components/planejamento/EditarRecorrente";
+import { EditarProvisao } from "@/components/planejamento/EditarProvisao";
 import type {
   Categoria,
   FormaPagamento,
@@ -147,7 +148,7 @@ async function AbaOrcamento({ ctx, mes, ano }: { ctx: HouseholdContext } & Perio
                 step="0.01"
                 inputMode="decimal"
                 placeholder="Orçamento mensal (R$)"
-                defaultValue={l.orcado || ""}
+                defaultValue={l.orcado ? l.orcado.toFixed(2) : ""}
                 className="form-control"
                 style={{ marginTop: 6 }}
               />
@@ -192,6 +193,7 @@ async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) 
     ]);
 
   const nomeCategoria = new Map(categorias.map((c) => [c.id, c.nome]));
+  const primeiroNome = ctx.members[0]?.profiles?.display_name ?? "1º membro";
   const feitos = new Set((jaLancados ?? []).map((l) => l.recorrente_id));
   const lista = recorrentes ?? [];
   const pendentes = lista.filter((r) => r.ativo && !feitos.has(r.id));
@@ -261,6 +263,12 @@ async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) 
                   action={excluirRecorrente.bind(null, r.id)}
                 />
               </div>
+              <EditarRecorrente
+                r={r}
+                categorias={categorias}
+                formas={formas ?? []}
+                primeiroNome={primeiroNome}
+              />
             </div>
           );
         })
@@ -338,7 +346,7 @@ async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) 
               ))}
             </select>
           </div>
-          <RespFields members={ctx.members} />
+          <RespFields members={ctx.members} meuMembroId={ctx.memberId} />
           <div className="form-group">
             <label className="form-label" htmlFor="rec-conta">
               Conta <span>(opcional)</span>
@@ -355,19 +363,23 @@ async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) 
 }
 
 // ── Aba: Provisões ──────────────────────────────────────────────
-async function AbaProvisoes({ ctx }: { ctx: HouseholdContext }) {
+async function AbaProvisoes({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) {
   const supabase = await createClient();
+  const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
   const [categorias, { data: provisoes }] = await Promise.all([
     categoriasDoHousehold(ctx.householdId),
     supabase
       .from("provisoes")
       .select("*")
       .eq("household_id", ctx.householdId)
+      .gte("data_prevista", inicio)
+      .lt("data_prevista", fimExclusivo)
       .order("data_prevista")
       .returns<Provisao[]>(),
   ]);
 
   const nomeCategoria = new Map(categorias.map((c) => [c.id, c.nome]));
+  const primeiroNome = ctx.members[0]?.profiles?.display_name ?? "1º membro";
   const lista = provisoes ?? [];
   const pendentes = lista.filter((p) => p.status === "Pendente");
   const totalPendente = pendentes.reduce((s, p) => s + p.valor, 0);
@@ -376,7 +388,7 @@ async function AbaProvisoes({ ctx }: { ctx: HouseholdContext }) {
     <>
       <div className="kpi-grid">
         <div className="kpi full amber">
-          <div className="kpi-label">Provisionado (pendente)</div>
+          <div className="kpi-label">Provisionado no mês (pendente)</div>
           <div className="kpi-val">{fmtBRL(totalPendente)}</div>
           <div className="kpi-sub">{pendentes.length} item(ns)</div>
         </div>
@@ -384,7 +396,7 @@ async function AbaProvisoes({ ctx }: { ctx: HouseholdContext }) {
 
       {lista.length === 0 ? (
         <div className="empty">
-          <p>Nenhuma provisão ainda. Use para gastos que você já sabe que vão vir.</p>
+          <p>Nenhuma provisão neste mês. Use para gastos que você já sabe que vão vir.</p>
         </div>
       ) : (
         lista.map((p) => (
@@ -430,6 +442,7 @@ async function AbaProvisoes({ ctx }: { ctx: HouseholdContext }) {
                 action={excluirProvisao.bind(null, p.id)}
               />
             </div>
+            <EditarProvisao p={p} categorias={categorias} primeiroNome={primeiroNome} />
           </div>
         ))
       )}
@@ -479,7 +492,7 @@ async function AbaProvisoes({ ctx }: { ctx: HouseholdContext }) {
                 ))}
             </select>
           </div>
-          <RespFields members={ctx.members} />
+          <RespFields members={ctx.members} meuMembroId={ctx.memberId} />
           <div className="form-group">
             <label className="form-label" htmlFor="prov-obs">
               Observação <span>(opcional)</span>
@@ -500,8 +513,7 @@ export default async function PlanejamentoPage({
 }: {
   searchParams: Promise<{ aba?: string; mes?: string; ano?: string }>;
 }) {
-  const ctx = await getHouseholdContext();
-  if (!ctx) redirect("/onboarding");
+  const ctx = await exigirHousehold();
 
   const sp = await searchParams;
   const atual = periodoAtual();
@@ -525,11 +537,11 @@ export default async function PlanejamentoPage({
         ))}
       </div>
 
-      {aba !== "provisoes" && <MonthSelector mes={mes} ano={ano} />}
+      <MonthSelector mes={mes} ano={ano} />
 
       {aba === "fixos" && <AbaFixos ctx={ctx} mes={mes} ano={ano} />}
       {aba === "orcamento" && <AbaOrcamento ctx={ctx} mes={mes} ano={ano} />}
-      {aba === "provisoes" && <AbaProvisoes ctx={ctx} />}
+      {aba === "provisoes" && <AbaProvisoes ctx={ctx} mes={mes} ano={ano} />}
     </>
   );
 }
