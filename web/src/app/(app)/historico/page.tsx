@@ -1,6 +1,6 @@
-import { redirect } from "next/navigation";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { getHouseholdContext } from "@/lib/household";
+import { exigirHousehold } from "@/lib/household";
 import { rangeDoMes, periodoAtual } from "@/lib/periodo";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { MonthSelector } from "@/components/MonthSelector";
@@ -12,8 +12,7 @@ export default async function HistoricoPage({
 }: {
   searchParams: Promise<{ mes?: string; ano?: string }>;
 }) {
-  const ctx = await getHouseholdContext();
-  if (!ctx) redirect("/onboarding");
+  const ctx = await exigirHousehold();
 
   const sp = await searchParams;
   const atual = periodoAtual();
@@ -64,6 +63,9 @@ export default async function HistoricoPage({
         <div className="empty">
           <div className="empty-icon">💸</div>
           <p>Nenhum lançamento neste mês ainda.</p>
+          <Link href="/lancamentos/novo" className="row-action-btn pago">
+            + Novo lançamento
+          </Link>
         </div>
       ) : (
         lista.map((l) => {

@@ -29,3 +29,10 @@ export function fmtDataBR(isoDate: string): string {
   const [ano, mes, dia] = isoDate.split("-");
   return `${dia}/${mes}/${ano}`;
 }
+
+// Para timestamptz (joined_at, expires_at, concluida_em...): dd/mm/aaaa em Brasília.
+// fmtDataBR quebra com timestamp (faz split("-")).
+export function fmtDataTs(ts: string): string {
+  if (!ts) return "";
+  return new Date(ts).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+}

@@ -1,11 +1,9 @@
-import { redirect } from "next/navigation";
-import { getHouseholdContext } from "@/lib/household";
+import { exigirHousehold } from "@/lib/household";
 import { TabBar } from "@/components/TabBar";
 import { LogoutButton } from "@/components/LogoutButton";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const ctx = await getHouseholdContext();
-  if (!ctx) redirect("/onboarding");
+  const ctx = await exigirHousehold();
 
   const eu = ctx.members.find((m) => m.user_id === ctx.userId);
 

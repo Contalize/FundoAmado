@@ -1,16 +1,23 @@
+import { cache } from "react";
+import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { HouseholdMember } from "@/lib/supabase/types";
 
 export interface HouseholdContext {
   userId: string;
   householdId: string;
+  // id do próprio usuário em household_members (o "dono" do que é individual).
+  memberId: string;
   householdName: string;
+  // Limite de pessoas da família (households.max_members, migration 0006; antes dela, 2).
+  maxMembers: number;
   members: HouseholdMember[];
 }
 
 // Household do usuário logado (se tiver). Um usuário pode em teoria
 // pertencer a mais de uma no futuro; por ora usamos a mais antiga.
-export async function getHouseholdContext(): Promise<HouseholdContext | null> {
+// cache(): layout e página chamam isto na mesma requisição; roda uma vez só.
+export const getHouseholdContext = cache(async (): Promise<HouseholdContext | null> => {
   const supabase = await createClient();
   const {
     data: { user },
@@ -19,11 +26,17 @@ export async function getHouseholdContext(): Promise<HouseholdContext | null> {
 
   const { data: membership } = await supabase
     .from("household_members")
-    .select("household_id, households(name)")
+    // households(*) e não households(name, max_members): antes da 0006 a coluna não existe
+    // e pedir por nome derrubaria a query (e mandaria todo mundo pro onboarding).
+    .select("id, household_id, households(*)")
     .eq("user_id", user.id)
     .order("joined_at", { ascending: true })
     .limit(1)
-    .maybeSingle<{ household_id: string; households: { name: string } | null }>();
+    .maybeSingle<{
+      id: string;
+      household_id: string;
+      households: { name: string; max_members?: number } | null;
+    }>();
 
   if (!membership) return null;
 
@@ -36,8 +49,18 @@ export async function getHouseholdContext(): Promise<HouseholdContext | null> {
 
   return {
     userId: user.id,
+    memberId: membership.id,
     householdId: membership.household_id,
     householdName: membership.households?.name ?? "Minha família",
+    maxMembers: membership.households?.max_members ?? 2,
     members: members ?? [],
   };
+});
+
+// Para páginas que só fazem sentido com família: sem ela o usuário ainda está no onboarding.
+// (Actions não usam: lá a falta de família vira { error }, não redirect.)
+export async function exigirHousehold(): Promise<HouseholdContext> {
+  const ctx = await getHouseholdContext();
+  if (!ctx) redirect("/onboarding");
+  return ctx;
 }

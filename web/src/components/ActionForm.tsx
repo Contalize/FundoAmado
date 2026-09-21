@@ -10,10 +10,11 @@ interface Props extends Omit<ComponentProps<"form">, "action" | "onSubmit"> {
 
 export function ActionForm({ action, resetOnSuccess, children, ...props }: Props) {
   const [error, setError] = useState<string | null>(null);
-  const [, startTransition] = useTransition();
+  const [pending, startTransition] = useTransition();
 
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (pending) return; // duplo toque não cadastra duas vezes
     const form = e.currentTarget;
     const formData = new FormData(form);
     startTransition(async () => {
@@ -25,7 +26,10 @@ export function ActionForm({ action, resetOnSuccess, children, ...props }: Props
 
   return (
     <form {...props} onSubmit={handleSubmit}>
-      {children}
+      {/* fieldset desabilita os campos e o botão enquanto envia */}
+      <fieldset disabled={pending} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+        {children}
+      </fieldset>
       {error && (
         <p className="login-error" role="alert">
           {error}

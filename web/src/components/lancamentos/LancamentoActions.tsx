@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useTransition } from "react";
+import { ConfirmButton } from "@/components/ConfirmButton";
 import { excluirLancamento, marcarComoPago } from "@/app/(app)/lancamentos/actions";
 
 interface Props {
@@ -11,13 +12,6 @@ interface Props {
 
 export function LancamentoActions({ id, statusPagamento }: Props) {
   const [isPending, startTransition] = useTransition();
-
-  function handleExcluir() {
-    if (!confirm("Excluir este lançamento?")) return;
-    startTransition(async () => {
-      await excluirLancamento(id);
-    });
-  }
 
   function handleMarcarPago() {
     startTransition(async () => {
@@ -40,14 +34,18 @@ export function LancamentoActions({ id, statusPagamento }: Props) {
           ✅ Marcar pago
         </button>
       )}
-      <button
-        type="button"
+      <ConfirmButton
+        message="Excluir este lançamento?"
+        onConfirm={() =>
+          startTransition(async () => {
+            await excluirLancamento(id);
+          })
+        }
         className="row-action-btn excluir"
-        onClick={handleExcluir}
         disabled={isPending}
       >
         🗑️ Excluir
-      </button>
+      </ConfirmButton>
     </div>
   );
 }

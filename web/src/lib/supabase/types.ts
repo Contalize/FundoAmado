@@ -51,6 +51,7 @@ export interface Lancamento {
   parcela_num: number | null;
   parcela_total: number | null;
   recorrente_id: string | null;
+  projeto_id: string | null;
   created_by: string;
   created_at: string;
   updated_at: string;
@@ -90,4 +91,93 @@ export interface Provisao {
   split_pct: number | null;
   status: "Pendente" | "Pago";
   obs: string | null;
+}
+
+// ── Projetos (0004) ─────────────────────────────────────────────
+export interface Projeto {
+  id: string;
+  household_id: string;
+  nome: string;
+  icone: string;
+  orcamento_total: number;
+  data_limite: string | null;
+  status: "Ativo" | "Concluído";
+  resp_type: ResponsavelTipo;
+  resp_member_id: string | null;
+  created_by: string;
+  created_at: string;
+}
+
+export interface ProjetoEtapa {
+  id: string;
+  household_id: string;
+  projeto_id: string;
+  nome: string;
+  orcado: number;
+  pct_fisico: number;
+  prazo: string | null;
+  created_at: string;
+}
+
+export type StatusFornecedor = "Pendente" | "Aprovada" | "Recusada";
+
+export interface ProjetoFornecedor {
+  id: string;
+  household_id: string;
+  projeto_id: string;
+  item: string;
+  fornecedor: string;
+  valor: number;
+  status: StatusFornecedor;
+  created_at: string;
+}
+
+export interface Meta {
+  id: string;
+  household_id: string;
+  projeto_id: string | null;
+  titulo: string;
+  icone: string;
+  valor_alvo: number;
+  valor_atual: number;
+  data_alvo: string | null;
+  resp_type: ResponsavelTipo;
+  resp_member_id: string | null;
+  created_by: string;
+  created_at: string;
+}
+
+// ── Tarefas (0005) ──────────────────────────────────────────────
+export type StatusTarefa = "Pendente" | "Em andamento" | "Aguardando" | "Concluída";
+export type PrioridadeTarefa = "Baixa" | "Média" | "Alta";
+
+export interface Tarefa {
+  id: string;
+  household_id: string;
+  titulo: string;
+  descricao: string | null;
+  resp_type: ResponsavelTipo;
+  resp_member_id: string | null;
+  atribuido_a: string | null;
+  projeto_id: string | null;
+  etapa_id: string | null;
+  prazo: string | null;
+  prioridade: PrioridadeTarefa;
+  status: StatusTarefa;
+  aguardando_de: string | null;
+  concluida_em: string | null;
+  created_by: string;
+  created_at: string;
+}
+
+// ── Convites (0001/0006) ────────────────────────────────────────
+export interface HouseholdInvite {
+  id: string;
+  household_id: string;
+  code: string;
+  created_by: string;
+  expires_at: string;
+  used_by: string | null;
+  used_at: string | null;
+  created_at: string;
 }

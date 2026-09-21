@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { PasswordInput } from "@/components/PasswordInput";
+import { SENHA_MIN, validarSenha } from "@/lib/senha";
 
 export default function RedefinirSenhaPage() {
   const router = useRouter();
@@ -16,12 +17,9 @@ export default function RedefinirSenhaPage() {
     ev.preventDefault();
     setError(null);
 
-    if (password !== confirmPassword) {
-      setError("As senhas não coincidem.");
-      return;
-    }
-    if (password.length < 8) {
-      setError("A senha precisa ter pelo menos 8 caracteres.");
+    const senhaError = validarSenha(password, confirmPassword);
+    if (senhaError) {
+      setError(senhaError);
       return;
     }
 
@@ -53,7 +51,7 @@ export default function RedefinirSenhaPage() {
             id="password"
             autoComplete="new-password"
             required
-            minLength={8}
+            minLength={SENHA_MIN}
             value={password}
             onChange={(ev) => setPassword(ev.target.value)}
           />

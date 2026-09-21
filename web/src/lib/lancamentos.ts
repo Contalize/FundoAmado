@@ -65,6 +65,29 @@ export function gerarParcelas(
   return out;
 }
 
+// Categoria não tem coluna de tipo: o grupo (nivel1) é que separa. Investimento vale
+// nos dois lados — aporte é saída, resgate é entrada.
+export function categoriaServeTipo(nivel1: string, tipo: TipoLancamento): boolean {
+  return tipo === "Despesa" ? nivel1 !== "Receita" : nivel1 === "Receita" || nivel1 === "Investimento";
+}
+
+// Sugestões do datalist (conta, fornecedor): o que já foi digitado, do mais usado pro menos.
+// Agrupa sem diferenciar maiúsculas ("Nubank"/"nubank") e mostra a grafia mais recente,
+// então espere `valores` do lançamento mais novo pro mais antigo.
+export function sugestoesDeTexto(valores: (string | null)[]): string[] {
+  const usos = new Map<string, { texto: string; n: number }>();
+  for (const bruto of valores) {
+    const texto = bruto?.trim();
+    if (!texto) continue;
+    const uso = usos.get(texto.toLowerCase());
+    if (uso) uso.n += 1;
+    else usos.set(texto.toLowerCase(), { texto, n: 1 });
+  }
+  return [...usos.values()]
+    .sort((a, b) => b.n - a.n || a.texto.localeCompare(b.texto))
+    .map((u) => u.texto);
+}
+
 export interface LancamentoFormInput {
   data: string;
   descricao: string;
@@ -93,8 +116,12 @@ export function validarLancamento(input: Partial<LancamentoFormInput>): string |
   if (!input.formaPagamentoId) return "Selecione a forma de pagamento.";
   if (!input.valor || input.valor <= 0) return "Informe um valor maior que zero.";
   if (input.respType === "member" && !input.respMemberId) return "Selecione quem pagou.";
-  if (input.respType === "casal" && (input.splitPct === null || input.splitPct === undefined)) {
-    return "Informe a divisão entre o casal.";
+  if (input.respType === "casal") {
+    const pct = input.splitPct;
+    if (pct === null || pct === undefined) return "Informe a divisão entre o casal.";
+    if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
+      return "A divisão do casal deve ficar entre 0% e 100%.";
+    }
   }
   return null;
 }

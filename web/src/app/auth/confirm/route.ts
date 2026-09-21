@@ -9,7 +9,9 @@ export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
   const token_hash = searchParams.get("token_hash");
   const type = searchParams.get("type") as EmailOtpType | null;
-  const next = searchParams.get("next") ?? "/dashboard";
+  // Só caminho interno: `${origin}${next}` com "@evil.com" ou ".evil.com" viraria outro domínio.
+  const nextParam = searchParams.get("next") ?? "";
+  const next = nextParam.startsWith("/") ? nextParam : "/dashboard";
 
   if (token_hash && type) {
     const supabase = await createClient();

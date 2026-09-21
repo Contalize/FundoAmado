@@ -91,7 +91,7 @@ export function OnboardingForm() {
                 name="code"
                 type="text"
                 className="form-control"
-                placeholder="Ex: A1B2C3D4"
+                placeholder="Ex: A1B2C3D4E5F6"
                 required
                 maxLength={20}
                 style={{ textTransform: "uppercase" }}

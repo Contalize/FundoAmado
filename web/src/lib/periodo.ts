@@ -8,7 +8,13 @@ export function rangeDoMes(mes: number, ano: number) {
   return { inicio, fimExclusivo };
 }
 
+// Hoje (YYYY-MM-DD) em Brasília. toISOString() é UTC e getMonth() usa o fuso do
+// servidor: às 21h daqui (ou no último dia do mês) virariam o dia/mês seguinte.
+export function hojeSP(): string {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+}
+
 export function periodoAtual(): { mes: number; ano: number } {
-  const now = new Date();
-  return { mes: now.getMonth() + 1, ano: now.getFullYear() };
+  const [ano, mes] = hojeSP().split("-").map(Number);
+  return { mes, ano };
 }

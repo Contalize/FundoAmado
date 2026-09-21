@@ -6,6 +6,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { Logo } from "@/components/Logo";
 import { PasswordInput } from "@/components/PasswordInput";
+import { SENHA_MIN, validarSenha } from "@/lib/senha";
 
 export default function CadastroPage() {
   const router = useRouter();
@@ -20,12 +21,9 @@ export default function CadastroPage() {
     ev.preventDefault();
     setError(null);
 
-    if (password !== confirmPassword) {
-      setError("As senhas não coincidem.");
-      return;
-    }
-    if (password.length < 8) {
-      setError("A senha precisa ter pelo menos 8 caracteres.");
+    const senhaError = validarSenha(password, confirmPassword);
+    if (senhaError) {
+      setError(senhaError);
       return;
     }
 
@@ -80,7 +78,7 @@ export default function CadastroPage() {
       <form className="card login-card" onSubmit={handleSubmit}>
         <div className="login-title">Criar conta</div>
         <div className="login-subtitle">
-          <Logo className="logo-mark--sm" /> — Afonso &amp; Mariana
+          <Logo className="logo-mark--sm" />
         </div>
 
         <div className="form-group">
@@ -106,7 +104,7 @@ export default function CadastroPage() {
             id="password"
             autoComplete="new-password"
             required
-            minLength={8}
+            minLength={SENHA_MIN}
             value={password}
             onChange={(ev) => setPassword(ev.target.value)}
           />

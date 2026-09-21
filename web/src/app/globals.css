@@ -124,6 +124,7 @@ body::before {
   border-radius: var(--radius);
   padding: 18px;
   box-shadow: var(--lg-shadow);
+  margin-bottom: 14px;
   position: relative;
   overflow: hidden;
   transform: translateZ(0);
@@ -131,14 +132,16 @@ body::before {
 
 /* ── Header ──────────────────────────────────────────────────── */
 .header {
+  /* Header é sticky e o conteúdo rola por baixo: o que esconde o texto de trás é o
+     blur (opacidade sozinha só desbota). Testado ao vivo com blur(14px). */
   background: linear-gradient(
     148deg,
-    rgba(255, 255, 255, 0.82) 0%,
-    rgba(255, 255, 255, 0.62) 50%,
-    rgba(255, 255, 255, 0.75) 100%
+    rgba(255, 255, 255, 0.8) 0%,
+    rgba(255, 255, 255, 0.72) 50%,
+    rgba(255, 255, 255, 0.78) 100%
   );
-  backdrop-filter: blur(48px) saturate(180%);
-  -webkit-backdrop-filter: blur(48px) saturate(180%);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
   border-bottom: 1px solid rgba(255, 255, 255, 0.8);
   box-shadow:
     0 6px 24px rgba(91, 94, 244, 0.1),
@@ -485,6 +488,54 @@ body::before {
   border-radius: 16px;
   background: linear-gradient(148deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.52) 100%);
 }
+/* Ninguém ajusta R$ 89,90 de centavo em centavo: sem setinhas. */
+.input-value {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.input-value::-webkit-outer-spin-button,
+.input-value::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+/* "Mais detalhes": linha de resumo (ex.: "Hoje · Pago") que abre o bloco recolhido. */
+.detalhes-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 20px;
+  padding: 13px 16px;
+  border: 1.5px solid rgba(255, 255, 255, 0.78);
+  border-radius: 14px;
+  background: linear-gradient(148deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.42) 100%);
+  font-family: inherit;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.detalhes-titulo {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.detalhes-resumo {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.form-hint {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-3);
+  margin: 8px 2px 0;
+}
+.form-hint strong {
+  color: var(--ink);
+}
 .input-value:focus {
   background: linear-gradient(148deg, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.72) 100%);
   box-shadow:
@@ -608,13 +659,23 @@ input[type="range"]::-webkit-slider-thumb {
     inset 0 1px 2px rgba(255, 255, 255, 1);
 }
 
+/* A lista abre por cima do formulário (popover), não empurra o resto pra baixo. */
+.cat-picker {
+  position: relative;
+}
 .cat-list {
-  max-height: 220px;
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  max-height: 260px;
   overflow-y: auto;
-  border: 1.5px solid rgba(255, 255, 255, 0.78);
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
   border-radius: 14px;
-  margin-top: 8px;
-  background: linear-gradient(148deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.35) 100%);
+  /* Sólido: sobre os campos de baixo o vidro translúcido ficaria ilegível. */
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgba(26, 21, 53, 0.22);
 }
 .cat-group-label {
   font-size: 10px;
@@ -636,7 +697,8 @@ input[type="range"]::-webkit-slider-thumb {
   color: var(--ink);
   cursor: pointer;
 }
-.cat-item:hover {
+.cat-item:hover,
+.cat-item[data-ativo="true"] {
   background: rgba(91, 94, 244, 0.08);
 }
 .cat-item.active {
@@ -814,18 +876,51 @@ input[type="range"]::-webkit-slider-thumb {
   cursor: not-allowed;
 }
 
+/* ── Modal de confirmação (<dialog> nativo) ──────────────────────── */
+/* margin:auto explícito: o preflight do Tailwind zera a margem do <dialog>. */
+.confirm-dialog {
+  margin: auto;
+  width: min(340px, calc(100vw - 32px));
+  padding: 22px 20px 18px;
+  border: 1px solid var(--lg-bd);
+  border-radius: var(--radius);
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 20px 56px rgba(26, 21, 53, 0.25);
+}
+.confirm-dialog::backdrop {
+  background: rgba(26, 21, 53, 0.45);
+}
+.confirm-dialog p {
+  margin: 0 0 18px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 /* ── Adaptive Layout — sidebar nav from 1024px up ───────────────
    Abaixo de 1024px nada muda (layout mobile original). A partir
    daí a mesma tab-bar vira sidebar lateral fixa, e o conteúdo
    ganha largura de leitura confortável em vez de esticar a tela.
 ══════════════════════════════════════════════════════════════ */
 @media (min-width: 1024px) {
+  /* No desktop quem rola é o documento (não um .content aninhado): a roda do mouse
+     funciona sobre a sidebar e não há duas barras. O header é sticky, a sidebar fixed. */
   #app {
     max-width: none;
+    height: auto;
+    min-height: 100vh;
   }
 
+  /* Centraliza a coluna de leitura na área à direita da sidebar. */
   .content {
-    margin-left: var(--sidebar-w);
+    overflow: visible;
+    margin-left: max(var(--sidebar-w), calc((100vw + var(--sidebar-w) - 900px) / 2));
     max-width: 900px;
     padding: 24px 32px 24px;
   }
@@ -843,6 +938,7 @@ input[type="range"]::-webkit-slider-thumb {
     justify-content: flex-start;
     gap: 6px;
     padding: 20px 10px;
+    overflow-y: auto; /* viewport baixa: rola a sidebar em vez de cortar o último item */
     border-top: none;
     border-right: 1px solid rgba(255, 255, 255, 0.85);
     box-shadow:

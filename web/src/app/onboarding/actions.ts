@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { msgErro } from "@/lib/erros";
 
 export interface OnboardingState {
   error: string | null;
@@ -17,7 +18,7 @@ async function salvarNomeExibicao(displayName: string): Promise<string | null> {
   const { error } = await supabase
     .from("profiles")
     .upsert({ id: user.id, display_name: displayName });
-  return error?.message ?? null;
+  return error ? msgErro(error, "Não foi possível salvar seu nome.") : null;
 }
 
 export async function criarFamilia(
@@ -34,7 +35,7 @@ export async function criarFamilia(
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("create_household", { household_name: familyName });
-  if (error) return { error: error.message };
+  if (error) return { error: msgErro(error, "Não foi possível criar a família.") };
 
   redirect("/dashboard");
 }
@@ -53,7 +54,8 @@ export async function entrarComConvite(
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("accept_invite", { invite_code: code });
-  if (error) return { error: "Convite inválido ou expirado." };
+  // A RPC já explica o motivo ("família já tem 2 pessoas", "já pertence a uma família"...).
+  if (error) return { error: msgErro(error, "Convite inválido ou expirado.") };
 
   redirect("/dashboard");
 }

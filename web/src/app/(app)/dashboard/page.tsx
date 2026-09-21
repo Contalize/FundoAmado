@@ -1,6 +1,6 @@
-import { redirect } from "next/navigation";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { getHouseholdContext } from "@/lib/household";
+import { exigirHousehold } from "@/lib/household";
 import { rangeDoMes, periodoAtual } from "@/lib/periodo";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { MonthSelector } from "@/components/MonthSelector";
@@ -12,8 +12,7 @@ export default async function DashboardPage({
 }: {
   searchParams: Promise<{ mes?: string; ano?: string }>;
 }) {
-  const ctx = await getHouseholdContext();
-  if (!ctx) redirect("/onboarding");
+  const ctx = await exigirHousehold();
 
   const sp = await searchParams;
   const atual = periodoAtual();
@@ -41,8 +40,11 @@ export default async function DashboardPage({
   const categoriaPorId = new Map((categorias ?? []).map((c) => [c.id, c]));
   const lista = lancamentos ?? [];
 
+  const receitas = lista.filter((l) => l.tipo === "Receita");
+  const receitaTotal = receitas.reduce((s, l) => s + l.valor, 0);
   const despesas = lista.filter((l) => l.tipo !== "Receita");
   const despesaTotal = despesas.reduce((s, l) => s + l.valor, 0);
+  const saldo = receitaTotal - despesaTotal;
   const aPagarItems = despesas.filter((l) => l.status_pagamento === "A Pagar");
   const aPagarTotal = aPagarItems.reduce((s, l) => s + l.valor, 0);
 
@@ -61,17 +63,27 @@ export default async function DashboardPage({
   }
   const maxResponsavel = Math.max(...porResponsavel.values(), 1);
 
-  const recentes = despesas.slice(0, 5);
+  const recentes = lista.slice(0, 5);
 
   return (
     <>
       <MonthSelector mes={mes} ano={ano} />
 
       <div className="kpi-grid">
+        <div className="kpi full receita">
+          <div className="kpi-label">Receitas do mês</div>
+          <div className="kpi-val">{fmtBRL(receitaTotal)}</div>
+          <div className="kpi-sub">{receitas.length} lançamento(s)</div>
+        </div>
         <div className="kpi full despesa">
           <div className="kpi-label">Despesas do mês</div>
           <div className="kpi-val">{fmtBRL(despesaTotal)}</div>
           <div className="kpi-sub">{despesas.length} lançamento(s)</div>
+        </div>
+        <div className={`kpi full ${saldo < 0 ? "despesa" : "receita"}`}>
+          <div className="kpi-label">Saldo do mês</div>
+          <div className="kpi-val">{fmtBRL(saldo)}</div>
+          <div className="kpi-sub">receitas − despesas</div>
         </div>
         {aPagarTotal > 0 && (
           <div className="kpi full amber">
@@ -166,7 +178,12 @@ export default async function DashboardPage({
       <div className="card">
         <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 10 }}>Lançamentos recentes</div>
         {recentes.length === 0 ? (
-          <p style={{ fontSize: 13, color: "var(--grey)" }}>Nenhum lançamento neste mês ainda.</p>
+          <>
+            <p style={{ fontSize: 13, color: "var(--grey)" }}>Nenhum lançamento neste mês ainda.</p>
+            <Link href="/lancamentos/novo" className="row-action-btn pago">
+              + Novo lançamento
+            </Link>
+          </>
         ) : (
           recentes.map((l) => (
             <div
@@ -183,7 +200,14 @@ export default async function DashboardPage({
                 <div style={{ fontWeight: 600 }}>{l.descricao}</div>
                 <div style={{ fontSize: 11, color: "var(--grey)" }}>{fmtDataBR(l.data)}</div>
               </div>
-              <div style={{ fontWeight: 700, color: "var(--red)", flexShrink: 0 }}>
+              <div
+                style={{
+                  fontWeight: 700,
+                  color: l.tipo === "Receita" ? "var(--casal)" : "var(--red)",
+                  flexShrink: 0,
+                }}
+              >
+                {l.tipo === "Receita" ? "+" : "-"}
                 {fmtBRL(l.valor)}
               </div>
             </div>
@@ -191,7 +215,7 @@ export default async function DashboardPage({
         )}
       </div>
 
-      {ctx.members.length < 2 && <InviteCard />}
+      {ctx.members.length < ctx.maxMembers && <InviteCard />}
     </>
   );
 }
