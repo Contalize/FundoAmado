@@ -1,0 +1,32 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(git reset --hard *)",
+      "Bash(rm -rf *)",
+      "Bash(rm -fr *)",
+      "PowerShell(git reset --hard *)",
+      "PowerShell(Remove-Item -Recurse*)",
+      "PowerShell(Remove-Item * -Recurse*)"
+    ],
+    "ask": [
+      "Bash(clasp push *)",
+      "Bash(npx clasp push *)",
+      "Bash(npm run push *)",
+      "Bash(clasp deploy *)",
+      "Bash(npx clasp deploy *)",
+      "Bash(supabase db *)",
+      "Bash(supabase migration *)",
+      "Bash(npx supabase db *)",
+      "Bash(npx supabase migration *)",
+      "PowerShell(clasp push *)",
+      "PowerShell(npx clasp push *)",
+      "PowerShell(npm run push *)",
+      "PowerShell(clasp deploy *)",
+      "PowerShell(npx clasp deploy *)",
+      "PowerShell(supabase db *)",
+      "PowerShell(supabase migration *)",
+      "PowerShell(npx supabase db *)",
+      "PowerShell(npx supabase migration *)"
+    ]
+  }
+}
