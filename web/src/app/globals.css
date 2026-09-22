@@ -1,5 +1,3 @@
-@import "tailwindcss";
-
 /* ══════════════════════════════════════════════════════════════
    LIQUID GLASS UI — tokens portados de Styles.html (app GAS atual)
    Mantém a identidade visual do app original.
@@ -246,6 +244,12 @@ body::before {
   color: var(--grey);
   letter-spacing: 0.2px;
   transition: color 0.2s;
+  /* "Lançamentos"/"Planejamento" são mais longos que os rótulos antigos: trunca em vez de
+     quebrar linha e estourar a altura fixa da barra. */
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .tab-item.active .label {
   color: var(--teal);
@@ -877,7 +881,6 @@ input[type="range"]::-webkit-slider-thumb {
 }
 
 /* ── Modal de confirmação (<dialog> nativo) ──────────────────────── */
-/* margin:auto explícito: o preflight do Tailwind zera a margem do <dialog>. */
 .confirm-dialog {
   margin: auto;
   width: min(340px, calc(100vw - 32px));

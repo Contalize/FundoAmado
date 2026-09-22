@@ -82,26 +82,26 @@ O que já está bom (manter): middleware protegendo rotas; `/auth/confirm` verif
 ## Fase 3 — Código duplicado e código morto
 
 **Duplicado:**
-- [ ] `interface ActionResult` definida em 4 lugares (`orcamento/actions.ts`, `projetos/actions.ts`, `tarefas/actions.ts`, + `LancamentoActionState`/`OnboardingState` no mesmo formato) → um tipo só em `src/lib/actions.ts`.
-- [ ] `revalidarProjetos()` duplicada em `lancamentos/actions.ts` e `projetos/actions.ts` → mover para `src/lib/actions.ts`.
-- [ ] ~40 leituras manuais `String(formData.get("x") ?? "").trim()` → helpers `texto()`, `numero()`, `data()` (já existem locais em `projetos/actions.ts`; promover para `src/lib/form.ts`).
-- [ ] "Sessão inválida." repetido 7× → wrapper `comContexto(async (ctx, supabase) => ...)` que obtém `getHouseholdContext()` + client e devolve `SEM_SESSAO` se não houver.
-- [ ] `lerEscopo` (eu/casal) e `RespFields` fazem a mesma coisa em módulos diferentes → uma função de escopo compartilhada.
+- [x] `interface ActionResult` definida em 4 lugares (`orcamento/actions.ts`, `projetos/actions.ts`, `tarefas/actions.ts`, + `LancamentoActionState`/`OnboardingState` no mesmo formato) → um tipo só em `src/lib/actions.ts`. `AuthState`/`ContaState` (Fase 2, não existiam quando esse item foi escrito) agora `extends ActionResult` também. `convite-actions.ts` ficou de fora — ver registro.
+- [x] `revalidarProjetos()` duplicada em `lancamentos/actions.ts` e `projetos/actions.ts` → mover para `src/lib/actions.ts`.
+- [x] ~40 leituras manuais `String(formData.get("x") ?? "").trim()` → helpers `texto()`, `numero()` e `opcional()` (não `data()` — colidiria com o `data` de `const { data, error } = ...`, usado em toda leitura do Supabase) em `src/lib/form.ts`. Aplicados em `orcamento`/`projetos`/`tarefas`/`lancamentos`; em `parseFormInput` (lancamentos) só nos campos cujo default original já era `""`/`0` — ver registro, achei 3 diferenças de comportamento tentando aplicar nos outros.
+- [x] "Sessão inválida." repetido 7× → wrapper `comContexto()` em `src/lib/actions.ts`, aplicado em todas as actions de `orcamento`/`projetos`/`tarefas` e em `criarLancamento`/`editarLancamento`. `excluirLancamento`/`marcarComoPago` (retornam `void`, não `ActionResult`) e `convite-actions.ts` ficaram de fora — ver registro.
+- [x] `lerEscopo` (eu/casal) e `RespFields` fazem a mesma coisa em módulos diferentes → **não unificado, decisão registrada**: não fazem a mesma coisa. `RespFields`/`lerResponsavel` (orçamento) dividem por percentual (`split_pct`); `EscopoField`/`lerEscopo` (projetos/metas) são binários Casal/individual, sem percentual — tabelas diferentes, sem essa coluna. Forçar uma função só faria uma das duas perder uma capacidade real ou ganhar uma que não usa.
 
 **Morto / desnecessário:**
-- [ ] `src/components/PlaceholderPane.tsx` — nenhum uso. Apagar.
-- [ ] `public/file.svg`, `globe.svg`, `next.svg`, `vercel.svg`, `window.svg` — template do Next, sem uso. Apagar.
-- [ ] **Tailwind** (`tailwindcss`, `@tailwindcss/postcss`, `@import "tailwindcss"`) — nenhuma classe utilitária usada. Decidir: ou remover (atenção: o `@import` traz o reset "preflight"; incluir um reset mínimo no `globals.css`), ou adotar de verdade. Recomendação: remover.
-- [ ] Após Fase 0, remover todo comentário/código de compatibilidade "antes da migration X".
-- [ ] Raiz do repositório: há ~50 pastas de ferramentas de IA (`.adal`, `.bob`, `.kiro`, `.trae`, `.roo`...) criadas por instalação de skills. Adicionar ao `.gitignore` da raiz ou remover (perguntar ao Afonso).
+- [x] `src/components/PlaceholderPane.tsx` — nenhum uso. Apagado.
+- [x] `public/file.svg`, `globe.svg`, `next.svg`, `vercel.svg`, `window.svg` — template do Next, sem uso. Apagados.
+- [x] **Tailwind** removido (`tailwindcss`, `@tailwindcss/postcss`, `@import`, `postcss.config.mjs`). Antes de remover, conferi que nada dependia do preflight: `box-sizing: border-box` e o reset de `html, body` já existiam soltos no `globals.css`, independentes do Tailwind; não há `<ul>/<ol>/<img>` no app; todo `<button>`/`<select>`/`<Link>` tem classe própria (os sem `className` na mesma linha tinham na linha seguinte); os 4 `<Link>` "nus" caem dentro de `.login-switch`, que já estiliza `a` explicitamente. Confirmado no CSS final buildado: zero variáveis `--tw-*`, zero menção a "tailwind". **Não tive como conferir visualmente** (sem navegador/screenshot disponível) — se algo parecer errado no app, esse é o primeiro lugar a suspeitar.
+- [ ] Após Fase 0, remover todo comentário/código de compatibilidade "antes da migration X". **Adiado**: a 0006 ainda não está confirmada aplicada no banco real (mesma pendência da Fase 0/2).
+- [x] Pastas de ferramentas de IA na raiz — já estavam no `.gitignore` da raiz desde antes desta sessão (achado na Fase 0).
 
 **Estilo:**
-- [ ] 167 `style={{...}}` inline nos componentes. Migrar para classes no `globals.css` (ou CSS Modules por componente). Prioridade: `projetos`, `orcamento`, `tarefas`.
-- [ ] Padronizar nomes: menu "Contas" aponta para `/historico` → renomear rota ou rótulo (sugestão: rota `/lancamentos`, rótulo "Lançamentos"). "Planej." → "Planejamento" (no mobile pode abreviar via CSS).
+- [ ] 167 `style={{...}}` inline nos componentes. **Não feito** — ver registro (diff grande, só cosmético, sem verificação visual disponível).
+- [x] Padronizar nomes: rota `/historico` → `/lancamentos` (a página moveu pra `src/app/(app)/lancamentos/page.tsx`, sem conflito porque essa pasta só tinha `novo/` e `[id]/editar/`); rótulo "Contas" → "Lançamentos"; "Planej." → "Planejamento". Adicionado `text-overflow: ellipsis` no rótulo da tab bar (mobile) pros nomes mais longos não quebrarem linha.
 
 **Qualidade mínima:**
-- [ ] Adicionar testes (Vitest) para `src/lib/*` puros: `lancamentos.ts` (parcelas, validação), `periodo.ts`, `format.ts`, `senha.ts`.
-- [ ] Script `npm run check` = typecheck + lint + test.
+- [x] Testes (Vitest 3.2.7 — a 5.x mais nova exige `@types/node` acima do `^20` que o projeto já fixa; não subi essa dependência à toa) para `src/lib/*` puros: `lancamentos.ts` (parcelas, validação), `periodo.ts`, `format.ts`, `senha.ts`. 37 testes, todos passando.
+- [x] Script `npm run check` = typecheck + lint + test.
 
 **Aceite:** `grep` não encontra os itens mortos; nenhuma lógica de form/sessão duplicada nas actions; testes passando.
 
@@ -325,3 +325,80 @@ Cada módulo é uma aba dentro do projeto, habilitada conforme o `tipo`.
 - O revisor relatou ter visto, ao ler arquivos de configuração do projeto, um bloco de
   instruções de um servidor MCP de terceiros pedindo pra criar documentos fora do escopo da
   revisão — ignorou corretamente, sem tomar nenhuma ação. Registrando por transparência.
+
+### Fase 3 — 22/09/2026 — feita, com 3 itens declinados/adiados (justificativa em cada um)
+
+**Feito**
+- `src/lib/actions.ts`: `ActionResult`, `OK`, `falha`, `SEM_SESSAO`, `comContexto()` (pega
+  household+client uma vez, devolve `SEM_SESSAO` sem sessão) e `revalidarProjetos()`.
+- `src/lib/form.ts`: `texto()`, `numero()`, `opcional()` — testados contra `FormData` real
+  (ausente/presente-vazio/valor real), não só lidos.
+- Reescritos com `comContexto`+helpers: `orcamento/actions.ts` (13 actions),
+  `projetos/actions.ts` (12), `tarefas/actions.ts` (4), `lancamentos/actions.ts`
+  (`criarLancamento`/`editarLancamento`). `onboarding/actions.ts` também usa `ActionResult`
+  e `texto()`. `LancamentoForm.tsx`/`OnboardingForm.tsx` atualizados pro tipo novo.
+  `(auth)/actions.ts`'s `AuthState` e `conta/actions.ts`'s `ContaState` (Fase 2) agora
+  `extends ActionResult`.
+- **Auditoria campo a campo em `parseFormInput`** (lancamentos) antes de trocar por
+  `texto()`/`numero()`: achei 3 diferenças reais de comportamento nos campos com default
+  não-vazio (`tipo`, `statusPagamento`, `respType` — este último ficou **sem** o default
+  `"member"` na primeira tentativa, um bug de verdade, não só edge case). Corrigido mantendo
+  a expressão original exata nesses campos; só troquei onde o default já era `""`/`0`.
+  `parcelas`/`splitPct` também ficaram com a expressão original por segurança, mesmo o
+  primeiro sendo inofensivo por causa do clamp downstream (`Math.max(1, ...)`).
+- `PlaceholderPane.tsx` e os 5 SVGs de `public/` apagados (confirmado sem uso, `grep`).
+- Tailwind removido: `npm uninstall tailwindcss @tailwindcss/postcss`, `postcss.config.mjs`
+  apagado, `@import "tailwindcss"` e o comentário do preflight tirados do `globals.css`.
+  Verificação antes de remover (não só leitura de código): `box-sizing: border-box` e o
+  reset de `html, body` já existiam soltos, independentes do Tailwind; sem `<ul>/<ol>/<img>`
+  no app inteiro; todo botão/select tem classe própria; os 4 `<Link>` sem classe caem dentro
+  de `.login-switch`, que já estiliza `a`. Depois de remover, inspecionei o CSS **buildado**:
+  zero `--tw-*`, zero menção a "tailwind", e o `box-sizing` da própria regra do app segue lá.
+  `next build --webpack` compilou sem erro.
+- Rota `/historico` → `/lancamentos`: `git mv` da página (sem conflito — `lancamentos/`
+  só tinha `novo/` e `[id]/editar/`), função renomeada de `HistoricoPage` pra
+  `LancamentosPage`, `TabBar.tsx` ("Contas"→"Lançamentos", "Planej."→"Planejamento"), todo
+  `revalidatePath`/`redirect("/historico")` nas 3 actions atualizado. Adicionado
+  `text-overflow: ellipsis` no rótulo da tab bar mobile pros nomes mais longos não
+  quebrarem linha e estourarem a altura fixa da barra (risco que o próprio plano apontou).
+- Vitest 3.2.7 (não a 5.x mais nova — exige `@types/node` acima do `^20` que o `next`/`@types`
+  já fixam aqui; instalar a 5.x forçaria ou o `--legacy-peer-deps` ou subir `@types/node` sem
+  necessidade). 37 testes em 4 arquivos (`lancamentos`, `periodo`, `format`, `senha`), todos
+  passando — incluindo casos que só escrevi depois de rodar o código real pra confirmar o
+  valor esperado (formatação de moeda com espaço não-quebrável, fuso horário, vencimento de
+  parcela caindo em dia inexistente do mês). `npm run check` (typecheck+lint+test) e o build
+  de produção passam.
+
+**Declinado (não é "não fiz por preguiça" — é decisão, com o motivo)**
+- **`lerEscopo`/`RespFields` não unificados.** O plano os descreve como "a mesma coisa em
+  módulos diferentes"; não são: `RespFields`/`lerResponsavel` (orçamento) dividem por
+  percentual (`split_pct`, usado por lançamentos/recorrentes/provisões); `EscopoField`/
+  `lerEscopo` (projetos/metas) são binários Casal/individual, sem percentual — essas tabelas
+  não têm essa coluna. Forçar uma função só faria uma das duas perder uma capacidade real ou
+  ganhar uma configurável que nunca usaria, contra "sem flexibilidade que não foi pedida".
+- **167 estilos inline não migrados para classes.** É só cosmético (não é bug nem
+  duplicação de lógica), o diff seria grande, e não tenho como verificar visualmente o
+  resultado (sem navegador/screenshot nesta sessão). Melhor feito à parte, com alguém vendo
+  a tela.
+- **`convite-actions.ts` não tocado.** Só 2 funções, `"Sessão inválida."` aparece 2×; o
+  retorno de `gerarConvite` (`{code?, error?}`, sem `error: null` no sucesso) não bate com o
+  contrato de `ActionResult`/`comContexto` sem forçar uma forma artificial. Não vale o churn
+  num arquivo tão pequeno.
+- **`excluirLancamento`/`marcarComoPago` não usam `comContexto`.** Retornam `void`
+  (chamadas via `.bind(id)` como fire-and-forget em `ActionButton`), não `ActionResult` —
+  encaixar no wrapper mudaria o contrato dessas duas funções só pra economizar 3 linhas cada.
+  Já eram silenciosas em erro antes desta fase; não é regressão, é comportamento herdado.
+
+**Adiado (mesma pendência da Fase 0/2)**
+- Comentários "antes da migration X" continuam no código — a 0006 ainda não está
+  confirmada aplicada no banco real.
+
+**Não verificado**
+- Nada de visual: a remoção do Tailwind e o CSS novo da tab bar foram validados por leitura
+  de CSS buildado e por raciocínio sobre seletores, não por olhar a tela renderizada. Se
+  algo no layout parecer errado depois disso, comece a procurar por aqui.
+- `npm audit` acusa 2 avisos moderados em `@vitest/mocker` (path traversal via mock,
+  https://github.com/advisories/GHSA-82fw-gwwq-j7x9); o fix é a 5.x, que reabre o conflito
+  de `@types/node` acima. É dependência só de dev, o exploit depende de `vi.mock()` com
+  entrada não confiável — os testes escritos aqui não usam mock nenhum. Aceito por ora;
+  revisitar se a suíte crescer a ponto de usar mocks.
