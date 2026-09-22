@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hojeSP, periodoAtual, rangeDoMes } from "./periodo";
+import { hojeSP, periodoAtual, rangeDoMes, somarDias } from "./periodo";
 
 describe("rangeDoMes", () => {
   it("mês comum: fim exclusivo é o dia 1 do mês seguinte", () => {
@@ -25,5 +25,19 @@ describe("periodoAtual", () => {
   it("mes/ano batem com hojeSP", () => {
     const [anoEsperado, mesEsperado] = hojeSP().split("-").map(Number);
     expect(periodoAtual()).toEqual({ mes: mesEsperado, ano: anoEsperado });
+  });
+});
+
+describe("somarDias", () => {
+  it("soma dias dentro do mesmo mês", () => {
+    expect(somarDias("2026-09-22", 7)).toBe("2026-09-29");
+  });
+
+  it("vira o mês quando estoura o total de dias", () => {
+    expect(somarDias("2026-09-28", 7)).toBe("2026-10-05");
+  });
+
+  it("vira o ano em dezembro", () => {
+    expect(somarDias("2026-12-28", 7)).toBe("2027-01-04");
   });
 });

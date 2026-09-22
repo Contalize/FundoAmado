@@ -18,3 +18,11 @@ export function periodoAtual(): { mes: number; ano: number } {
   const [ano, mes] = hojeSP().split("-").map(Number);
   return { mes, ano };
 }
+
+// Soma dias a uma data ISO (YYYY-MM-DD) por data de calendário, não por instante — não precisa
+// de fuso porque não lida com hora nenhuma. Usado em janelas como "próximos 7 dias".
+export function somarDias(dataIso: string, dias: number): string {
+  const [ano, mes, dia] = dataIso.split("-").map(Number);
+  const d = new Date(ano, mes - 1, dia + dias);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}

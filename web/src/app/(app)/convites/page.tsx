@@ -4,21 +4,14 @@ import { fmtDataTs } from "@/lib/format";
 import { ActionButton } from "@/components/ActionButton";
 import { InviteCard } from "@/components/InviteCard";
 import type { HouseholdInvite } from "@/lib/supabase/types";
+import { estadoDoConvite, type EstadoConvite } from "@/lib/convites";
 import { revogarConvite } from "../convite-actions";
 
-type Estado = "pendente" | "usado" | "expirado";
-
-const ROTULO: Record<Estado, { texto: string; cor: string }> = {
+const ROTULO: Record<EstadoConvite, { texto: string; cor: string }> = {
   pendente: { texto: "Pendente", cor: "var(--amber)" },
   usado: { texto: "Usado", cor: "var(--casal)" },
   expirado: { texto: "Expirado", cor: "var(--ink-3)" },
 };
-
-// Fora do componente: new Date() no render é impuro para o lint.
-function estadoDoConvite(inv: HouseholdInvite): Estado {
-  if (inv.used_at) return "usado";
-  return new Date(inv.expires_at) < new Date() ? "expirado" : "pendente";
-}
 
 export default async function ConvitesPage() {
   const ctx = await exigirHousehold();

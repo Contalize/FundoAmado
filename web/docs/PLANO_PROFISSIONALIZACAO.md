@@ -156,12 +156,12 @@ Cada módulo é uma aba dentro do projeto, habilitada conforme o `tipo`.
 
 ## Fase 6 — Experiência (UI/UX)
 
-- [ ] **Início** hoje: 3 cards gigantes com R$ 0,00 empilhados + card de convite permanente. Refazer com: resumo do mês compacto (receitas/despesas/saldo em uma linha), **próximos vencimentos** (7 dias), **projetos ativos com barra de progresso**, tarefas da semana, e o card "Convidar" só enquanto a família tiver vaga e nenhum convite pendente.
-- [ ] Estado vazio útil (primeiro uso): guia "1. cadastre suas contas fixas, 2. crie um projeto, 3. convide seu parceiro(a)".
-- [ ] Botão "+" hoje fica no meio da lista da sidebar → no desktop, botão fixo no topo da sidebar; no mobile, manter central na tab bar.
-- [ ] Abas do Planejamento: ao clicar em "Orçamento" a tela permaneceu em "Fixos" (via URL `?aba=` funciona). Investigar e corrigir (link com `scroll={false}`/`searchParams` não re-renderizando?).
-- [ ] Nome da família "Afonso e Mariana" com 1 membro: sugerir renomear no onboarding ou em `/conta`.
-- [ ] Revisar layout em viewport baixa (notebook 1366×577 corta a sidebar; faixa sem fundo abaixo do conteúdo).
+- [x] **Início**: **aditivo por decisão do Afonso** (não substitui os cards de KPI por um resumo de uma linha — risco visual sem navegador pra verificar). Mantidos os cards de KPI, "por categoria", "por responsável" e "recentes"; acrescentados **próximos vencimentos** (7 dias, ancorado em hoje, não no mês navegado), **projetos ativos com barra de progresso** (reusa `Progresso`) e **tarefas da semana**, todos com os estilos já existentes. Card "Convidar" agora só aparece com vaga **e** sem convite pendente (antes era só vaga).
+- [x] Estado vazio útil: guia "cadastre contas fixas / crie um projeto / convide seu parceiro" quando o mês, os projetos ativos e as tarefas da semana estão todos vazios. Heurística, não é exata — ver registro.
+- [x] Botão "+": `order: -1` no CSS do `.tab-add-wrap` só na media query de desktop — sobe pro topo da sidebar sem mexer no DOM nem no mobile (que mantém a ordem natural, centralizado).
+- [ ] Abas do Planejamento: **investigado, não corrigido** — não consegui reproduzir nem confirmar a causa (sem navegador). Ver registro: a análise dos defaults do Next 16 sugere que não deveria mais acontecer.
+- [ ] Nome da família: **não dá pra fazer sem migration**. `households` não tem policy de UPDATE (só `create_household`/`accept_invite`, security definer); renomear de verdade precisa de uma RPC nova — mesmo bloqueio da Fase 4. Ver registro.
+- [ ] Layout em viewport baixa: **parcialmente investigado**. O corte da sidebar parece já resolvido por um `overflow-y: auto` que já existe no CSS (com comentário exatamente sobre isso); não consegui diagnosticar a "faixa sem fundo" por leitura de código. Ver registro.
 
 ---
 
@@ -423,3 +423,74 @@ Cada módulo é uma aba dentro do projeto, habilitada conforme o `tipo`.
   `porcentagem`) e reproduzido o cenário exato do achado rodando o código real: antes,
   `splitPct` vazio virava `0` e passava a validação; depois, vira `null` e é rejeitado com
   "Informe a divisão entre o casal.". `npm run check` e o build continuam passando.
+
+### Fase 6 — 22/09/2026 — parcial (3 de 6 itens feitos; os outros 3 têm motivo registrado)
+
+Antes de começar, perguntei se o Afonso queria o resumo do Início redesenhado do zero (mais
+fiel ao plano) ou aditivo (mantém os cards que já funcionam, só acrescenta) — escolheu
+aditivo, dado que esta sessão não tem navegador pra verificar layout visualmente. Isso
+mudou o escopo do primeiro item.
+
+**Feito**
+- `src/app/(app)/dashboard/page.tsx`: acrescentados 3 cards novos, reusando estilos e
+  padrões já existentes (nenhum CSS novo, exceto o já citado no botão "+"):
+  - **Próximos vencimentos** (7 dias): `lancamentos` com `tipo=Despesa`,
+    `status_pagamento=A Pagar`, `data_pagamento` entre hoje e hoje+7 — ancorado em hoje via
+    nova `somarDias()` (`src/lib/periodo.ts`, testada com 3 casos incluindo virada de
+    ano), não no mês do `MonthSelector` (são conceitos diferentes: "vencimentos" é sempre
+    "a partir de agora", independente do mês navegado na tela).
+  - **Projetos ativos com progresso**: reusa o componente `Progresso` e o mesmo cálculo de
+    "gasto = soma das despesas ligadas" que `projetos/page.tsx` já usa (consultado de novo,
+    não compartilhado — são só 3 linhas, não achei que valesse extrair pra uma 3ª fase de
+    dedup só por isso).
+  - **Tarefas da semana**: `tarefas` não concluídas com `prazo` entre hoje e hoje+7.
+  - **Card "Convidar"**: antes só checava vaga (`ctx.members.length < ctx.maxMembers`);
+    agora também checa se não há convite pendente. Extraí `estadoDoConvite()` de
+    `convites/page.tsx` (que já tinha exatamente essa lógica) pra `src/lib/convites.ts`
+    compartilhado, com teste novo (3 casos: usado, expirado, pendente) — `convites/page.tsx`
+    também passou a importar de lá em vez de definir localmente.
+  - **Guia de primeiro uso**: aparece quando o mês, os projetos ativos e as tarefas da
+    semana estão todos vazios. É uma heurística (um usuário antigo com um mês/semana parado
+    também bateria nela) — decidi não adicionar uma query só pra apurar isso, dado o pedido
+    de manter a mudança aditiva e de baixo risco.
+- Botão "+": `order: -1` em `.tab-add-wrap` só na media query `min-width: 1024px`. Mobile
+  não tem essa regra, mantém a ordem natural do DOM (centralizado na tab bar).
+- `npm run check` (57 testes agora, +20 desde a Fase 3) e `next build --webpack` passam.
+
+**Investigado, sem correção aplicada (motivo real, não "não deu tempo")**
+- **Bug das abas do Planejamento.** Não consigo reproduzir sem navegador. Antes de tentar
+  uma correção às cegas, li a documentação local do Next 16
+  (`node_modules/next/dist/docs/.../staleTimes.md`): o cache do lado do cliente pra rotas
+  dinâmicas mudou de 30s pra **0s por padrão desde a v15** — e `/orcamento` é forçada a
+  dinâmica (usa `cookies()` via `exigirHousehold()`). Também confirmei que `cacheComponents`
+  (o novo sistema de cache da v16, que preservaria estado entre navegações via
+  `<Activity>`) **não está ligado** em `next.config.ts`. Pelos defaults documentados, clicar
+  num link de aba deveria sempre buscar o conteúdo novo do servidor. Não achei nenhuma
+  configuração neste projeto que explique o bug descrito. Pode já ter sido resolvido pela
+  própria versão do Next instalada (16.3.5, que já nasce com o default novo), ou pode ter
+  uma causa que só aparece ao vivo. Preciso que o Afonso confirme se ainda reproduz antes de
+  eu arriscar uma mudança de código pra um bug que não consigo ver.
+- **Nome da família.** Descobri, checando a RLS antes de implementar, que `households` não
+  tem policy de UPDATE — só as RPCs `create_household`/`accept_invite` escrevem nela
+  (`security definer`, comentário explícito na migration 0001: "essas tabelas só são
+  escritas pelas funções... rodam com privilégio próprio"). Renomear de verdade precisa de
+  uma RPC nova, ou seja, **migration nova** — exatamente o que o Afonso pediu pra adiar
+  quando escolheu a Fase 6 em vez da Fase 4. Não implementei nada parcial (ex.: mostrar o
+  nome sem poder editar) por não achar que valha a pena um meio-caminho pra isso.
+- **Layout em viewport baixa (1366×577).** `globals.css:944` já tem `overflow-y: auto` na
+  sidebar de desktop com o comentário "viewport baixa: rola a sidebar em vez de cortar o
+  último item" — sugere que a parte do "corta a sidebar" já foi resolvida antes desta
+  sessão (não sei quando). A parte da "faixa sem fundo abaixo do conteúdo" eu não consegui
+  diagnosticar por leitura de CSS: não achei nenhuma regra que devesse deixar uma área sem
+  o fundo aurora (`body::before` é `position: fixed; inset: 0`, deveria cobrir tudo). Mudar
+  CSS de layout às cegas, sem conseguir ver o resultado, arrisca trocar um problema visual
+  por outro — preferi não mexer. Precisa de alguém olhando a tela em 1366×577 pra descrever
+  exatamente o que aparece.
+
+**Não verificado**
+- Nada nesta fase foi visto renderizado. Os 3 itens feitos usam classes/componentes já
+  testados visualmente em outras telas (`.card`, `.budget-bar`, `Progresso`, `.tab-add`),
+  o que reduz bastante o risco comparado a CSS novo, mas não elimina — a montagem em si
+  (quantos cards cabem, ordem, respiro entre eles) nunca foi vista.
+- A heurística de "primeiro uso" pode aparecer pra um usuário estabelecido num mês parado;
+  é cosmético (só mostra um guia a mais), não esconde nem corrompe dado.

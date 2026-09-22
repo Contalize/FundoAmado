@@ -968,6 +968,9 @@ input[type="range"]::-webkit-slider-thumb {
   .tab-add-wrap {
     top: 0;
     padding: 0 14px 8px;
+    /* Mobile mantém a ordem do DOM (fica no meio, centralizado na tab bar);
+       no desktop sobe pro topo da sidebar em vez de ficar no meio da lista. */
+    order: -1;
   }
   .tab-add {
     width: 100%;

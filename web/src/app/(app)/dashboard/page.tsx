@@ -2,11 +2,16 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
 import { unwrap } from "@/lib/consulta";
-import { rangeDoMes, periodoAtual } from "@/lib/periodo";
+import { rangeDoMes, periodoAtual, hojeSP, somarDias } from "@/lib/periodo";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
+import { estadoDoConvite } from "@/lib/convites";
 import { MonthSelector } from "@/components/MonthSelector";
 import { InviteCard } from "@/components/InviteCard";
-import type { Categoria, Lancamento } from "@/lib/supabase/types";
+import { Progresso } from "@/components/projetos/Progresso";
+import type { Categoria, HouseholdInvite, Lancamento, Projeto, Tarefa } from "@/lib/supabase/types";
+
+type LancamentoVencimento = Pick<Lancamento, "id" | "data_pagamento" | "descricao" | "valor">;
+type TarefaResumo = Pick<Tarefa, "id" | "titulo" | "prazo">;
 
 export default async function DashboardPage({
   searchParams,
@@ -20,9 +25,19 @@ export default async function DashboardPage({
   const mes = Number(sp.mes) || atual.mes;
   const ano = Number(sp.ano) || atual.ano;
   const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
+  const hoje = hojeSP();
+  const em7Dias = somarDias(hoje, 7);
 
   const supabase = await createClient();
-  const [resLancamentos, resCategorias] = await Promise.all([
+  const [
+    resLancamentos,
+    resCategorias,
+    resVencimentos,
+    resProjetosAtivos,
+    resGastoProjetos,
+    resTarefasSemana,
+    resConvites,
+  ] = await Promise.all([
     supabase
       .from("lancamentos")
       .select("*")
@@ -36,6 +51,47 @@ export default async function DashboardPage({
       .select("id, household_id, nome, nivel1, nivel2")
       .eq("household_id", ctx.householdId)
       .returns<Categoria[]>(),
+    // Próximos vencimentos: ancorado em hoje, não no mês navegado pelo MonthSelector.
+    supabase
+      .from("lancamentos")
+      .select("id, data_pagamento, descricao, valor")
+      .eq("household_id", ctx.householdId)
+      .eq("tipo", "Despesa")
+      .eq("status_pagamento", "A Pagar")
+      .gte("data_pagamento", hoje)
+      .lte("data_pagamento", em7Dias)
+      .order("data_pagamento")
+      .returns<LancamentoVencimento[]>(),
+    supabase
+      .from("projetos")
+      .select("*")
+      .eq("household_id", ctx.householdId)
+      .eq("status", "Ativo")
+      .order("created_at")
+      .returns<Projeto[]>(),
+    // Gasto do projeto = soma das despesas ligadas, sempre (não só do mês navegado) — mesmo
+    // cálculo de src/app/(app)/projetos/page.tsx.
+    supabase
+      .from("lancamentos")
+      .select("projeto_id, valor")
+      .eq("household_id", ctx.householdId)
+      .eq("tipo", "Despesa")
+      .not("projeto_id", "is", null)
+      .returns<Pick<Lancamento, "projeto_id" | "valor">[]>(),
+    supabase
+      .from("tarefas")
+      .select("id, titulo, prazo")
+      .eq("household_id", ctx.householdId)
+      .neq("status", "Concluída")
+      .gte("prazo", hoje)
+      .lte("prazo", em7Dias)
+      .order("prazo")
+      .returns<TarefaResumo[]>(),
+    supabase
+      .from("household_invites")
+      .select("expires_at, used_at")
+      .eq("household_id", ctx.householdId)
+      .returns<Pick<HouseholdInvite, "expires_at" | "used_at">[]>(),
   ]);
 
   const categoriaPorId = new Map(unwrap(resCategorias).map((c) => [c.id, c]));
@@ -66,9 +122,41 @@ export default async function DashboardPage({
 
   const recentes = lista.slice(0, 5);
 
+  const vencimentos = unwrap(resVencimentos);
+  const tarefasSemana = unwrap(resTarefasSemana);
+
+  const projetosAtivos = unwrap(resProjetosAtivos);
+  const gastoPorProjeto = new Map<string, number>();
+  for (const l of unwrap(resGastoProjetos)) {
+    if (l.projeto_id) gastoPorProjeto.set(l.projeto_id, (gastoPorProjeto.get(l.projeto_id) ?? 0) + l.valor);
+  }
+
+  const temVaga = ctx.members.length < ctx.maxMembers;
+  const temConvitePendente = unwrap(resConvites).some((c) => estadoDoConvite(c) === "pendente");
+
+  // Heurística simples de primeiro uso (não é exata: um mês/semana parado também bate aqui) —
+  // só evita mostrar o guia pra quem claramente já usa o app.
+  const primeiroUso =
+    lista.length === 0 && projetosAtivos.length === 0 && tarefasSemana.length === 0;
+
   return (
     <>
       <MonthSelector mes={mes} ano={ano} />
+
+      {primeiroUso && (
+        <div className="card">
+          <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 8 }}>👋 Vamos começar</div>
+          <ol style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: "var(--ink-2)" }}>
+            <li style={{ marginBottom: 4 }}>
+              <Link href="/lancamentos/novo">Cadastre suas contas fixas</Link>
+            </li>
+            <li style={{ marginBottom: 4 }}>
+              <Link href="/projetos">Crie um projeto</Link> (viagem, casamento, reforma...)
+            </li>
+            <li>Convide seu parceiro(a) — logo abaixo, quando quiser</li>
+          </ol>
+        </div>
+      )}
 
       <div className="kpi-grid">
         <div className="kpi full receita">
@@ -94,6 +182,105 @@ export default async function DashboardPage({
           </div>
         )}
       </div>
+
+      {vencimentos.length > 0 && (
+        <div className="card">
+          <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 10 }}>
+            📅 Próximos vencimentos
+          </div>
+          {vencimentos.map((l) => (
+            <div
+              key={l.id}
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                gap: 10,
+                padding: "8px 0",
+                borderBottom: "1px solid rgba(124,117,160,0.12)",
+                fontSize: 13,
+              }}
+            >
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontWeight: 600 }}>{l.descricao}</div>
+                <div style={{ fontSize: 11, color: "var(--grey)" }}>
+                  {l.data_pagamento === hoje ? "Hoje" : fmtDataBR(l.data_pagamento ?? "")}
+                </div>
+              </div>
+              <div style={{ fontWeight: 700, color: "var(--red)", flexShrink: 0 }}>
+                {fmtBRL(l.valor)}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tarefasSemana.length > 0 && (
+        <div className="card">
+          <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 10 }}>
+            ✅ Tarefas da semana
+          </div>
+          {tarefasSemana.map((t) => (
+            <div
+              key={t.id}
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                gap: 10,
+                padding: "8px 0",
+                borderBottom: "1px solid rgba(124,117,160,0.12)",
+                fontSize: 13,
+              }}
+            >
+              <span style={{ fontWeight: 600, minWidth: 0, overflowWrap: "anywhere" }}>
+                {t.titulo}
+              </span>
+              <span style={{ fontSize: 11, color: "var(--grey)", flexShrink: 0 }}>
+                {t.prazo === hoje ? "Hoje" : fmtDataBR(t.prazo ?? "")}
+              </span>
+            </div>
+          ))}
+          <Link
+            href="/tarefas"
+            style={{ display: "inline-block", marginTop: 10, fontSize: 12.5, color: "var(--teal-dk)" }}
+          >
+            Ver todas as tarefas →
+          </Link>
+        </div>
+      )}
+
+      {projetosAtivos.length > 0 && (
+        <div className="card">
+          <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 10 }}>📁 Projetos ativos</div>
+          {projetosAtivos.map((p) => {
+            const gasto = gastoPorProjeto.get(p.id) ?? 0;
+            return (
+              <Link
+                key={p.id}
+                href={`/projetos/${p.id}`}
+                style={{ display: "block", marginBottom: 14, color: "inherit", textDecoration: "none" }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginBottom: 5 }}>
+                  <span style={{ fontWeight: 600 }}>
+                    {p.icone} {p.nome}
+                  </span>
+                  <span style={{ fontWeight: 700 }}>
+                    {fmtBRL(gasto)}
+                    {p.orcamento_total > 0 && (
+                      <span style={{ fontWeight: 500, color: "var(--ink-3)" }}>
+                        {" "}
+                        / {fmtBRL(p.orcamento_total)}
+                      </span>
+                    )}
+                  </span>
+                </div>
+                {p.orcamento_total > 0 && (
+                  <Progresso pct={(gasto / p.orcamento_total) * 100} alerta={gasto > p.orcamento_total} />
+                )}
+              </Link>
+            );
+          })}
+        </div>
+      )}
 
       {topCategorias.length > 0 && (
         <div className="card">
@@ -216,7 +403,7 @@ export default async function DashboardPage({
         )}
       </div>
 
-      {ctx.members.length < ctx.maxMembers && <InviteCard />}
+      {temVaga && !temConvitePendente && <InviteCard />}
     </>
   );
 }
