@@ -1,26 +1,19 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
-import { getHouseholdContext, type HouseholdContext } from "@/lib/household";
+import type { HouseholdContext } from "@/lib/household";
+import { comContexto, falha, OK, type ActionResult } from "@/lib/actions";
 import { msgErro } from "@/lib/erros";
+import { numero, opcional, texto } from "@/lib/form";
 import { rangeDoMes } from "@/lib/periodo";
 import type { Recorrente } from "@/lib/supabase/types";
-
-export interface ActionResult {
-  error: string | null;
-}
-
-const OK: ActionResult = { error: null };
-const falha = (error: string): ActionResult => ({ error });
-const SEM_SESSAO = falha("Sessão inválida.");
 
 type RecorrenteComForma = Recorrente & { formas_pagamento: { nome: string } | null };
 
 function revalidarPlanejamento() {
   revalidatePath("/orcamento");
   revalidatePath("/dashboard");
-  revalidatePath("/historico");
+  revalidatePath("/lancamentos");
 }
 
 // Porcentagem 0..100. Campo vazio ou fora da faixa é inválido (Number("") daria 0% e
@@ -33,7 +26,7 @@ function lerPct(raw: FormDataEntryValue): number | null {
 
 // "casal" → divide por splitPct; senão só vale o id do próprio usuário (individual).
 function lerResponsavel(formData: FormData, ctx: HouseholdContext) {
-  const resp = String(formData.get("resp") ?? "casal");
+  const resp = texto(formData, "resp") || "casal";
   if (resp === "casal") {
     const pct = lerPct(formData.get("splitPct") ?? "50");
     if (pct === null) return null;
@@ -54,136 +47,130 @@ function lerSplitEdicao(formData: FormData): { split_pct?: number } | null {
 
 // ── Orçamento ───────────────────────────────────────────────────
 export async function salvarOrcamento(formData: FormData): Promise<ActionResult> {
-  const ctx = await getHouseholdContext();
-  if (!ctx) return SEM_SESSAO;
-
-  const definir: { household_id: string; categoria_id: string; valor: number }[] = [];
-  const remover: string[] = [];
-  for (const [key, raw] of formData.entries()) {
-    if (!key.startsWith("orc_")) continue;
-    const categoriaId = key.slice(4);
-    const valor = Number(raw);
-    if (!Number.isFinite(valor) || valor < 0) return falha("Valor de orçamento inválido.");
-    if (valor > 0) {
-      definir.push({
-        household_id: ctx.householdId,
-        categoria_id: categoriaId,
-        valor: Number(valor.toFixed(2)),
-      });
-    } else {
-      remover.push(categoriaId);
+  return comContexto(async (ctx, supabase) => {
+    const definir: { household_id: string; categoria_id: string; valor: number }[] = [];
+    const remover: string[] = [];
+    for (const [key, raw] of formData.entries()) {
+      if (!key.startsWith("orc_")) continue;
+      const categoriaId = key.slice(4);
+      const valor = Number(raw);
+      if (!Number.isFinite(valor) || valor < 0) return falha("Valor de orçamento inválido.");
+      if (valor > 0) {
+        definir.push({
+          household_id: ctx.householdId,
+          categoria_id: categoriaId,
+          valor: Number(valor.toFixed(2)),
+        });
+      } else {
+        remover.push(categoriaId);
+      }
     }
-  }
 
-  const supabase = await createClient();
-  if (definir.length) {
-    const { error } = await supabase
-      .from("orcamentos")
-      .upsert(definir, { onConflict: "household_id,categoria_id" });
-    if (error) return falha(msgErro(error, "Não foi possível salvar o orçamento."));
-  }
-  if (remover.length) {
-    const { error } = await supabase
-      .from("orcamentos")
-      .delete()
-      .eq("household_id", ctx.householdId)
-      .in("categoria_id", remover);
-    if (error) return falha(msgErro(error, "Não foi possível salvar o orçamento."));
-  }
-  revalidarPlanejamento();
-  return OK;
+    if (definir.length) {
+      const { error } = await supabase
+        .from("orcamentos")
+        .upsert(definir, { onConflict: "household_id,categoria_id" });
+      if (error) return falha(msgErro(error, "Não foi possível salvar o orçamento."));
+    }
+    if (remover.length) {
+      const { error } = await supabase
+        .from("orcamentos")
+        .delete()
+        .eq("household_id", ctx.householdId)
+        .in("categoria_id", remover);
+      if (error) return falha(msgErro(error, "Não foi possível salvar o orçamento."));
+    }
+    revalidarPlanejamento();
+    return OK;
+  });
 }
 
 // ── Recorrentes ─────────────────────────────────────────────────
 export async function criarRecorrente(formData: FormData): Promise<ActionResult> {
-  const ctx = await getHouseholdContext();
-  if (!ctx) return SEM_SESSAO;
-  const resp = lerResponsavel(formData, ctx);
-  const valor = Number(formData.get("valor") ?? 0);
-  const dia = Math.floor(Number(formData.get("dia") ?? 0));
-  const descricao = String(formData.get("descricao") ?? "").trim();
-  const categoriaId = String(formData.get("categoriaId") ?? "");
-  const formaPagamentoId = String(formData.get("formaPagamentoId") ?? "");
-  if (!resp) return falha("Responsável inválido.");
-  if (!descricao || !categoriaId || !formaPagamentoId) return falha("Preencha todos os campos.");
-  if (!(valor > 0)) return falha("Valor inválido.");
-  if (!Number.isInteger(dia) || dia < 1 || dia > 31) return falha("Dia de vencimento inválido.");
+  return comContexto(async (ctx, supabase) => {
+    const resp = lerResponsavel(formData, ctx);
+    const valor = numero(formData, "valor");
+    const dia = Math.floor(numero(formData, "dia"));
+    const descricao = texto(formData, "descricao");
+    const categoriaId = texto(formData, "categoriaId");
+    const formaPagamentoId = texto(formData, "formaPagamentoId");
+    if (!resp) return falha("Responsável inválido.");
+    if (!descricao || !categoriaId || !formaPagamentoId) return falha("Preencha todos os campos.");
+    if (!(valor > 0)) return falha("Valor inválido.");
+    if (!Number.isInteger(dia) || dia < 1 || dia > 31) return falha("Dia de vencimento inválido.");
 
-  const supabase = await createClient();
-  const { error } = await supabase.from("recorrentes").insert({
-    household_id: ctx.householdId,
-    descricao,
-    categoria_id: categoriaId,
-    forma_pagamento_id: formaPagamentoId,
-    valor,
-    dia_vencimento: dia,
-    conta: String(formData.get("conta") ?? "").trim() || null,
-    ...resp,
-  });
-  if (error) return falha(msgErro(error, "Não foi possível criar o fixo."));
-  revalidarPlanejamento();
-  return OK;
-}
-
-export async function editarRecorrente(id: string, formData: FormData): Promise<ActionResult> {
-  const ctx = await getHouseholdContext();
-  if (!ctx) return SEM_SESSAO;
-  const split = lerSplitEdicao(formData);
-  const valor = Number(formData.get("valor") ?? 0);
-  const dia = Math.floor(Number(formData.get("dia") ?? 0));
-  const descricao = String(formData.get("descricao") ?? "").trim();
-  const categoriaId = String(formData.get("categoriaId") ?? "");
-  const formaPagamentoId = String(formData.get("formaPagamentoId") ?? "");
-  if (!split) return falha("Divisão inválida.");
-  if (!descricao || !categoriaId || !formaPagamentoId) return falha("Preencha todos os campos.");
-  if (!(valor > 0)) return falha("Valor inválido.");
-  if (!Number.isInteger(dia) || dia < 1 || dia > 31) return falha("Dia de vencimento inválido.");
-
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("recorrentes")
-    .update({
+    const { error } = await supabase.from("recorrentes").insert({
+      household_id: ctx.householdId,
       descricao,
       categoria_id: categoriaId,
       forma_pagamento_id: formaPagamentoId,
       valor,
       dia_vencimento: dia,
-      conta: String(formData.get("conta") ?? "").trim() || null,
-      ...split,
-    })
-    .eq("id", id)
-    .eq("household_id", ctx.householdId);
-  if (error) return falha(msgErro(error, "Não foi possível salvar o fixo."));
-  revalidarPlanejamento();
-  return OK;
+      conta: opcional(formData, "conta"),
+      ...resp,
+    });
+    if (error) return falha(msgErro(error, "Não foi possível criar o fixo."));
+    revalidarPlanejamento();
+    return OK;
+  });
+}
+
+export async function editarRecorrente(id: string, formData: FormData): Promise<ActionResult> {
+  return comContexto(async (ctx, supabase) => {
+    const split = lerSplitEdicao(formData);
+    const valor = numero(formData, "valor");
+    const dia = Math.floor(numero(formData, "dia"));
+    const descricao = texto(formData, "descricao");
+    const categoriaId = texto(formData, "categoriaId");
+    const formaPagamentoId = texto(formData, "formaPagamentoId");
+    if (!split) return falha("Divisão inválida.");
+    if (!descricao || !categoriaId || !formaPagamentoId) return falha("Preencha todos os campos.");
+    if (!(valor > 0)) return falha("Valor inválido.");
+    if (!Number.isInteger(dia) || dia < 1 || dia > 31) return falha("Dia de vencimento inválido.");
+
+    const { error } = await supabase
+      .from("recorrentes")
+      .update({
+        descricao,
+        categoria_id: categoriaId,
+        forma_pagamento_id: formaPagamentoId,
+        valor,
+        dia_vencimento: dia,
+        conta: opcional(formData, "conta"),
+        ...split,
+      })
+      .eq("id", id)
+      .eq("household_id", ctx.householdId);
+    if (error) return falha(msgErro(error, "Não foi possível salvar o fixo."));
+    revalidarPlanejamento();
+    return OK;
+  });
 }
 
 export async function excluirRecorrente(id: string): Promise<ActionResult> {
-  const ctx = await getHouseholdContext();
-  if (!ctx) return SEM_SESSAO;
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("recorrentes")
-    .delete()
-    .eq("id", id)
-    .eq("household_id", ctx.householdId);
-  if (error) return falha(msgErro(error, "Não foi possível excluir o fixo."));
-  revalidarPlanejamento();
-  return OK;
+  return comContexto(async (ctx, supabase) => {
+    const { error } = await supabase
+      .from("recorrentes")
+      .delete()
+      .eq("id", id)
+      .eq("household_id", ctx.householdId);
+    if (error) return falha(msgErro(error, "Não foi possível excluir o fixo."));
+    revalidarPlanejamento();
+    return OK;
+  });
 }
 
 export async function alternarRecorrente(id: string, ativo: boolean): Promise<ActionResult> {
-  const ctx = await getHouseholdContext();
-  if (!ctx) return SEM_SESSAO;
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("recorrentes")
-    .update({ ativo })
-    .eq("id", id)
-    .eq("household_id", ctx.householdId);
-  if (error) return falha(msgErro(error, "Não foi possível atualizar o fixo."));
-  revalidarPlanejamento();
-  return OK;
+  return comContexto(async (ctx, supabase) => {
+    const { error } = await supabase
+      .from("recorrentes")
+      .update({ ativo })
+      .eq("id", id)
+      .eq("household_id", ctx.householdId);
+    if (error) return falha(msgErro(error, "Não foi possível atualizar o fixo."));
+    revalidarPlanejamento();
+    return OK;
+  });
 }
 
 function linhaLancamento(ctx: HouseholdContext, rec: RecorrenteComForma, mes: number, ano: number) {
@@ -215,47 +202,46 @@ async function lancarNoMes(
   mes: number,
   ano: number,
 ): Promise<ActionResult> {
-  const ctx = await getHouseholdContext();
-  if (!ctx) return SEM_SESSAO;
-  if (!Number.isInteger(mes) || mes < 1 || mes > 12) return falha("Mês inválido.");
-  if (!Number.isInteger(ano) || ano < 2000 || ano > 2100) return falha("Ano inválido.");
-  const supabase = await createClient();
+  return comContexto(async (ctx, supabase) => {
+    if (!Number.isInteger(mes) || mes < 1 || mes > 12) return falha("Mês inválido.");
+    if (!Number.isInteger(ano) || ano < 2000 || ano > 2100) return falha("Ano inválido.");
 
-  let query = supabase
-    .from("recorrentes")
-    .select("*, formas_pagamento(nome)")
-    .eq("household_id", ctx.householdId)
-    .eq("ativo", true);
-  if (recorrenteId) query = query.eq("id", recorrenteId);
-  const { data: recorrentes, error: erroRec } = await query.returns<RecorrenteComForma[]>();
-  if (erroRec) return falha(msgErro(erroRec, "Não foi possível carregar os fixos."));
+    let query = supabase
+      .from("recorrentes")
+      .select("*, formas_pagamento(nome)")
+      .eq("household_id", ctx.householdId)
+      .eq("ativo", true);
+    if (recorrenteId) query = query.eq("id", recorrenteId);
+    const { data: recorrentes, error: erroRec } = await query.returns<RecorrenteComForma[]>();
+    if (erroRec) return falha(msgErro(erroRec, "Não foi possível carregar os fixos."));
 
-  const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
-  const { data: jaLancados, error: erroJa } = await supabase
-    .from("lancamentos")
-    .select("recorrente_id")
-    .eq("household_id", ctx.householdId)
-    .gte("data", inicio)
-    .lt("data", fimExclusivo)
-    .not("recorrente_id", "is", null)
-    .returns<{ recorrente_id: string }[]>();
-  if (erroJa) return falha(msgErro(erroJa, "Não foi possível verificar os lançamentos já feitos."));
-  const feitos = new Set((jaLancados ?? []).map((l) => l.recorrente_id));
+    const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
+    const { data: jaLancados, error: erroJa } = await supabase
+      .from("lancamentos")
+      .select("recorrente_id")
+      .eq("household_id", ctx.householdId)
+      .gte("data", inicio)
+      .lt("data", fimExclusivo)
+      .not("recorrente_id", "is", null)
+      .returns<{ recorrente_id: string }[]>();
+    if (erroJa) return falha(msgErro(erroJa, "Não foi possível verificar os lançamentos já feitos."));
+    const feitos = new Set((jaLancados ?? []).map((l) => l.recorrente_id));
 
-  const rows = (recorrentes ?? [])
-    .filter((r) => !feitos.has(r.id))
-    .map((r) => linhaLancamento(ctx, r, mes, ano));
-  // Um a um: 23505 = já existe lançamento desse recorrente nesta data, que pode ser um
-  // individual do parceiro (o RLS esconde de jaLancados). Pula esse e segue o lote.
-  for (const row of rows) {
-    const { error } = await supabase.from("lancamentos").insert(row);
-    if (error && error.code !== "23505") {
-      revalidarPlanejamento(); // as linhas anteriores do lote já foram gravadas
-      return falha(msgErro(error, "Não foi possível lançar o fixo."));
+    const rows = (recorrentes ?? [])
+      .filter((r) => !feitos.has(r.id))
+      .map((r) => linhaLancamento(ctx, r, mes, ano));
+    // Um a um: 23505 = já existe lançamento desse recorrente nesta data, que pode ser um
+    // individual do parceiro (o RLS esconde de jaLancados). Pula esse e segue o lote.
+    for (const row of rows) {
+      const { error } = await supabase.from("lancamentos").insert(row);
+      if (error && error.code !== "23505") {
+        revalidarPlanejamento(); // as linhas anteriores do lote já foram gravadas
+        return falha(msgErro(error, "Não foi possível lançar o fixo."));
+      }
     }
-  }
-  revalidarPlanejamento();
-  return OK;
+    revalidarPlanejamento();
+    return OK;
+  });
 }
 
 export async function lancarRecorrente(id: string, mes: number, ano: number) {
@@ -268,84 +254,80 @@ export async function lancarTodosRecorrentes(mes: number, ano: number) {
 
 // ── Provisões ───────────────────────────────────────────────────
 export async function criarProvisao(formData: FormData): Promise<ActionResult> {
-  const ctx = await getHouseholdContext();
-  if (!ctx) return SEM_SESSAO;
-  const resp = lerResponsavel(formData, ctx);
-  const valor = Number(formData.get("valor") ?? 0);
-  const descricao = String(formData.get("descricao") ?? "").trim();
-  const dataPrevista = String(formData.get("dataPrevista") ?? "");
-  if (!resp) return falha("Responsável inválido.");
-  if (!descricao || !dataPrevista) return falha("Preencha todos os campos.");
-  if (!(valor > 0)) return falha("Valor inválido.");
+  return comContexto(async (ctx, supabase) => {
+    const resp = lerResponsavel(formData, ctx);
+    const valor = numero(formData, "valor");
+    const descricao = texto(formData, "descricao");
+    const dataPrevista = texto(formData, "dataPrevista");
+    if (!resp) return falha("Responsável inválido.");
+    if (!descricao || !dataPrevista) return falha("Preencha todos os campos.");
+    if (!(valor > 0)) return falha("Valor inválido.");
 
-  const supabase = await createClient();
-  const { error } = await supabase.from("provisoes").insert({
-    household_id: ctx.householdId,
-    descricao,
-    valor,
-    data_prevista: dataPrevista,
-    categoria_id: String(formData.get("categoriaId") ?? "") || null,
-    obs: String(formData.get("obs") ?? "").trim() || null,
-    ...resp,
-  });
-  if (error) return falha(msgErro(error, "Não foi possível criar a provisão."));
-  revalidarPlanejamento();
-  return OK;
-}
-
-export async function editarProvisao(id: string, formData: FormData): Promise<ActionResult> {
-  const ctx = await getHouseholdContext();
-  if (!ctx) return SEM_SESSAO;
-  const split = lerSplitEdicao(formData);
-  const valor = Number(formData.get("valor") ?? 0);
-  const descricao = String(formData.get("descricao") ?? "").trim();
-  const dataPrevista = String(formData.get("dataPrevista") ?? "");
-  if (!split) return falha("Divisão inválida.");
-  if (!descricao || !dataPrevista) return falha("Preencha todos os campos.");
-  if (!(valor > 0)) return falha("Valor inválido.");
-
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("provisoes")
-    .update({
+    const { error } = await supabase.from("provisoes").insert({
+      household_id: ctx.householdId,
       descricao,
       valor,
       data_prevista: dataPrevista,
-      categoria_id: String(formData.get("categoriaId") ?? "") || null,
-      obs: String(formData.get("obs") ?? "").trim() || null,
-      ...split,
-    })
-    .eq("id", id)
-    .eq("household_id", ctx.householdId);
-  if (error) return falha(msgErro(error, "Não foi possível salvar a provisão."));
-  revalidarPlanejamento();
-  return OK;
+      categoria_id: opcional(formData, "categoriaId"),
+      obs: opcional(formData, "obs"),
+      ...resp,
+    });
+    if (error) return falha(msgErro(error, "Não foi possível criar a provisão."));
+    revalidarPlanejamento();
+    return OK;
+  });
+}
+
+export async function editarProvisao(id: string, formData: FormData): Promise<ActionResult> {
+  return comContexto(async (ctx, supabase) => {
+    const split = lerSplitEdicao(formData);
+    const valor = numero(formData, "valor");
+    const descricao = texto(formData, "descricao");
+    const dataPrevista = texto(formData, "dataPrevista");
+    if (!split) return falha("Divisão inválida.");
+    if (!descricao || !dataPrevista) return falha("Preencha todos os campos.");
+    if (!(valor > 0)) return falha("Valor inválido.");
+
+    const { error } = await supabase
+      .from("provisoes")
+      .update({
+        descricao,
+        valor,
+        data_prevista: dataPrevista,
+        categoria_id: opcional(formData, "categoriaId"),
+        obs: opcional(formData, "obs"),
+        ...split,
+      })
+      .eq("id", id)
+      .eq("household_id", ctx.householdId);
+    if (error) return falha(msgErro(error, "Não foi possível salvar a provisão."));
+    revalidarPlanejamento();
+    return OK;
+  });
 }
 
 export async function marcarProvisaoPaga(id: string): Promise<ActionResult> {
-  const ctx = await getHouseholdContext();
-  if (!ctx) return SEM_SESSAO;
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("provisoes")
-    .update({ status: "Pago" })
-    .eq("id", id)
-    .eq("household_id", ctx.householdId);
-  if (error) return falha(msgErro(error, "Não foi possível marcar a provisão como paga."));
-  revalidarPlanejamento();
-  return OK;
+  return comContexto(async (ctx, supabase) => {
+    const { error } = await supabase
+      .from("provisoes")
+      .update({ status: "Pago" })
+      .eq("id", id)
+      .eq("household_id", ctx.householdId);
+    if (error) return falha(msgErro(error, "Não foi possível marcar a provisão como paga."));
+    revalidarPlanejamento();
+    return OK;
+  });
 }
 
 export async function excluirProvisao(id: string): Promise<ActionResult> {
-  const ctx = await getHouseholdContext();
-  if (!ctx) return SEM_SESSAO;
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("provisoes")
-    .delete()
-    .eq("id", id)
-    .eq("household_id", ctx.householdId);
-  if (error) return falha(msgErro(error, "Não foi possível excluir a provisão."));
-  revalidarPlanejamento();
-  return OK;
+  return comContexto(async (ctx, supabase) => {
+    const { error } = await supabase
+      .from("provisoes")
+      .delete()
+      .eq("id", id)
+      .eq("household_id", ctx.householdId);
+    if (error) return falha(msgErro(error, "Não foi possível excluir a provisão."));
+    revalidarPlanejamento();
+    return OK;
+  });
 }

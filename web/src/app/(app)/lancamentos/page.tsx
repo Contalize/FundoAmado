@@ -8,7 +8,7 @@ import { MonthSelector } from "@/components/MonthSelector";
 import { LancamentoActions } from "@/components/lancamentos/LancamentoActions";
 import type { Categoria, FormaPagamento, Lancamento } from "@/lib/supabase/types";
 
-export default async function HistoricoPage({
+export default async function LancamentosPage({
   searchParams,
 }: {
   searchParams: Promise<{ mes?: string; ano?: string }>;

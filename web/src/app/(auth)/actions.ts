@@ -5,9 +5,9 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { validarSenha } from "@/lib/senha";
 import { COOKIE_RECOVERY } from "@/lib/recovery-cookie";
+import type { ActionResult } from "@/lib/actions";
 
-export interface AuthState {
-  error: string | null;
+export interface AuthState extends ActionResult {
   // cadastro/esqueci-senha: e-mail enviado, troca o formulário pela tela de sucesso.
   sent?: boolean;
 }

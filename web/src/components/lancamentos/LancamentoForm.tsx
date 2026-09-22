@@ -14,7 +14,7 @@ import type {
 import { hojeSP } from "@/lib/periodo";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { categoriaServeTipo, gerarParcelas } from "@/lib/lancamentos";
-import type { LancamentoActionState } from "@/app/(app)/lancamentos/actions";
+import type { ActionResult } from "@/lib/actions";
 import { CategoriaPicker } from "./CategoriaPicker";
 
 export type ProjetoOpcao = Pick<Projeto, "id" | "nome" | "icone" | "resp_type" | "status">;
@@ -29,13 +29,13 @@ interface Props {
   // Valores já usados em lançamentos anteriores (datalist), do mais frequente ao menos.
   sugestoesConta: string[];
   sugestoesFornecedor: string[];
-  action: (state: LancamentoActionState, formData: FormData) => Promise<LancamentoActionState>;
+  action: (state: ActionResult, formData: FormData) => Promise<ActionResult>;
   lancamento?: Lancamento;
   submitLabel: string;
   titulo: string;
 }
 
-const initialState: LancamentoActionState = { error: null };
+const initialState: ActionResult = { error: null };
 const PARCELAS_OPCOES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 24, 36, 48];
 
 export function LancamentoForm({

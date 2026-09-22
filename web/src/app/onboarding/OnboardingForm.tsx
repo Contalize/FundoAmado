@@ -1,9 +1,10 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { criarFamilia, entrarComConvite, type OnboardingState } from "./actions";
+import type { ActionResult } from "@/lib/actions";
+import { criarFamilia, entrarComConvite } from "./actions";
 
-const initialState: OnboardingState = { error: null };
+const initialState: ActionResult = { error: null };
 
 export function OnboardingForm() {
   const [modo, setModo] = useState<"criar" | "convite">("criar");

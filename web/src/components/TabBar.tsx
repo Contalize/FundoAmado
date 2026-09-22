@@ -14,12 +14,12 @@ import {
 
 const TABS = [
   { href: "/dashboard", label: "Início", icon: LayoutDashboard },
-  { href: "/historico", label: "Contas", icon: CreditCard },
+  { href: "/lancamentos", label: "Lançamentos", icon: CreditCard },
   { href: "/projetos", label: "Projetos", icon: FolderKanban },
 ] as const;
 
 const TABS_RIGHT = [
-  { href: "/orcamento", label: "Planej.", icon: Calendar },
+  { href: "/orcamento", label: "Planejamento", icon: Calendar },
   { href: "/tarefas", label: "Tarefas", icon: CheckSquare },
   { href: "/convites", label: "Convites", icon: Mail },
 ] as const;

@@ -5,9 +5,9 @@ import { createClient } from "@/lib/supabase/server";
 import { getHouseholdContext } from "@/lib/household";
 import { salvarNomeExibicao } from "@/lib/perfil";
 import { validarSenha } from "@/lib/senha";
+import type { ActionResult } from "@/lib/actions";
 
-export interface ContaState {
-  error: string | null;
+export interface ContaState extends ActionResult {
   ok?: boolean;
 }
 
