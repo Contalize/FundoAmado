@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
+import { unwrap } from "@/lib/consulta";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
@@ -56,46 +57,49 @@ export default async function ProjetoPage({
   const aba: Aba = ABAS.some((a) => a.id === sp.aba) ? (sp.aba as Aba) : "etapas";
 
   const supabase = await createClient();
-  const [{ data: projeto }, { data: etapas }, { data: fornecedores }, { data: lancamentos }] =
-    await Promise.all([
-      supabase
-        .from("projetos")
-        .select("*")
-        .eq("id", id)
-        .eq("household_id", ctx.householdId)
-        .maybeSingle<Projeto>(),
-      supabase
-        .from("projeto_etapas")
-        .select("*")
-        .eq("projeto_id", id)
-        .eq("household_id", ctx.householdId)
-        .order("created_at")
-        .returns<ProjetoEtapa[]>(),
-      supabase
-        .from("projeto_fornecedores")
-        .select("*")
-        .eq("projeto_id", id)
-        .eq("household_id", ctx.householdId)
-        .order("valor")
-        .returns<ProjetoFornecedor[]>(),
-      supabase
-        .from("lancamentos")
-        .select("id, data, descricao, valor, tipo")
-        .eq("projeto_id", id)
-        .eq("household_id", ctx.householdId)
-        .order("data", { ascending: false })
-        .returns<LancamentoLinha[]>(),
-    ]);
+  const [resProjeto, resEtapas, resFornecedores, resLancamentos] = await Promise.all([
+    supabase
+      .from("projetos")
+      .select("*")
+      .eq("id", id)
+      .eq("household_id", ctx.householdId)
+      .maybeSingle<Projeto>(),
+    supabase
+      .from("projeto_etapas")
+      .select("*")
+      .eq("projeto_id", id)
+      .eq("household_id", ctx.householdId)
+      .order("created_at")
+      .returns<ProjetoEtapa[]>(),
+    supabase
+      .from("projeto_fornecedores")
+      .select("*")
+      .eq("projeto_id", id)
+      .eq("household_id", ctx.householdId)
+      .order("valor")
+      .returns<ProjetoFornecedor[]>(),
+    supabase
+      .from("lancamentos")
+      .select("id, data, descricao, valor, tipo")
+      .eq("projeto_id", id)
+      .eq("household_id", ctx.householdId)
+      .order("data", { ascending: false })
+      .returns<LancamentoLinha[]>(),
+  ]);
 
+  // maybeSingle: null é "não existe/não é seu" de verdade (não erro de leitura) -> 404, não boundary.
+  const projeto = unwrap(resProjeto);
   if (!projeto) notFound();
 
-  const linhas = lancamentos ?? [];
+  const etapas = unwrap(resEtapas);
+  const fornecedores = unwrap(resFornecedores);
+  const linhas = unwrap(resLancamentos);
   const gasto = linhas.filter((l) => l.tipo === "Despesa").reduce((s, l) => s + l.valor, 0);
   const restante = projeto.orcamento_total - gasto;
 
   // Cotações competem por "item" dentro do projeto (aprovar uma recusa as outras do item).
   const grupos = new Map<string, ProjetoFornecedor[]>();
-  for (const f of fornecedores ?? []) {
+  for (const f of fornecedores) {
     const chave = f.item.trim().toLowerCase();
     grupos.set(chave, [...(grupos.get(chave) ?? []), f]);
   }
@@ -227,12 +231,12 @@ export default async function ProjetoPage({
 
       {aba === "etapas" && (
         <>
-          {(etapas ?? []).length === 0 ? (
+          {etapas.length === 0 ? (
             <div className="empty">
               <p>Nenhuma etapa ainda. Quebre o projeto em etapas e acompanhe o andamento de cada uma.</p>
             </div>
           ) : (
-            (etapas ?? []).map((e) => (
+            etapas.map((e) => (
               <div className="card" key={e.id}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
                   <div style={{ minWidth: 0 }}>

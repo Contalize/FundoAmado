@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getHouseholdContext, type HouseholdContext } from "@/lib/household";
+import { msgErro } from "@/lib/erros";
 import { PRIORIDADES, STATUS_ABERTOS, STATUS_MUDAVEIS } from "@/lib/tarefas";
 import type { PrioridadeTarefa, StatusTarefa } from "@/lib/supabase/types";
 
@@ -82,7 +83,7 @@ export async function criarTarefa(formData: FormData): Promise<ActionResult> {
     atribuido_a: individual ? null : lerAtribuido(formData, ctx),
     created_by: ctx.userId,
   });
-  if (error) return falha(error.message);
+  if (error) return falha(msgErro(error, "Não foi possível criar a tarefa."));
   revalidatePath("/tarefas");
   return OK;
 }
@@ -114,7 +115,7 @@ export async function editarTarefa(id: string, formData: FormData): Promise<Acti
     // Editar não reabre: se foi concluída em outro aparelho, a página está desatualizada.
     .neq("status", "Concluída")
     .select("id");
-  if (error) return falha(error.message);
+  if (error) return falha(msgErro(error, "Não foi possível salvar a tarefa."));
   if (!data?.length) return falha("Tarefa não encontrada ou já concluída. Recarregue a página.");
   revalidatePath("/tarefas");
   return OK;
@@ -135,7 +136,7 @@ export async function mudarStatus(id: string, status: StatusTarefa): Promise<Act
     })
     .eq("id", id)
     .eq("household_id", ctx.householdId);
-  if (error) return falha(error.message);
+  if (error) return falha(msgErro(error, "Não foi possível atualizar o status da tarefa."));
   revalidatePath("/tarefas");
   return OK;
 }
@@ -149,7 +150,7 @@ export async function excluirTarefa(id: string): Promise<ActionResult> {
     .delete()
     .eq("id", id)
     .eq("household_id", ctx.householdId);
-  if (error) return falha(error.message);
+  if (error) return falha(msgErro(error, "Não foi possível excluir a tarefa."));
   revalidatePath("/tarefas");
   return OK;
 }

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
+import { unwrap } from "@/lib/consulta";
 import { rangeDoMes, periodoAtual } from "@/lib/periodo";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { MonthSelector } from "@/components/MonthSelector";
@@ -21,7 +22,7 @@ export default async function DashboardPage({
   const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
 
   const supabase = await createClient();
-  const [{ data: lancamentos }, { data: categorias }] = await Promise.all([
+  const [resLancamentos, resCategorias] = await Promise.all([
     supabase
       .from("lancamentos")
       .select("*")
@@ -37,8 +38,8 @@ export default async function DashboardPage({
       .returns<Categoria[]>(),
   ]);
 
-  const categoriaPorId = new Map((categorias ?? []).map((c) => [c.id, c]));
-  const lista = lancamentos ?? [];
+  const categoriaPorId = new Map(unwrap(resCategorias).map((c) => [c.id, c]));
+  const lista = unwrap(resLancamentos);
 
   const receitas = lista.filter((l) => l.tipo === "Receita");
   const receitaTotal = receitas.reduce((s, l) => s + l.valor, 0);

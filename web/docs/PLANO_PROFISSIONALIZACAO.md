@@ -50,10 +50,10 @@ Arquivos com o padrão (conferir todos com `grep -rn "{ data" src/app`):
 - `src/app/(app)/projetos/page.tsx` e `projetos/[id]/page.tsx`
 
 Tarefas:
-- [ ] Criar helper único, ex. `src/lib/consulta.ts`, que recebe o resultado do Supabase e **lança erro** se `error` existir (deixa o `error.tsx` do Next tratar) — ou retorna `{ data, erro }` padronizado.
-- [ ] Criar `src/app/(app)/error.tsx` (boundary) com mensagem amigável + botão "Tentar novamente", e detalhes técnicos só em desenvolvimento.
-- [ ] Remover o aviso específico "migration 0004 ainda não foi aplicada" de `projetos/page.tsx` (vira o boundary genérico).
-- [ ] Trocar **todas** as 27 ocorrências de `falha(error.message)` / `error: error.message` em `orcamento/actions.ts`, `projetos/actions.ts` e `tarefas/actions.ts` por `msgErro(error, "<mensagem genérica>")`.
+- [x] Criar helper único, ex. `src/lib/consulta.ts`, que recebe o resultado do Supabase e **lança erro** se `error` existir (deixa o `error.tsx` do Next tratar) — ou retorna `{ data, erro }` padronizado.
+- [x] Criar `src/app/(app)/error.tsx` (boundary) com mensagem amigável + botão "Tentar novamente", e detalhes técnicos só em desenvolvimento.
+- [x] Remover o aviso específico "migration 0004 ainda não foi aplicada" de `projetos/page.tsx` (vira o boundary genérico).
+- [x] Trocar **todas** as 27 ocorrências de `falha(error.message)` / `error: error.message` em `orcamento/actions.ts`, `projetos/actions.ts` e `tarefas/actions.ts` por `msgErro(error, "<mensagem genérica>")`.
 
 **Aceite:** desligar a internet / apontar para tabela inexistente mostra erro claro, nunca zeros; nenhuma mensagem em inglês do Postgres chega à tela.
 
@@ -203,3 +203,36 @@ Cada módulo é uma aba dentro do projeto, habilitada conforme o `tipo`.
 - O índice único `household_members(user_id)` sugerido pelo revisor impede uma pessoa em duas famílias; depende da decisão sobre "pessoa sozinha + casal".
 - `getHouseholdContext` descarta o `error` da query de membros: falha transitória vira "sem família" e manda para o onboarding. Tratar na Fase 1.
 - `emailRedirectTo`/`redirectTo` mantidos até conferir o template de e-mail no painel (Fase 2).
+
+### Fase 1 — 22/09/2026 — feita (falta validação end-to-end contra banco real)
+
+**Feito**
+- `src/lib/consulta.ts` (`unwrap`): lança erro se `error` existir, senão devolve `data`. Testado
+  fora do Next contra os 4 formatos reais de resposta do Postgrest (lista com dado, lista vazia
+  sem erro, `maybeSingle` sem linha, e erro de banco) — os 4 se comportam como o esperado.
+- `src/app/(app)/error.tsx`: boundary com "Tentar novamente"; mensagem técnica só em
+  `NODE_ENV=development`. Segue a doc local (`node_modules/next/dist/docs/.../error.md`): prop
+  do callback é `retry`, não `reset` (mudou no Next 16, por isso fui checar antes de escrever).
+- `unwrap` aplicado nas 6 páginas do plano (dashboard, histórico, orçamento × 3 abas, tarefas,
+  projetos, projetos/[id]) — todas as leituras que antes engoliam `error` com `?? []`/`?? null`.
+- Removido o aviso "migration 0004 ainda não foi aplicada" de `projetos/page.tsx`; agora uma
+  falha nessa leitura vai pro boundary genérico, como as outras.
+- Trocadas **29** ocorrências (27 do plano com nome de variável `error`, mais 2 com nomes
+  diferentes — `erroRec`/`erroJa`, mesmo defeito — que a busca do plano não pegava) por
+  `msgErro(error, "<mensagem específica da ação>")`. Zero `.message` cru restante nas 3
+  actions, conferido por grep.
+- `typecheck`, `lint` e `next build --webpack` passam.
+
+**Não verificado (precisa do banco/navegador)**
+- O critério de aceite ("desligar a internet / apontar pra tabela inexistente mostra erro
+  claro") não foi testado ao vivo: sem staging com as migrations aplicadas, não dá pra forçar
+  esse estado no navegador. `unwrap` foi validado isoladamente (acima), mas não o boundary
+  renderizado de verdade nem o botão "Tentar novamente".
+- `next build` (Turbopack, sem `--webpack`) continua falhando na fonte Inter — já registrado na
+  Fase 0, sem relação com esta fase; `--webpack` é o que valida o build aqui.
+
+**Pendente**
+- `convites/page.tsx` também tem `{ data }` sem tratamento de erro, mas ficou fora da lista do
+  plano para esta fase — não toquei.
+- Fase 2 em diante seguem bloqueadas pelas mesmas pendências da Fase 0 (migrations no banco
+  real, `Untitled-1.md`).

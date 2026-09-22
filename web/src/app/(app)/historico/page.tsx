@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
+import { unwrap } from "@/lib/consulta";
 import { rangeDoMes, periodoAtual } from "@/lib/periodo";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { MonthSelector } from "@/components/MonthSelector";
@@ -21,8 +22,7 @@ export default async function HistoricoPage({
   const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
 
   const supabase = await createClient();
-  const [{ data: lancamentos }, { data: categorias }, { data: formasPagamento }] =
-    await Promise.all([
+  const [resLancamentos, resCategorias, resFormasPagamento] = await Promise.all([
       supabase
         .from("lancamentos")
         .select("*")
@@ -43,8 +43,8 @@ export default async function HistoricoPage({
         .returns<FormaPagamento[]>(),
     ]);
 
-  const categoriaPorId = new Map((categorias ?? []).map((c) => [c.id, c]));
-  const formaPorId = new Map((formasPagamento ?? []).map((f) => [f.id, f]));
+  const categoriaPorId = new Map(unwrap(resCategorias).map((c) => [c.id, c]));
+  const formaPorId = new Map(unwrap(resFormasPagamento).map((f) => [f.id, f]));
   const membroPorId = new Map(ctx.members.map((m) => [m.id, m]));
 
   function nomeResponsavel(l: Lancamento): string {
@@ -53,7 +53,7 @@ export default async function HistoricoPage({
     return `💳 ${membro?.profiles?.display_name ?? "—"}`;
   }
 
-  const lista = lancamentos ?? [];
+  const lista = unwrap(resLancamentos);
 
   return (
     <>

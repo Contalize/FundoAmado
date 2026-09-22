@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getHouseholdContext, type HouseholdContext } from "@/lib/household";
+import { msgErro } from "@/lib/erros";
 import { rangeDoMes } from "@/lib/periodo";
 import type { Recorrente } from "@/lib/supabase/types";
 
@@ -79,7 +80,7 @@ export async function salvarOrcamento(formData: FormData): Promise<ActionResult>
     const { error } = await supabase
       .from("orcamentos")
       .upsert(definir, { onConflict: "household_id,categoria_id" });
-    if (error) return falha(error.message);
+    if (error) return falha(msgErro(error, "Não foi possível salvar o orçamento."));
   }
   if (remover.length) {
     const { error } = await supabase
@@ -87,7 +88,7 @@ export async function salvarOrcamento(formData: FormData): Promise<ActionResult>
       .delete()
       .eq("household_id", ctx.householdId)
       .in("categoria_id", remover);
-    if (error) return falha(error.message);
+    if (error) return falha(msgErro(error, "Não foi possível salvar o orçamento."));
   }
   revalidarPlanejamento();
   return OK;
@@ -119,7 +120,7 @@ export async function criarRecorrente(formData: FormData): Promise<ActionResult>
     conta: String(formData.get("conta") ?? "").trim() || null,
     ...resp,
   });
-  if (error) return falha(error.message);
+  if (error) return falha(msgErro(error, "Não foi possível criar o fixo."));
   revalidarPlanejamento();
   return OK;
 }
@@ -152,7 +153,7 @@ export async function editarRecorrente(id: string, formData: FormData): Promise<
     })
     .eq("id", id)
     .eq("household_id", ctx.householdId);
-  if (error) return falha(error.message);
+  if (error) return falha(msgErro(error, "Não foi possível salvar o fixo."));
   revalidarPlanejamento();
   return OK;
 }
@@ -166,7 +167,7 @@ export async function excluirRecorrente(id: string): Promise<ActionResult> {
     .delete()
     .eq("id", id)
     .eq("household_id", ctx.householdId);
-  if (error) return falha(error.message);
+  if (error) return falha(msgErro(error, "Não foi possível excluir o fixo."));
   revalidarPlanejamento();
   return OK;
 }
@@ -180,7 +181,7 @@ export async function alternarRecorrente(id: string, ativo: boolean): Promise<Ac
     .update({ ativo })
     .eq("id", id)
     .eq("household_id", ctx.householdId);
-  if (error) return falha(error.message);
+  if (error) return falha(msgErro(error, "Não foi possível atualizar o fixo."));
   revalidarPlanejamento();
   return OK;
 }
@@ -227,7 +228,7 @@ async function lancarNoMes(
     .eq("ativo", true);
   if (recorrenteId) query = query.eq("id", recorrenteId);
   const { data: recorrentes, error: erroRec } = await query.returns<RecorrenteComForma[]>();
-  if (erroRec) return falha(erroRec.message);
+  if (erroRec) return falha(msgErro(erroRec, "Não foi possível carregar os fixos."));
 
   const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
   const { data: jaLancados, error: erroJa } = await supabase
@@ -238,7 +239,7 @@ async function lancarNoMes(
     .lt("data", fimExclusivo)
     .not("recorrente_id", "is", null)
     .returns<{ recorrente_id: string }[]>();
-  if (erroJa) return falha(erroJa.message);
+  if (erroJa) return falha(msgErro(erroJa, "Não foi possível verificar os lançamentos já feitos."));
   const feitos = new Set((jaLancados ?? []).map((l) => l.recorrente_id));
 
   const rows = (recorrentes ?? [])
@@ -250,7 +251,7 @@ async function lancarNoMes(
     const { error } = await supabase.from("lancamentos").insert(row);
     if (error && error.code !== "23505") {
       revalidarPlanejamento(); // as linhas anteriores do lote já foram gravadas
-      return falha(error.message);
+      return falha(msgErro(error, "Não foi possível lançar o fixo."));
     }
   }
   revalidarPlanejamento();
@@ -287,7 +288,7 @@ export async function criarProvisao(formData: FormData): Promise<ActionResult> {
     obs: String(formData.get("obs") ?? "").trim() || null,
     ...resp,
   });
-  if (error) return falha(error.message);
+  if (error) return falha(msgErro(error, "Não foi possível criar a provisão."));
   revalidarPlanejamento();
   return OK;
 }
@@ -316,7 +317,7 @@ export async function editarProvisao(id: string, formData: FormData): Promise<Ac
     })
     .eq("id", id)
     .eq("household_id", ctx.householdId);
-  if (error) return falha(error.message);
+  if (error) return falha(msgErro(error, "Não foi possível salvar a provisão."));
   revalidarPlanejamento();
   return OK;
 }
@@ -330,7 +331,7 @@ export async function marcarProvisaoPaga(id: string): Promise<ActionResult> {
     .update({ status: "Pago" })
     .eq("id", id)
     .eq("household_id", ctx.householdId);
-  if (error) return falha(error.message);
+  if (error) return falha(msgErro(error, "Não foi possível marcar a provisão como paga."));
   revalidarPlanejamento();
   return OK;
 }
@@ -344,7 +345,7 @@ export async function excluirProvisao(id: string): Promise<ActionResult> {
     .delete()
     .eq("id", id)
     .eq("household_id", ctx.householdId);
-  if (error) return falha(error.message);
+  if (error) return falha(msgErro(error, "Não foi possível excluir a provisão."));
   revalidarPlanejamento();
   return OK;
 }

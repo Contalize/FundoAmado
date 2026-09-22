@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold, type HouseholdContext } from "@/lib/household";
+import { unwrap } from "@/lib/consulta";
 import { periodoAtual, rangeDoMes } from "@/lib/periodo";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { MonthSelector } from "@/components/MonthSelector";
@@ -53,21 +54,22 @@ function nomeResponsavel(
 
 async function categoriasDoHousehold(householdId: string) {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("categorias")
-    .select("id, household_id, nome, nivel1, nivel2")
-    .eq("household_id", householdId)
-    .order("nivel1")
-    .order("nome")
-    .returns<Categoria[]>();
-  return data ?? [];
+  return unwrap(
+    await supabase
+      .from("categorias")
+      .select("id, household_id, nome, nivel1, nivel2")
+      .eq("household_id", householdId)
+      .order("nivel1")
+      .order("nome")
+      .returns<Categoria[]>(),
+  );
 }
 
 // ── Aba: Orçamento ──────────────────────────────────────────────
 async function AbaOrcamento({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) {
   const supabase = await createClient();
   const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
-  const [categorias, { data: orcamentos }, { data: despesas }] = await Promise.all([
+  const [categorias, resOrcamentos, resDespesas] = await Promise.all([
     categoriasDoHousehold(ctx.householdId),
     supabase
       .from("orcamentos")
@@ -84,9 +86,9 @@ async function AbaOrcamento({ ctx, mes, ano }: { ctx: HouseholdContext } & Perio
       .returns<Pick<Lancamento, "categoria_id" | "valor">[]>(),
   ]);
 
-  const orcado = new Map((orcamentos ?? []).map((o) => [o.categoria_id, o.valor]));
+  const orcado = new Map(unwrap(resOrcamentos).map((o) => [o.categoria_id, o.valor]));
   const realizado = new Map<string, number>();
-  for (const d of despesas ?? []) {
+  for (const d of unwrap(resDespesas)) {
     realizado.set(d.categoria_id, (realizado.get(d.categoria_id) ?? 0) + d.valor);
   }
 
@@ -167,35 +169,35 @@ async function AbaOrcamento({ ctx, mes, ano }: { ctx: HouseholdContext } & Perio
 async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) {
   const supabase = await createClient();
   const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
-  const [categorias, { data: formas }, { data: recorrentes }, { data: jaLancados }] =
-    await Promise.all([
-      categoriasDoHousehold(ctx.householdId),
-      supabase
-        .from("formas_pagamento")
-        .select("id, household_id, nome")
-        .eq("household_id", ctx.householdId)
-        .order("nome")
-        .returns<FormaPagamento[]>(),
-      supabase
-        .from("recorrentes")
-        .select("*")
-        .eq("household_id", ctx.householdId)
-        .order("dia_vencimento")
-        .returns<Recorrente[]>(),
-      supabase
-        .from("lancamentos")
-        .select("recorrente_id")
-        .eq("household_id", ctx.householdId)
-        .gte("data", inicio)
-        .lt("data", fimExclusivo)
-        .not("recorrente_id", "is", null)
-        .returns<{ recorrente_id: string }[]>(),
-    ]);
+  const [categorias, resFormas, resRecorrentes, resJaLancados] = await Promise.all([
+    categoriasDoHousehold(ctx.householdId),
+    supabase
+      .from("formas_pagamento")
+      .select("id, household_id, nome")
+      .eq("household_id", ctx.householdId)
+      .order("nome")
+      .returns<FormaPagamento[]>(),
+    supabase
+      .from("recorrentes")
+      .select("*")
+      .eq("household_id", ctx.householdId)
+      .order("dia_vencimento")
+      .returns<Recorrente[]>(),
+    supabase
+      .from("lancamentos")
+      .select("recorrente_id")
+      .eq("household_id", ctx.householdId)
+      .gte("data", inicio)
+      .lt("data", fimExclusivo)
+      .not("recorrente_id", "is", null)
+      .returns<{ recorrente_id: string }[]>(),
+  ]);
 
+  const formas = unwrap(resFormas);
   const nomeCategoria = new Map(categorias.map((c) => [c.id, c.nome]));
   const primeiroNome = ctx.members[0]?.profiles?.display_name ?? "1º membro";
-  const feitos = new Set((jaLancados ?? []).map((l) => l.recorrente_id));
-  const lista = recorrentes ?? [];
+  const feitos = new Set(unwrap(resJaLancados).map((l) => l.recorrente_id));
+  const lista = unwrap(resRecorrentes);
   const pendentes = lista.filter((r) => r.ativo && !feitos.has(r.id));
 
   return (
@@ -266,7 +268,7 @@ async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) 
               <EditarRecorrente
                 r={r}
                 categorias={categorias}
-                formas={formas ?? []}
+                formas={formas}
                 primeiroNome={primeiroNome}
               />
             </div>
@@ -339,7 +341,7 @@ async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) 
               <option value="" disabled>
                 Selecione
               </option>
-              {(formas ?? []).map((f) => (
+              {formas.map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.nome}
                 </option>
@@ -366,7 +368,7 @@ async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) 
 async function AbaProvisoes({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) {
   const supabase = await createClient();
   const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
-  const [categorias, { data: provisoes }] = await Promise.all([
+  const [categorias, resProvisoes] = await Promise.all([
     categoriasDoHousehold(ctx.householdId),
     supabase
       .from("provisoes")
@@ -380,7 +382,7 @@ async function AbaProvisoes({ ctx, mes, ano }: { ctx: HouseholdContext } & Perio
 
   const nomeCategoria = new Map(categorias.map((c) => [c.id, c.nome]));
   const primeiroNome = ctx.members[0]?.profiles?.display_name ?? "1º membro";
-  const lista = provisoes ?? [];
+  const lista = unwrap(resProvisoes);
   const pendentes = lista.filter((p) => p.status === "Pendente");
   const totalPendente = pendentes.reduce((s, p) => s + p.valor, 0);
 

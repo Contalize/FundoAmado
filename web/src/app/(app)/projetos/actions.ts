@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getHouseholdContext, type HouseholdContext } from "@/lib/household";
+import { msgErro } from "@/lib/erros";
 
 export interface ActionResult {
   error: string | null;
@@ -50,7 +51,7 @@ export async function criarProjeto(formData: FormData): Promise<ActionResult> {
     created_by: ctx.userId,
     ...escopo,
   });
-  if (error) return falha(error.message);
+  if (error) return falha(msgErro(error, "Não foi possível criar o projeto."));
   revalidarProjetos();
   return OK;
 }
@@ -78,7 +79,7 @@ export async function editarProjeto(id: string, formData: FormData): Promise<Act
     })
     .eq("id", id)
     .eq("household_id", ctx.householdId);
-  if (error) return falha(error.message);
+  if (error) return falha(msgErro(error, "Não foi possível salvar o projeto."));
   revalidarProjetos();
   return OK;
 }
@@ -93,7 +94,7 @@ export async function excluirProjeto(id: string): Promise<ActionResult> {
     .delete()
     .eq("id", id)
     .eq("household_id", ctx.householdId);
-  if (error) return falha(error.message);
+  if (error) return falha(msgErro(error, "Não foi possível excluir o projeto."));
   revalidarProjetos();
   revalidatePath("/historico");
   revalidatePath("/dashboard");
@@ -117,7 +118,7 @@ export async function criarEtapa(projetoId: string, formData: FormData): Promise
     orcado,
     prazo: texto(formData, "prazo") || null,
   });
-  if (error) return falha(error.message);
+  if (error) return falha(msgErro(error, "Não foi possível criar a etapa."));
   revalidarProjetos();
   return OK;
 }
@@ -134,7 +135,7 @@ export async function atualizarEtapa(id: string, formData: FormData): Promise<Ac
     .update({ pct_fisico: pct })
     .eq("id", id)
     .eq("household_id", ctx.householdId);
-  if (error) return falha(error.message);
+  if (error) return falha(msgErro(error, "Não foi possível atualizar o andamento da etapa."));
   revalidarProjetos();
   return OK;
 }
@@ -148,7 +149,7 @@ export async function excluirEtapa(id: string): Promise<ActionResult> {
     .delete()
     .eq("id", id)
     .eq("household_id", ctx.householdId);
-  if (error) return falha(error.message);
+  if (error) return falha(msgErro(error, "Não foi possível excluir a etapa."));
   revalidarProjetos();
   return OK;
 }
@@ -171,7 +172,7 @@ export async function criarFornecedor(projetoId: string, formData: FormData): Pr
     fornecedor,
     valor,
   });
-  if (error) return falha(error.message);
+  if (error) return falha(msgErro(error, "Não foi possível salvar a cotação."));
   revalidarProjetos();
   return OK;
 }
@@ -185,7 +186,7 @@ export async function aprovarFornecedor(id: string): Promise<ActionResult> {
     p_id: id,
     p_household_id: ctx.householdId,
   });
-  if (error) return falha(error.message);
+  if (error) return falha(msgErro(error, "Não foi possível aprovar a cotação."));
   revalidarProjetos();
   return OK;
 }
@@ -199,7 +200,7 @@ export async function excluirFornecedor(id: string): Promise<ActionResult> {
     .delete()
     .eq("id", id)
     .eq("household_id", ctx.householdId);
-  if (error) return falha(error.message);
+  if (error) return falha(msgErro(error, "Não foi possível excluir a cotação."));
   revalidarProjetos();
   return OK;
 }
@@ -229,7 +230,7 @@ export async function criarMeta(formData: FormData): Promise<ActionResult> {
     created_by: ctx.userId,
     ...escopo,
   });
-  if (error) return falha(error.message);
+  if (error) return falha(msgErro(error, "Não foi possível criar a meta."));
   revalidarProjetos();
   return OK;
 }
@@ -246,7 +247,7 @@ export async function atualizarMeta(id: string, formData: FormData): Promise<Act
     .update({ valor_atual: atual })
     .eq("id", id)
     .eq("household_id", ctx.householdId);
-  if (error) return falha(error.message);
+  if (error) return falha(msgErro(error, "Não foi possível atualizar a meta."));
   revalidarProjetos();
   return OK;
 }
@@ -260,7 +261,7 @@ export async function excluirMeta(id: string): Promise<ActionResult> {
     .delete()
     .eq("id", id)
     .eq("household_id", ctx.householdId);
-  if (error) return falha(error.message);
+  if (error) return falha(msgErro(error, "Não foi possível excluir a meta."));
   revalidarProjetos();
   return OK;
 }

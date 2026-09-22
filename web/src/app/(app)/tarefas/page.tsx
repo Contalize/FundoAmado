@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold, type HouseholdContext } from "@/lib/household";
+import { unwrap } from "@/lib/consulta";
 import { fmtDataBR, fmtDataTs } from "@/lib/format";
 import { hojeSP } from "@/lib/periodo";
 import {
@@ -143,44 +144,42 @@ export default async function TarefasPage() {
   const ctx = await exigirHousehold();
 
   // Sem filtro de privacidade aqui: o RLS já esconde as individuais do parceiro.
-  // Se uma query falhar (ex.: migração ainda não aplicada), a lista fica vazia.
   const supabase = await createClient();
-  const [{ data: abertas }, { data: concluidas }, { data: projetos }, { data: etapas }] =
-    await Promise.all([
-      supabase
-        .from("tarefas")
-        .select("*")
-        .eq("household_id", ctx.householdId)
-        .neq("status", "Concluída")
-        .order("created_at")
-        .returns<Tarefa[]>(),
-      supabase
-        .from("tarefas")
-        .select("*")
-        .eq("household_id", ctx.householdId)
-        .eq("status", "Concluída")
-        .order("concluida_em", { ascending: false })
-        .limit(20)
-        .returns<Tarefa[]>(),
-      supabase
-        .from("projetos")
-        .select("id, nome, icone, status")
-        .eq("household_id", ctx.householdId)
-        .order("nome")
-        .returns<ProjetoOpcao[]>(),
-      supabase
-        .from("projeto_etapas")
-        .select("id, projeto_id, nome")
-        .eq("household_id", ctx.householdId)
-        .order("created_at")
-        .returns<EtapaOpcao[]>(),
-    ]);
+  const [resAbertas, resConcluidas, resProjetos, resEtapas] = await Promise.all([
+    supabase
+      .from("tarefas")
+      .select("*")
+      .eq("household_id", ctx.householdId)
+      .neq("status", "Concluída")
+      .order("created_at")
+      .returns<Tarefa[]>(),
+    supabase
+      .from("tarefas")
+      .select("*")
+      .eq("household_id", ctx.householdId)
+      .eq("status", "Concluída")
+      .order("concluida_em", { ascending: false })
+      .limit(20)
+      .returns<Tarefa[]>(),
+    supabase
+      .from("projetos")
+      .select("id, nome, icone, status")
+      .eq("household_id", ctx.householdId)
+      .order("nome")
+      .returns<ProjetoOpcao[]>(),
+    supabase
+      .from("projeto_etapas")
+      .select("id, projeto_id, nome")
+      .eq("household_id", ctx.householdId)
+      .order("created_at")
+      .returns<EtapaOpcao[]>(),
+  ]);
 
   const hoje = hojeSP();
-  const listaProjetos = projetos ?? [];
-  const listaEtapas = etapas ?? [];
-  const listaAbertas = abertas ?? [];
-  const listaConcluidas = concluidas ?? [];
+  const listaProjetos = unwrap(resProjetos);
+  const listaEtapas = unwrap(resEtapas);
+  const listaAbertas = unwrap(resAbertas);
+  const listaConcluidas = unwrap(resConcluidas);
 
   return (
     <>
