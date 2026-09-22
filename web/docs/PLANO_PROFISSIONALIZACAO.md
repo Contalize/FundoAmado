@@ -402,3 +402,24 @@ Cada módulo é uma aba dentro do projeto, habilitada conforme o `tipo`.
   de `@types/node` acima. É dependência só de dev, o exploit depende de `vi.mock()` com
   entrada não confiável — os testes escritos aqui não usam mock nenhum. Aceito por ora;
   revisitar se a suíte crescer a ponto de usar mocks.
+
+**Revisão de segurança (revisor-seguranca, sobre o commit 503ad01) — 22/09/2026**
+- Pedi confirmação independente de que o refactor `comContexto` não mudou comportamento:
+  filtro por `household_id`, ordem "valida antes de tocar banco", a ordem específica de
+  `lancarNoMes` (sessão → mês/ano → banco) e a checagem de sessão em si. **Os 4 vieram OK**
+  — o revisor contou as ~29 actions reescritas e confirmou nenhuma perdeu o filtro nem
+  mudou a ordem.
+- **Achado real, médio, corrigido (não era regressão desta fase — a expressão estava
+  idêntica antes e depois, só que igualmente errada nas duas):** `splitPct` em
+  `lancamentos/actions.ts` aceitava campo vazio como `0%` (via `Number("") === 0`), o que
+  jogaria 100% de uma despesa Casal pro outro membro em silêncio (bug de UI ou POST manual
+  — não é vazamento entre famílias, é erro de atribuição dentro da própria). `orcamento/
+  actions.ts` já tinha resolvido isso com um `lerPct()` privado que rejeita string vazia; a
+  correção foi mover essa função pra `src/lib/form.ts` (`porcentagem()`) e usá-la nos dois
+  lugares — o mesmo tema desta fase (duplicação) tinha, nesse caso, causado o bug: a versão
+  não compartilhada em lançamentos nunca ganhou a proteção que a de orçamento já tinha.
+  `validarLancamento` já rejeitava `splitPct === null` com mensagem própria, então nenhuma
+  mudança nela foi necessária. Adicionado `src/lib/form.test.ts` (14 testes, incluindo
+  `porcentagem`) e reproduzido o cenário exato do achado rodando o código real: antes,
+  `splitPct` vazio virava `0` e passava a validação; depois, vira `null` e é rejeitado com
+  "Informe a divisão entre o casal.". `npm run check` e o build continuam passando.

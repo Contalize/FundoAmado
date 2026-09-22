@@ -7,7 +7,7 @@ import { getHouseholdContext } from "@/lib/household";
 import { hojeSP } from "@/lib/periodo";
 import { msgErro } from "@/lib/erros";
 import { comContexto, falha, revalidarProjetos, type ActionResult } from "@/lib/actions";
-import { numero, opcional, texto } from "@/lib/form";
+import { numero, opcional, porcentagem, texto } from "@/lib/form";
 import {
   categoriaServeTipo,
   gerarParcelas,
@@ -18,8 +18,8 @@ import type { ResponsavelTipo, StatusPagamento, TipoLancamento } from "@/lib/sup
 
 // Gasto individual é sempre do próprio usuário (memberId vem do contexto, não do form).
 // texto()/numero() só nos campos cujo default original já era "" ou 0 — tipo, statusPagamento,
-// respType, splitPct e parcelas têm outro default e ficam com a expressão exata de antes,
-// porque "" (campo ausente vs. presente-e-vazio) se comporta diferente em cada helper.
+// respType e parcelas têm outro default e ficam com a expressão exata de antes, porque ""
+// (campo ausente vs. presente-e-vazio) se comporta diferente em cada helper.
 function parseFormInput(formData: FormData, memberId: string): LancamentoFormInput {
   const respType = String(formData.get("respType") ?? "member") as ResponsavelTipo;
   return {
@@ -30,7 +30,9 @@ function parseFormInput(formData: FormData, memberId: string): LancamentoFormInp
     tipo: String(formData.get("tipo") ?? "Despesa") as TipoLancamento,
     respType,
     respMemberId: respType === "member" ? memberId : null,
-    splitPct: respType === "casal" ? Number(formData.get("splitPct") ?? 50) : null,
+    // porcentagem(): campo presente-e-vazio vira null (validarLancamento barra com "Informe a
+    // divisão"), não 0% — um split vazio não pode jogar o gasto inteiro pro outro em silêncio.
+    splitPct: respType === "casal" ? porcentagem(formData.get("splitPct") ?? "50") : null,
     valor: numero(formData, "valor"),
     conta: texto(formData, "conta"),
     obs: texto(formData, "obs"),

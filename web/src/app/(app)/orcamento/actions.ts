@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { HouseholdContext } from "@/lib/household";
 import { comContexto, falha, OK, type ActionResult } from "@/lib/actions";
 import { msgErro } from "@/lib/erros";
-import { numero, opcional, texto } from "@/lib/form";
+import { numero, opcional, porcentagem, texto } from "@/lib/form";
 import { rangeDoMes } from "@/lib/periodo";
 import type { Recorrente } from "@/lib/supabase/types";
 
@@ -16,19 +16,11 @@ function revalidarPlanejamento() {
   revalidatePath("/lancamentos");
 }
 
-// Porcentagem 0..100. Campo vazio ou fora da faixa é inválido (Number("") daria 0% e
-// jogaria o gasto todo pro 2º membro; cortar 250 em 100 esconderia o erro).
-function lerPct(raw: FormDataEntryValue): number | null {
-  if (typeof raw !== "string" || raw.trim() === "") return null;
-  const pct = Number(raw);
-  return Number.isFinite(pct) && pct >= 0 && pct <= 100 ? pct : null;
-}
-
 // "casal" → divide por splitPct; senão só vale o id do próprio usuário (individual).
 function lerResponsavel(formData: FormData, ctx: HouseholdContext) {
   const resp = texto(formData, "resp") || "casal";
   if (resp === "casal") {
-    const pct = lerPct(formData.get("splitPct") ?? "50");
+    const pct = porcentagem(formData.get("splitPct") ?? "50");
     if (pct === null) return null;
     return { resp_type: "casal" as const, resp_member_id: null, split_pct: pct };
   }
@@ -41,7 +33,7 @@ function lerResponsavel(formData: FormData, ctx: HouseholdContext) {
 function lerSplitEdicao(formData: FormData): { split_pct?: number } | null {
   const raw = formData.get("splitPct");
   if (raw === null) return {};
-  const pct = lerPct(raw);
+  const pct = porcentagem(raw);
   return pct === null ? null : { split_pct: pct };
 }
 
