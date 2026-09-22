@@ -14,7 +14,14 @@ export interface AuthState {
 
 // Origem confiável pra montar o link do e-mail (Site URL/Redirect URLs do painel do Supabase
 // precisam cobrir esse host). Sem window.location aqui: as actions rodam no servidor.
+//
+// SITE_URL, se definida, tem prioridade sobre o cabeçalho Host da requisição — em produção
+// atrás de um proxy que repasse Host de terceiros sem validar, o header sozinho deixaria
+// alguém pedir recuperação de senha com um Host forjado e receber o token de outra pessoa
+// (o link do e-mail apontaria pro domínio forjado). Sem a env var, cai no header, o que já
+// cobre o `npm run dev` local sem configuração extra.
 async function origem(): Promise<string> {
+  if (process.env.SITE_URL) return process.env.SITE_URL;
   const h = await headers();
   const proto = h.get("x-forwarded-proto") ?? (process.env.NODE_ENV === "development" ? "http" : "https");
   return `${proto}://${h.get("host")}`;

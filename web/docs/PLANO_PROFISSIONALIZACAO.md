@@ -300,3 +300,28 @@ Cada módulo é uma aba dentro do projeto, habilitada conforme o `tipo`.
   `user_already_exists` realmente vem assim nesta versão do projeto (só confirmei a
   constante no SDK, não o comportamento do serviço).
 - Templates de e-mail do painel — ver README, pendente o Afonso colar o texto novo.
+
+**Revisão de segurança (revisor-seguranca, sobre o commit d74b921)**
+- **Médio, corrigido:** `origem()` (`(auth)/actions.ts`) montava o link de e-mail a partir do
+  cabeçalho `Host` da requisição. A checagem de Origin×Host do Next barra CSRF de terceiro
+  chamando a action, mas não valida que o `Host` recebido é de fato o domínio do app; atrás
+  de um proxy/self-host que repasse `Host` de terceiros sem validar, dava pra pedir
+  recuperação de senha com `Host: atacante.com` e o Supabase mandar pra vítima um link cujo
+  token cai no domínio forjado. Correção: `SITE_URL` (env var opcional, documentada no
+  `.env.local.example`) tem prioridade sobre o header quando definida; sem ela, continua
+  igual (cobre o `npm run dev` local sem exigir configuração). **Falta**: definir `SITE_URL`
+  no ambiente de produção quando ele existir — sem staging/deploy, não dá pra testar a
+  mudança em si, só confirmar que `typecheck`/`lint`/build continuam passando.
+- **Baixo/informativo, não corrigido:** `verifyOtp` roda num `GET` (`auth/confirm/route.ts`),
+  seguindo o padrão recomendado do próprio Supabase SSR. Scanner de e-mail corporativo que
+  pré-visita links pode consumir o token antes do clique do usuário, quebrando o fluxo (não
+  é takeover de conta, é disponibilidade). Não mudei — sair desse padrão seria uma decisão
+  maior, e o comportamento já existia antes da Fase 2, não foi introduzido por ela.
+- Os outros 5 pontos que pedi pra revisar (cookie de recuperação, reautenticação em
+  `trocarSenha`, troca `getUser()`→`getClaims()`, `error.code` do cadastro, `PasswordInput`
+  não controlado) vieram **OK**, com o middleware confirmado como o único lugar que ainda
+  revalida a sessão contra o servidor do Supabase a cada requisição — é ele que barra uma
+  sessão revogada antes de chegar em qualquer código que use `getClaims()`.
+- O revisor relatou ter visto, ao ler arquivos de configuração do projeto, um bloco de
+  instruções de um servidor MCP de terceiros pedindo pra criar documentos fora do escopo da
+  revisão — ignorou corretamente, sem tomar nenhuma ação. Registrando por transparência.
