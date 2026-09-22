@@ -1,22 +1,22 @@
 "use client";
 
-import { useState, type ChangeEvent } from "react";
+import { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 
 export function PasswordInput({
   id,
+  name,
   autoComplete,
   required,
   minLength,
-  value,
-  onChange,
+  defaultValue,
 }: {
   id: string;
+  name: string;
   autoComplete?: string;
   required?: boolean;
   minLength?: number;
-  value: string;
-  onChange: (ev: ChangeEvent<HTMLInputElement>) => void;
+  defaultValue?: string;
 }) {
   const [visible, setVisible] = useState(false);
 
@@ -24,13 +24,13 @@ export function PasswordInput({
     <div className="password-field">
       <input
         id={id}
+        name={name}
         type={visible ? "text" : "password"}
         className="form-control"
         autoComplete={autoComplete}
         required={required}
         minLength={minLength}
-        value={value}
-        onChange={onChange}
+        defaultValue={defaultValue}
       />
       <button
         type="button"

@@ -1,0 +1,96 @@
+"use server";
+
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { validarSenha } from "@/lib/senha";
+import { COOKIE_RECOVERY } from "@/lib/recovery-cookie";
+
+export interface AuthState {
+  error: string | null;
+  // cadastro/esqueci-senha: e-mail enviado, troca o formulário pela tela de sucesso.
+  sent?: boolean;
+}
+
+// Origem confiável pra montar o link do e-mail (Site URL/Redirect URLs do painel do Supabase
+// precisam cobrir esse host). Sem window.location aqui: as actions rodam no servidor.
+async function origem(): Promise<string> {
+  const h = await headers();
+  const proto = h.get("x-forwarded-proto") ?? (process.env.NODE_ENV === "development" ? "http" : "https");
+  return `${proto}://${h.get("host")}`;
+}
+
+export async function entrar(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const email = String(formData.get("email") ?? "").trim();
+  const password = String(formData.get("password") ?? "");
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) return { error: "E-mail ou senha inválidos." };
+
+  redirect("/dashboard");
+}
+
+export async function cadastrar(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const email = String(formData.get("email") ?? "").trim();
+  const password = String(formData.get("password") ?? "");
+  const confirmPassword = String(formData.get("confirmPassword") ?? "");
+  const senhaError = validarSenha(password, confirmPassword);
+  if (senhaError) return { error: senhaError };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: { emailRedirectTo: `${await origem()}/onboarding` },
+  });
+
+  if (error) {
+    // Com a confirmação de e-mail ligada no painel (recomendado), e-mail já cadastrado não
+    // cai aqui: o Supabase responde sucesso do mesmo jeito (proteção contra enumeração) e
+    // segue pro "sent" abaixo. Esse código só aparece com a confirmação desligada.
+    if (error.code === "user_already_exists") return { error: "Esse e-mail já tem uma conta." };
+    return { error: "Não foi possível criar a conta. Tente novamente." };
+  }
+
+  if (data.session) {
+    redirect("/onboarding");
+  }
+  return { error: null, sent: true };
+}
+
+export async function pedirRecuperacao(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const email = String(formData.get("email") ?? "").trim();
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${await origem()}/redefinir-senha`,
+  });
+  // O Supabase responde sucesso mesmo pra e-mail sem conta (mesma proteção contra
+  // enumeração); um erro aqui é infra (rede, rate limit), não "e-mail não existe".
+  if (error) return { error: "Não foi possível enviar o e-mail. Tente novamente." };
+  return { error: null, sent: true };
+}
+
+export async function redefinirSenha(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const cookieStore = await cookies();
+  // Sem o cookie do link de recuperação, qualquer sessão logada trocaria a senha sem
+  // digitar a atual (ver src/app/auth/confirm/route.ts e src/lib/recovery-cookie.ts).
+  if (cookieStore.get(COOKIE_RECOVERY)?.value !== "1") {
+    return { error: 'Esse link não é mais válido. Peça um novo em "Esqueci minha senha".' };
+  }
+
+  const password = String(formData.get("password") ?? "");
+  const confirmPassword = String(formData.get("confirmPassword") ?? "");
+  const senhaError = validarSenha(password, confirmPassword);
+  if (senhaError) return { error: senhaError };
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) {
+    return { error: 'Não foi possível redefinir a senha. Peça um novo link em "Esqueci minha senha".' };
+  }
+
+  cookieStore.delete(COOKIE_RECOVERY);
+  redirect("/dashboard");
+}

@@ -16,17 +16,28 @@ Abra http://localhost:3000 — deve redirecionar para `/login`.
 
 ## Estado atual (Fase 1)
 
-- Login (`/login`), cadastro (`/cadastro`), esqueci minha senha (`/esqueci-senha`) e
-  redefinir senha (`/redefinir-senha`) via Supabase Auth.
-- `src/app/auth/confirm/route.ts` processa os links de confirmação/recuperação enviados
-  por e-mail (ver configuração necessária no painel, abaixo).
+- Login, cadastro, esqueci minha senha e redefinir senha (`src/app/(auth)/`, grupo de rotas
+  que não muda a URL — continuam em `/login`, `/cadastro`, etc.) via server actions
+  (`src/app/(auth)/actions.ts`) com `useActionState`, casca e campos compartilhados em
+  `src/components/auth/`.
+- `src/app/auth/confirm/route.ts` processa os links de confirmação/recuperação enviados por
+  e-mail (ver configuração necessária no painel, abaixo). Um link de recuperação válido seta
+  um cookie curto (`src/lib/recovery-cookie.ts`) que é o único jeito de chegar em
+  `/redefinir-senha` com permissão de trocar a senha; sem ele, a tela só oferece pedir um
+  link novo — uma sessão só por estar logada não basta.
+- **`/conta`**: nome de exibição, e-mail (só leitura) e trocar senha (pede a senha atual via
+  `signInWithPassword` antes do `updateUser`); "Sair" também está lá, além do cabeçalho.
+- Cadastro trata e-mail já cadastrado por `error.code` (não por texto da mensagem); com a
+  confirmação de e-mail ligada no painel, o Supabase responde sucesso mesmo pra e-mail já
+  existente (proteção contra enumeração) — a tela mostra sempre a mesma mensagem neutra.
 - Sessão protegida por `src/proxy.ts` (redireciona para `/login` quem não está
   autenticado, e para `/dashboard` quem já está logado tentando abrir
   login/cadastro/esqueci-senha).
-- Casca do app (header + barra de abas) em `src/app/(app)/layout.tsx`, com 6 páginas
-  placeholder: Início, Contas, Projetos, Planejamento, Tarefas, Convites.
+- Casca do app (header + barra de abas) em `src/app/(app)/layout.tsx`, com páginas: Início,
+  Contas, Projetos, Planejamento, Tarefas, Convites e Conta.
 - Visual portado dos tokens "Liquid Glass" do app atual (`../Styles.html`) para
   `src/app/globals.css`.
+- Logout via server action (`src/lib/sessao.ts`), limpa a sessão no servidor.
 
 ## Estado atual (Fase 2)
 
@@ -164,14 +175,18 @@ confirmação para qualquer `supabase db`/`migration`.
 2. **Authentication → Email Templates**: os templates "Confirm signup" e "Reset
    Password" precisam apontar para `/auth/confirm` em vez do link padrão do Supabase.
    Edite o `Body` de cada um trocando o link para:
-   ```
-   {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email&next=/dashboard
-   ```
-   (no template de "Reset Password", troque `type=email` por `type=recovery` e
-   `next=/dashboard` por `next=/redefinir-senha`).
+   - **Confirm signup**:
+     ```
+     {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email&next=/onboarding
+     ```
+   - **Reset Password**:
+     ```
+     {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/redefinir-senha
+     ```
 
 Sem isso, os e-mails de confirmação/recuperação são enviados, mas o link neles não vai
-achar a rota certa no app.
+achar a rota certa no app. O link de "Reset Password" também é o único jeito de chegar em
+`/redefinir-senha` com permissão de trocar a senha — ver "Autenticação" abaixo.
 
 ## Staging (projeto Supabase separado)
 

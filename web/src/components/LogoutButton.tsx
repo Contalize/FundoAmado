@@ -1,21 +1,11 @@
-"use client";
-
-import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import { sair } from "@/lib/sessao";
 
 export function LogoutButton() {
-  const router = useRouter();
-
-  async function handleLogout() {
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    router.push("/login");
-    router.refresh();
-  }
-
   return (
-    <button className="btn-logout" onClick={handleLogout}>
-      Sair
-    </button>
+    <form action={sair}>
+      <button type="submit" className="btn-logout">
+        Sair
+      </button>
+    </form>
   );
 }

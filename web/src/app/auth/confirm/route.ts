@@ -1,6 +1,7 @@
 import { type EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { COOKIE_RECOVERY, RECOVERY_MAX_AGE } from "@/lib/recovery-cookie";
 
 // Handler dos links de confirmação de cadastro e de recuperação de senha
 // enviados por e-mail pelo Supabase Auth. Requer que os templates de e-mail
@@ -17,7 +18,19 @@ export async function GET(request: NextRequest) {
     const supabase = await createClient();
     const { error } = await supabase.auth.verifyOtp({ type, token_hash });
     if (!error) {
-      return NextResponse.redirect(`${origin}${next}`);
+      const response = NextResponse.redirect(`${origin}${next}`);
+      // Só esse link recém-verificado autoriza /redefinir-senha a trocar a senha sem pedir
+      // a atual (ver src/lib/recovery-cookie.ts) — sem isso, qualquer sessão logada poderia.
+      if (type === "recovery") {
+        response.cookies.set(COOKIE_RECOVERY, "1", {
+          httpOnly: true,
+          secure: process.env.NODE_ENV !== "development",
+          sameSite: "lax",
+          path: "/redefinir-senha",
+          maxAge: RECOVERY_MAX_AGE,
+        });
+      }
+      return response;
     }
   }
 

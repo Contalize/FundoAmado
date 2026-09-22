@@ -19,17 +19,18 @@ export interface HouseholdContext {
 // cache(): layout e página chamam isto na mesma requisição; roda uma vez só.
 export const getHouseholdContext = cache(async (): Promise<HouseholdContext | null> => {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
+  // getClaims() verifica o JWT localmente (sem chamada de rede) quando o projeto usa chaves
+  // assimétricas; sem elas, cai sozinho pra o mesmo round-trip que getUser() já fazia.
+  const { data } = await supabase.auth.getClaims();
+  if (!data) return null;
+  const userId = data.claims.sub;
 
   const { data: membership } = await supabase
     .from("household_members")
     // households(*) e não households(name, max_members): antes da 0006 a coluna não existe
     // e pedir por nome derrubaria a query (e mandaria todo mundo pro onboarding).
     .select("id, household_id, households(*)")
-    .eq("user_id", user.id)
+    .eq("user_id", userId)
     .order("joined_at", { ascending: true })
     .limit(1)
     .maybeSingle<{
@@ -48,7 +49,7 @@ export const getHouseholdContext = cache(async (): Promise<HouseholdContext | nu
     .returns<HouseholdMember[]>();
 
   return {
-    userId: user.id,
+    userId,
     memberId: membership.id,
     householdId: membership.household_id,
     householdName: membership.households?.name ?? "Minha família",

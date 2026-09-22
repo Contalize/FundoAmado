@@ -65,17 +65,17 @@ Arquivos: `src/proxy.ts`, `src/lib/supabase/*`, `src/app/login/*`, `src/app/cada
 
 O que já está bom (manter): middleware protegendo rotas; `/auth/confirm` verificando `token_hash` no servidor; proteção de open-redirect no `next`; `validarSenha()` compartilhado.
 
-- [ ] **Unificar o paradigma:** login, cadastro, esqueci-senha e redefinir-senha hoje chamam Supabase direto do navegador; onboarding usa server actions. Migrar os 4 para **server actions** (`src/app/(auth)/actions.ts`) com `useActionState`, mesmo formato de retorno e mesmo tratamento de erro.
-- [ ] **Extrair componentes repetidos** (as 5 telas repetem a mesma casca): `AuthCard` (login-screen + card + título/subtítulo), `CampoEmail`, `MensagemErro`, `BotaoEnviar`. Opcional: agrupar em route group `src/app/(auth)/`.
-- [ ] **Erro de e-mail já cadastrado:** hoje usa `message.includes("already registered")`, que é frágil e, com confirmação de e-mail ligada, o Supabase responde sucesso para e-mail existente (proteção contra enumeração). Tratar por `error.code` (`user_already_exists`) e, no caso de sucesso "falso", manter a mensagem neutra "Se o e-mail for novo, enviamos um link".
-- [ ] **Redirects coerentes:** cadastro usa `emailRedirectTo: /dashboard` e recuperação usa `redirectTo: /redefinir-senha`, mas o fluxo real passa por `/auth/confirm?token_hash=...&type=...&next=...`. Padronizar: cadastro → `next=/onboarding`; recuperação → `next=/redefinir-senha`. Documentar no README o texto exato dos templates de e-mail do Supabase (Confirm signup e Reset password) — **o Afonso precisa conferir no painel**.
-- [ ] **Alterar senha logado:** `/redefinir-senha` é acessível a quem já está logado e troca a senha sem pedir a atual. Manter essa rota só para o fluxo de recuperação (exigir que a sessão venha de um link de recovery ou restringir por flag) e criar **`/conta`** com: nome de exibição, e-mail, alterar senha (pedindo a senha atual via `signInWithPassword` antes do `updateUser`), sair.
-- [ ] **Menos chamadas de autenticação por página:** hoje `auth.getUser()` roda no middleware, em `getHouseholdContext` e em `salvarNomeExibicao`. Avaliar `supabase.auth.getClaims()` (valida o JWT localmente) nas páginas/actions, mantendo `getUser()` no middleware. `salvarNomeExibicao` deve reaproveitar o client/usuário em vez de criar outro.
-- [ ] **`getHouseholdContext`:** remover o fallback "antes da 0006" (`households(*)` e `max_members ?? 2`) depois que a 0006 estiver aplicada — selecionar `households(name, max_members)`.
-- [ ] **Logout** via server action (limpa cookie no servidor) em vez de só no client.
-- [ ] Preparar para público (pode ficar como tarefa aberta): rate limit/captcha no cadastro (Supabase tem captcha nativo), página de Termos e Política de Privacidade (LGPD), confirmação de e-mail obrigatória.
+- [x] **Unificar o paradigma:** login, cadastro, esqueci-senha e redefinir-senha hoje chamam Supabase direto do navegador; onboarding usa server actions. Migrar os 4 para **server actions** (`src/app/(auth)/actions.ts`) com `useActionState`, mesmo formato de retorno e mesmo tratamento de erro.
+- [x] **Extrair componentes repetidos** (as 5 telas repetem a mesma casca): `AuthCard` (login-screen + card + título/subtítulo), `CampoEmail`, `MensagemErro`, `BotaoEnviar`. Opcional: agrupar em route group `src/app/(auth)/`.
+- [x] **Erro de e-mail já cadastrado:** hoje usa `message.includes("already registered")`, que é frágil e, com confirmação de e-mail ligada, o Supabase responde sucesso para e-mail existente (proteção contra enumeração). Tratar por `error.code` (`user_already_exists`) e, no caso de sucesso "falso", manter a mensagem neutra "Se o e-mail for novo, enviamos um link".
+- [x] **Redirects coerentes:** cadastro usa `emailRedirectTo: /dashboard` e recuperação usa `redirectTo: /redefinir-senha`, mas o fluxo real passa por `/auth/confirm?token_hash=...&type=...&next=...`. Padronizar: cadastro → `next=/onboarding`; recuperação → `next=/redefinir-senha`. Documentar no README o texto exato dos templates de e-mail do Supabase (Confirm signup e Reset password) — **o Afonso precisa conferir no painel**.
+- [x] **Alterar senha logado:** `/redefinir-senha` é acessível a quem já está logado e troca a senha sem pedir a atual. Manter essa rota só para o fluxo de recuperação (exigir que a sessão venha de um link de recovery ou restringir por flag) e criar **`/conta`** com: nome de exibição, e-mail, alterar senha (pedindo a senha atual via `signInWithPassword` antes do `updateUser`), sair.
+- [x] **Menos chamadas de autenticação por página:** hoje `auth.getUser()` roda no middleware, em `getHouseholdContext` e em `salvarNomeExibicao`. Avaliar `supabase.auth.getClaims()` (valida o JWT localmente) nas páginas/actions, mantendo `getUser()` no middleware. `salvarNomeExibicao` deve reaproveitar o client/usuário em vez de criar outro.
+- [ ] **`getHouseholdContext`:** remover o fallback "antes da 0006" (`households(*)` e `max_members ?? 2`) depois que a 0006 estiver aplicada — selecionar `households(name, max_members)`. **Adiado**: a 0006 ainda não está confirmada aplicada no banco real (Fase 0 continua pendente nesse ponto); remover o fallback agora quebraria `getHouseholdContext` nesse banco.
+- [x] **Logout** via server action (limpa cookie no servidor) em vez de só no client.
+- [ ] Preparar para público (pode ficar como tarefa aberta): rate limit/captcha no cadastro (Supabase tem captcha nativo), página de Termos e Política de Privacidade (LGPD), confirmação de e-mail obrigatória. **Não implementado** — ações de painel/conteúdo jurídico, do Afonso.
 
-**Aceite:** os 4 fluxos (cadastrar → confirmar e-mail → onboarding; login; esqueci senha → link → nova senha; alterar senha logado) testados de ponta a ponta no staging.
+**Aceite:** os 4 fluxos (cadastrar → confirmar e-mail → onboarding; login; esqueci senha → link → nova senha; alterar senha logado) testados de ponta a ponta no staging. **Não testado ao vivo** — ver registro de execução.
 
 ---
 
@@ -236,3 +236,67 @@ Cada módulo é uma aba dentro do projeto, habilitada conforme o `tipo`.
   plano para esta fase — não toquei.
 - Fase 2 em diante seguem bloqueadas pelas mesmas pendências da Fase 0 (migrations no banco
   real, `Untitled-1.md`).
+
+### Fase 2 — 22/09/2026 — feita (falta validação end-to-end contra banco real)
+
+**Feito**
+- `src/app/(auth)/` (route group — não muda URL): login, cadastro, esqueci-senha e
+  redefinir-senha viraram server actions em `src/app/(auth)/actions.ts` (`entrar`,
+  `cadastrar`, `pedirRecuperacao`, `redefinirSenha`), com `useActionState` e o mesmo
+  `AuthState { error, sent? }`. Movidos com `git mv` (histórico preservado).
+- `src/components/auth/`: `AuthCard`, `CampoEmail`, `MensagemErro`, `BotaoEnviar`
+  (`useFormStatus`) — as 5 telas usam os 4. `PasswordInput` virou não controlado (só
+  `defaultValue`, ganhou `name`), pra caber em `<form action>` sem estado React por campo.
+  `MensagemErro`/`BotaoEnviar` também são reaproveitados por `/conta`, apesar do nome da
+  pasta — considere renomear pra algo mais genérico (`components/form/`) se incomodar.
+- Cadastro: `error.code === "user_already_exists"` no lugar de `message.includes(...)`;
+  tela de "e-mail enviado" com mensagem neutra (não repete o e-mail digitado, não afirma se
+  a conta já existia).
+- `next=` dos links de e-mail: cadastro aponta pra `/onboarding` (era `/dashboard`);
+  recuperação continua em `/redefinir-senha`. README atualizado com o texto exato dos dois
+  templates — **pendente o Afonso colar no painel**.
+- **`/conta`** nova (`src/app/(app)/conta/`): nome de exibição (reaproveita
+  `salvarNomeExibicao`, movida pra `src/lib/perfil.ts`), e-mail em modo leitura (via
+  `getClaims().claims.email`), trocar senha (reautentica com `signInWithPassword` antes do
+  `updateUser`), e o botão Sair. Link "Conta" adicionado no header de `(app)`.
+- **`/redefinir-senha` deixou de aceitar troca de senha só por estar logado.**
+  `src/app/auth/confirm/route.ts` seta um cookie de curta duração (10 min, httpOnly,
+  `path=/redefinir-senha`) só quando o link verificado é `type=recovery`
+  (`src/lib/recovery-cookie.ts`); a página (agora Server Component) checa o cookie antes de
+  mostrar o formulário, e a action confere de novo e apaga o cookie ao trocar a senha com
+  sucesso (uso único). Sem o cookie, a tela só mostra "link expirado" com atalho pra pedir
+  outro.
+- `getHouseholdContext`, `onboarding/actions.ts` e `/conta`'s `trocarSenha` trocaram
+  `auth.getUser()` por `auth.getClaims()` — verifica o JWT localmente quando o projeto usa
+  chaves assimétricas; cai sozinho pro mesmo round-trip de rede que `getUser()` já fazia,
+  senão (conferido lendo o código do `getClaims()` em `node_modules/@supabase/auth-js`, não
+  só a doc). O único `getUser()` que sobrou no app é o do middleware, mantido de propósito
+  (é quem faz o refresh de token por requisição).
+- `onboarding/actions.ts`: as duas actions agora pegam `supabase`+claims **uma vez** e
+  reaproveitam pro upsert do nome e pra RPC, em vez de criar o client duas vezes.
+- `LogoutButton` virou Server Component com `<form action={sair}>` (`src/lib/sessao.ts`) —
+  sem `"use client"`, sem `router.refresh()` manual.
+- `typecheck`, `lint` e `next build --webpack` passam (18 rotas, todas nos mesmos caminhos
+  de antes — grupo de rotas confirmado que não muda URL).
+
+**Decisão sem apoio total da doc oficial (documentar a suposição)**
+- A origem usada pra montar os links de e-mail (`emailRedirectTo`/`redirectTo`) agora vem de
+  `headers()` (`x-forwarded-proto` + `host`) em vez de `window.location.origin` (as actions
+  rodam no servidor). Sem um `NEXT_PUBLIC_SITE_URL` configurado, isso confia no cabeçalho
+  `Host` da requisição. O Next já valida a Origin de quem pode invocar a server action, o que
+  reduz o risco, mas não elimina — se o Afonso publicar atrás de um proxy que não normaliza
+  o `Host`, vale trocar por uma env var fixa depois.
+
+**Adiado (motivo no próprio checklist acima)**
+- Remover o fallback "antes da 0006" de `getHouseholdContext` — banco real ainda não
+  confirmado com a 0006 aplicada.
+- Captcha, Termos/Privacidade, confirmação de e-mail obrigatória — painel/conteúdo jurídico.
+
+**Não verificado (precisa do banco/navegador)**
+- Nenhum dos 4 fluxos de autenticação foi testado de ponta a ponta contra um Supabase real
+  (sem staging configurado nesta máquina). Os pontos de maior risco pra conferir primeiro:
+  o cookie de recuperação realmente chega e é lido (nomes/paths de cookie, `secure` em
+  `NODE_ENV=development`); o link de cadastro cai em `/onboarding`; `error.code` de
+  `user_already_exists` realmente vem assim nesta versão do projeto (só confirmei a
+  constante no SDK, não o comportamento do serviço).
+- Templates de e-mail do painel — ver README, pendente o Afonso colar o texto novo.
