@@ -1,7 +1,7 @@
 // Mostrado na troca de página enquanto o servidor busca os dados. Genérico de propósito:
 // uma barra de mês e dois cartões servem a Início, Lançamentos, Projetos, Planejamento e Tarefas.
-// O layout (src/app/(app)/layout.tsx) lê a sessão antes de renderizar, então no primeiro
-// carregamento o esqueleto só aparece depois dele; na navegação entre abas aparece na hora.
+// O layout (src/app/(app)/layout.tsx) lê a sessão dentro de um Suspense próprio, então este
+// esqueleto aparece já na primeira carga e também na troca de abas.
 export default function Loading() {
   return (
     <div role="status" aria-busy="true" aria-label="Carregando">
