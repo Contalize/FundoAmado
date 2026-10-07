@@ -11,14 +11,17 @@ import {
   Plus,
 } from "lucide-react";
 
+// Rótulos de até 8 letras: com 5 abas mais o "+", cada uma tem ~48px úteis num celular de 360px,
+// e "Lançamentos"/"Planejamento" (58px/64px em 10px) não cabiam. "Contas" é o nome que a tela
+// tinha no app antigo.
 const TABS = [
   { href: "/dashboard", label: "Início", icon: LayoutDashboard },
-  { href: "/lancamentos", label: "Lançamentos", icon: CreditCard },
+  { href: "/lancamentos", label: "Contas", icon: CreditCard },
   { href: "/projetos", label: "Projetos", icon: FolderKanban },
 ] as const;
 
 const TABS_RIGHT = [
-  { href: "/orcamento", label: "Planejamento", icon: Calendar },
+  { href: "/orcamento", label: "Planejar", icon: Calendar },
   { href: "/tarefas", label: "Tarefas", icon: CheckSquare },
 ] as const;
 
