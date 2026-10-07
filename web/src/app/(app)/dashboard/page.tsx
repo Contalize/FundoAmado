@@ -51,14 +51,14 @@ export default async function DashboardPage({
       .select("id, household_id, nome, nivel1, nivel2")
       .eq("household_id", ctx.householdId)
       .returns<Categoria[]>(),
-    // Próximos vencimentos: ancorado em hoje, não no mês navegado pelo MonthSelector.
+    // Vencimentos: atrasadas (antes de hoje) + próximos 7 dias. Ancorado em hoje, não no mês
+    // navegado pelo MonthSelector. O lte já deixa de fora quem não tem data_pagamento.
     supabase
       .from("lancamentos")
       .select("id, data_pagamento, descricao, valor")
       .eq("household_id", ctx.householdId)
       .eq("tipo", "Despesa")
       .eq("status_pagamento", "A Pagar")
-      .gte("data_pagamento", hoje)
       .lte("data_pagamento", em7Dias)
       .order("data_pagamento")
       .returns<LancamentoVencimento[]>(),
@@ -190,31 +190,48 @@ export default async function DashboardPage({
       {vencimentos.length > 0 && (
         <div className="card">
           <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 10 }}>
-            📅 Próximos vencimentos
+            📅 Vencimentos
           </div>
-          {vencimentos.map((l) => (
-            <div
-              key={l.id}
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                gap: 10,
-                padding: "8px 0",
-                borderBottom: "1px solid rgba(124,117,160,0.12)",
-                fontSize: 13,
-              }}
-            >
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontWeight: 600 }}>{l.descricao}</div>
-                <div style={{ fontSize: 11, color: "var(--grey)" }}>
-                  {l.data_pagamento === hoje ? "Hoje" : fmtDataBR(l.data_pagamento ?? "")}
+          {vencimentos.map((l) => {
+            const atrasada = (l.data_pagamento ?? hoje) < hoje;
+            return (
+              <div
+                key={l.id}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  gap: 10,
+                  padding: "8px 0",
+                  borderBottom: "1px solid rgba(124,117,160,0.12)",
+                  fontSize: 13,
+                }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 600 }}>{l.descricao}</div>
+                  <div style={{ fontSize: 11, color: "var(--grey)" }}>
+                    {atrasada && (
+                      <span
+                        style={{
+                          background: "var(--red-bg)",
+                          color: "var(--red)",
+                          fontWeight: 700,
+                          borderRadius: 6,
+                          padding: "1px 6px",
+                          marginRight: 6,
+                        }}
+                      >
+                        Atrasada
+                      </span>
+                    )}
+                    {l.data_pagamento === hoje ? "Hoje" : fmtDataBR(l.data_pagamento ?? "")}
+                  </div>
+                </div>
+                <div style={{ fontWeight: 700, color: "var(--red)", flexShrink: 0 }}>
+                  {fmtBRL(l.valor)}
                 </div>
               </div>
-              <div style={{ fontWeight: 700, color: "var(--red)", flexShrink: 0 }}>
-                {fmtBRL(l.valor)}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
