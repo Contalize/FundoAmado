@@ -303,7 +303,8 @@ export default async function DashboardPage({
         </div>
       )}
 
-      {topCategorias.length > 0 && (
+      {/* Com uma só categoria a barra é sempre 100%: não informa nada. */}
+      {topCategorias.length > 1 && (
         <div className="card">
           <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 12 }}>Por categoria</div>
           {topCategorias.map(([nome, valor]) => (
