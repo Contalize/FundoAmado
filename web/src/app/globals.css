@@ -1009,3 +1009,24 @@ input[type="range"]::-webkit-slider-thumb {
   border-color: transparent;
   color: white;
 }
+
+/* ── Skeleton (src/app/(app)/loading.tsx) ───────────────────── */
+.skeleton {
+  background: rgba(91, 84, 131, 0.14);
+  border-radius: 8px;
+  animation: skeletonPulse 1.4s ease-in-out infinite;
+}
+@keyframes skeletonPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}
