@@ -11,7 +11,7 @@ import type { Categoria, FormaPagamento, Lancamento } from "@/lib/supabase/types
 export default async function LancamentosPage({
   searchParams,
 }: {
-  searchParams: Promise<{ mes?: string; ano?: string }>;
+  searchParams: Promise<{ mes?: string; ano?: string; q?: string; categoria?: string; resp?: string }>;
 }) {
   const ctx = await exigirHousehold();
 
@@ -53,13 +53,121 @@ export default async function LancamentosPage({
     return `💳 ${membro?.profiles?.display_name ?? "—"}`;
   }
 
-  const lista = unwrap(resLancamentos);
+  const todos = unwrap(resLancamentos);
+
+  // Filtra em memória: o mês já veio inteiro do banco, então não há consulta nova nem texto do
+  // usuário indo para o PostgREST. Categoria e responsável só valem se existirem na família
+  // (um valor inventado na URL é ignorado em vez de esvaziar a lista).
+  const norm = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const q = (sp.q ?? "").trim().slice(0, 80);
+  const categoriaFiltro = categoriaPorId.has(sp.categoria ?? "") ? (sp.categoria ?? "") : "";
+  const respFiltro =
+    sp.resp === "casal" || ctx.members.some((m) => m.id === sp.resp) ? (sp.resp ?? "") : "";
+  const qNorm = norm(q);
+  const lista = todos.filter(
+    (l) =>
+      (!qNorm || norm(`${l.descricao} ${l.fornecedor ?? ""}`).includes(qNorm)) &&
+      (!categoriaFiltro || l.categoria_id === categoriaFiltro) &&
+      (!respFiltro ||
+        (respFiltro === "casal" ? l.resp_type === "casal" : l.resp_member_id === respFiltro)),
+  );
+  const nFiltros = [q, categoriaFiltro, respFiltro].filter(Boolean).length;
+  const limparHref = `/lancamentos?mes=${mes}&ano=${ano}`;
+
+  // Só categorias com lançamento no mês (mais a escolhida), senão o select vira a lista toda.
+  const idsCategoria = new Set(todos.map((l) => l.categoria_id));
+  if (categoriaFiltro) idsCategoria.add(categoriaFiltro);
+  const opcoesCategoria = [...idsCategoria]
+    .map((id) => categoriaPorId.get(id))
+    .filter((c): c is Categoria => !!c)
+    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 
   return (
     <>
       <MonthSelector mes={mes} ano={ano} />
 
-      {lista.length === 0 ? (
+      {/* key: remonta ao mudar o filtro, pra os campos refletirem a URL (defaultValue só vale
+          na montagem) e o painel voltar recolhido depois de aplicar. */}
+      <details className="card" key={`${q}|${categoriaFiltro}|${respFiltro}`}>
+        <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>
+          Filtros{nFiltros > 0 && ` (${nFiltros})`}
+        </summary>
+        <form method="get" action="/lancamentos" style={{ marginTop: 14 }}>
+          <input type="hidden" name="mes" value={mes} />
+          <input type="hidden" name="ano" value={ano} />
+          <div className="form-group">
+            <label className="form-label" htmlFor="filtro-q">
+              Buscar
+            </label>
+            <input
+              id="filtro-q"
+              name="q"
+              type="search"
+              className="form-control"
+              placeholder="Descrição ou fornecedor"
+              defaultValue={q}
+              maxLength={80}
+              autoComplete="off"
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="filtro-categoria">
+              Categoria
+            </label>
+            <select
+              id="filtro-categoria"
+              name="categoria"
+              className="form-control"
+              defaultValue={categoriaFiltro}
+            >
+              <option value="">Todas</option>
+              {opcoesCategoria.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nome}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="filtro-resp">
+              Responsável
+            </label>
+            <select id="filtro-resp" name="resp" className="form-control" defaultValue={respFiltro}>
+              <option value="">Todos</option>
+              <option value="casal">💑 Casal</option>
+              {ctx.members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  💳 {m.profiles?.display_name ?? "—"}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button type="submit" className="btn-submit">
+            Aplicar
+          </button>
+          {nFiltros > 0 && (
+            <Link href={limparHref} className="row-action-btn" style={{ marginTop: 10 }}>
+              Limpar filtros
+            </Link>
+          )}
+        </form>
+      </details>
+
+      {nFiltros > 0 && todos.length > 0 && (
+        <div style={{ fontSize: 12, color: "var(--ink-3)", margin: "0 4px 10px" }}>
+          {lista.length} de {todos.length} lançamento(s)
+        </div>
+      )}
+
+      {lista.length === 0 && todos.length > 0 ? (
+        <div className="empty">
+          <div className="empty-icon">🔎</div>
+          <p>Nenhum lançamento com esses filtros.</p>
+          <Link href={limparHref} className="row-action-btn pago">
+            Limpar filtros
+          </Link>
+        </div>
+      ) : lista.length === 0 ? (
         <div className="empty">
           <div className="empty-icon">💸</div>
           <p>Nenhum lançamento neste mês ainda.</p>
