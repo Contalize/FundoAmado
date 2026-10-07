@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState, useSyncExternalStore, useTransition } from "react";
 import type {
   Categoria,
   FormaPagamento,
@@ -38,6 +38,25 @@ interface Props {
 const initialState: ActionResult = { error: null };
 const PARCELAS_OPCOES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 24, 36, 48];
 
+// Última forma de pagamento usada, por dispositivo. localStorage pode estar bloqueado (modo
+// privado, dados do site desativados): nesse caso o campo simplesmente começa vazio.
+const CHAVE_FORMA_RECENTE = "fundo:forma-pagamento-recente";
+const semAssinatura = () => () => {};
+function lerFormaRecente(): string {
+  try {
+    return localStorage.getItem(CHAVE_FORMA_RECENTE) ?? "";
+  } catch {
+    return "";
+  }
+}
+function guardarFormaRecente(id: string) {
+  try {
+    localStorage.setItem(CHAVE_FORMA_RECENTE, id);
+  } catch {
+    // sem localStorage: segue sem lembrar.
+  }
+}
+
 export function LancamentoForm({
   categorias,
   formasPagamento,
@@ -58,8 +77,19 @@ export function LancamentoForm({
   const [tipo, setTipo] = useState<TipoLancamento>(lancamento?.tipo ?? "Despesa");
   const [respType, setRespType] = useState<ResponsavelTipo>(lancamento?.resp_type ?? "member");
   const [splitPct, setSplitPct] = useState(lancamento?.split_pct ?? 50);
-  // Sem default: forma de pagamento é escolha explícita, não "a primeira da lista".
-  const [formaPagamentoId, setFormaPagamentoId] = useState(lancamento?.forma_pagamento_id ?? "");
+  // Forma de pagamento nunca é "a primeira da lista": ou vem da edição, ou é a última que este
+  // dispositivo usou num lançamento novo (destacada no campo, pra ninguém gravar sem perceber),
+  // ou fica vazia e o usuário escolhe. useSyncExternalStore (e não useState com localStorage)
+  // porque o servidor renderiza vazio: ler direto no useState diverge do HTML na hidratação,
+  // e a forma "crédito" ainda mostraria o bloco de parcelas só no cliente.
+  const formaRecente = useSyncExternalStore(semAssinatura, lerFormaRecente, () => "");
+  const [formaEscolhida, setFormaEscolhida] = useState<string | null>(
+    lancamento?.forma_pagamento_id ?? null,
+  );
+  const formaSugerida =
+    !lancamento && formasPagamento.some((f) => f.id === formaRecente) ? formaRecente : "";
+  const formaPagamentoId = formaEscolhida ?? formaSugerida;
+  const formaPreSelecionada = formaEscolhida === null && formaSugerida !== "";
   const [statusPagamento, setStatusPagamento] = useState<StatusPagamento>(
     lancamento?.status_pagamento ?? "Pago",
   );
@@ -133,6 +163,9 @@ export function LancamentoForm({
           setSemCategoria(true);
           return;
         }
+        // Antes da action: no sucesso ela redireciona e o que vier depois não roda. Só lançamento
+        // novo conta como "última usada"; corrigir um antigo não muda a sugestão.
+        if (!lancamento && formaPagamentoId) guardarFormaRecente(formaPagamentoId);
         const formData = new FormData(ev.currentTarget);
         startTransition(async () => {
           const { error } = await action(initialState, formData);
@@ -263,7 +296,8 @@ export function LancamentoForm({
           </div>
         )}
 
-        {/* Obrigatória e sem default: fora do bloco recolhido, senão todo lançamento o abriria. */}
+        {/* Obrigatória e fora do bloco recolhido (senão todo lançamento o abriria). Pode vir
+            pré-selecionada com a última usada, mas sempre destacada e editável. */}
         <div className="form-group">
           <label className="form-label" htmlFor="formaPagamentoId">
             Forma de Pagamento
@@ -271,9 +305,10 @@ export function LancamentoForm({
           <select
             id="formaPagamentoId"
             name="formaPagamentoId"
-            className="form-control"
+            className={`form-control${formaPreSelecionada ? " pre-selecionado" : ""}`}
             value={formaPagamentoId}
-            onChange={(ev) => setFormaPagamentoId(ev.target.value)}
+            onChange={(ev) => setFormaEscolhida(ev.target.value)}
+            aria-describedby={formaPreSelecionada ? "forma-pagamento-dica" : undefined}
             required
           >
             <option value="">Selecione…</option>
@@ -283,6 +318,11 @@ export function LancamentoForm({
               </option>
             ))}
           </select>
+          {formaPreSelecionada && (
+            <p id="forma-pagamento-dica" className="form-hint pre-selecionado">
+              Pré-selecionada: a última que você usou. Confira antes de salvar.
+            </p>
+          )}
         </div>
 
         {parcelavel && (
@@ -361,7 +401,7 @@ export function LancamentoForm({
 
           <div className="form-group">
             <label className="form-label">
-              Cartão / Conta <span>(opcional)</span>
+              Cartão / banco <span>(opcional)</span>
             </label>
             <input
               name="conta"

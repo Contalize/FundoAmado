@@ -542,6 +542,15 @@ body::before {
 .form-hint strong {
   color: var(--ink);
 }
+/* Forma de pagamento sugerida pela última escolha: destaque até o usuário confirmar ou trocar. */
+.form-control.pre-selecionado {
+  border-color: var(--teal);
+  background: rgba(91, 94, 244, 0.08);
+}
+.form-hint.pre-selecionado {
+  color: var(--teal-dk);
+  font-weight: 600;
+}
 .input-value:focus {
   background: linear-gradient(148deg, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.72) 100%);
   box-shadow:
