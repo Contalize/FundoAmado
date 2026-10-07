@@ -102,6 +102,8 @@ export default async function DashboardPage({
   const despesas = lista.filter((l) => l.tipo !== "Receita");
   const despesaTotal = despesas.reduce((s, l) => s + l.valor, 0);
   const saldo = receitaTotal - despesaTotal;
+  // Sem receita lançada o "saldo" é só a despesa com sinal trocado: enganoso, então some.
+  const semReceitas = receitas.length === 0;
   const aPagarItems = despesas.filter((l) => l.status_pagamento === "A Pagar");
   const aPagarTotal = aPagarItems.reduce((s, l) => s + l.valor, 0);
 
@@ -165,15 +167,17 @@ export default async function DashboardPage({
           <div className="kpi-sub">{receitas.length} lançamento(s)</div>
         </div>
         <div className="kpi full despesa">
-          <div className="kpi-label">Despesas do mês</div>
+          <div className="kpi-label">{semReceitas ? "Gasto do mês" : "Despesas do mês"}</div>
           <div className="kpi-val">{fmtBRL(despesaTotal)}</div>
           <div className="kpi-sub">{despesas.length} lançamento(s)</div>
         </div>
-        <div className={`kpi full ${saldo < 0 ? "despesa" : "receita"}`}>
-          <div className="kpi-label">Saldo do mês</div>
-          <div className="kpi-val">{fmtBRL(saldo)}</div>
-          <div className="kpi-sub">receitas − despesas</div>
-        </div>
+        {!semReceitas && (
+          <div className={`kpi full ${saldo < 0 ? "despesa" : "receita"}`}>
+            <div className="kpi-label">Saldo do mês</div>
+            <div className="kpi-val">{fmtBRL(saldo)}</div>
+            <div className="kpi-sub">receitas − despesas</div>
+          </div>
+        )}
         {aPagarTotal > 0 && (
           <div className="kpi full amber">
             <div className="kpi-label">A pagar</div>
