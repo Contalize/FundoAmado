@@ -7,8 +7,10 @@
   /* ── Text ── */
   --ink: #1a1535;
   --ink-2: #3d3560;
-  --ink-3: #7c75a0;
-  --grey: #7c75a0;
+  /* Texto secundário pequeno (rótulos, legendas): #5b5483 dá 6,9:1 no branco e 5,5:1 no
+     --surface; o #7c75a0 original dava 4,3:1 e 3,4:1 (abaixo dos 4,5:1 do WCAG AA). */
+  --ink-3: #5b5483;
+  --grey: #5b5483;
 
   /* ── Brand ── */
   --teal: #5b5ef4;
@@ -408,7 +410,7 @@ body::before {
   transition: all 0.2s;
 }
 .form-control::placeholder {
-  color: rgba(124, 117, 160, 0.45);
+  color: rgba(91, 84, 131, 0.85);
 }
 .form-control:focus {
   border-color: rgba(91, 94, 244, 0.5);
