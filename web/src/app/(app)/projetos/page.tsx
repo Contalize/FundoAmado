@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
 import { unwrap } from "@/lib/consulta";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
+import { hojeSP } from "@/lib/periodo";
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
 import { EscopoField } from "@/components/projetos/EscopoField";
@@ -52,6 +53,53 @@ export default async function ProjetosPage() {
     if (l.projeto_id) gasto.set(l.projeto_id, (gasto.get(l.projeto_id) ?? 0) + l.valor);
   }
   const nomeProjeto = new Map(lista.map((p) => [p.id, `${p.icone} ${p.nome}`]));
+  const ativos = lista.filter((p) => p.status !== "Concluído");
+  const concluidos = lista.filter((p) => p.status === "Concluído");
+  const hoje = hojeSP();
+
+  const cartao = (p: Projeto) => {
+    const g = gasto.get(p.id) ?? 0;
+    const prazoVencido = p.status === "Ativo" && !!p.data_limite && p.data_limite < hoje;
+    return (
+      <div className="card" key={p.id} style={{ opacity: p.status === "Concluído" ? 0.7 : 1 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 700, fontSize: 14 }}>
+              {p.icone} {p.nome}
+            </div>
+            <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>
+              {escopoLabel(p)}
+              {p.status === "Concluído" && " · Concluído"}
+              {p.data_limite && ` · até ${fmtDataBR(p.data_limite)}`}
+              {prazoVencido && (
+                <span style={{ color: "var(--red)", fontWeight: 700 }}> · Prazo vencido</span>
+              )}
+            </div>
+          </div>
+          <div style={{ textAlign: "right", flexShrink: 0 }}>
+            <div style={{ fontWeight: 800, fontSize: 15 }}>{fmtBRL(g)}</div>
+            {p.orcamento_total > 0 && (
+              <div style={{ fontSize: 11, color: "var(--ink-3)" }}>de {fmtBRL(p.orcamento_total)}</div>
+            )}
+          </div>
+        </div>
+        {p.orcamento_total > 0 && (
+          <Progresso pct={(g / p.orcamento_total) * 100} alerta={g > p.orcamento_total} />
+        )}
+        <div className="row-actions">
+          <Link href={`/projetos/${p.id}`} className="row-action-btn">
+            Abrir
+          </Link>
+          <ActionButton
+            className="row-action-btn excluir"
+            label="Excluir"
+            confirmMsg="Excluir este projeto? Etapas e cotações serão apagadas; lançamentos e metas ligados são mantidos, sem o vínculo."
+            action={excluirProjeto.bind(null, p.id)}
+          />
+        </div>
+      </div>
+    );
+  };
 
   return (
     <>
@@ -60,47 +108,25 @@ export default async function ProjetosPage() {
           <p>Nenhum projeto ainda. Crie um para casamento, reforma, imóvel, viagem...</p>
         </div>
       ) : (
-        lista.map((p) => {
-          const g = gasto.get(p.id) ?? 0;
-          return (
-            <div className="card" key={p.id} style={{ opacity: p.status === "Concluído" ? 0.7 : 1 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 14 }}>
-                    {p.icone} {p.nome}
-                  </div>
-                  <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>
-                    {escopoLabel(p)}
-                    {p.status === "Concluído" && " · Concluído"}
-                    {p.data_limite && ` · até ${fmtDataBR(p.data_limite)}`}
-                  </div>
-                </div>
-                <div style={{ textAlign: "right", flexShrink: 0 }}>
-                  <div style={{ fontWeight: 800, fontSize: 15 }}>{fmtBRL(g)}</div>
-                  {p.orcamento_total > 0 && (
-                    <div style={{ fontSize: 11, color: "var(--ink-3)" }}>
-                      de {fmtBRL(p.orcamento_total)}
-                    </div>
-                  )}
-                </div>
-              </div>
-              {p.orcamento_total > 0 && (
-                <Progresso pct={(g / p.orcamento_total) * 100} alerta={g > p.orcamento_total} />
-              )}
-              <div className="row-actions">
-                <Link href={`/projetos/${p.id}`} className="row-action-btn">
-                  Abrir
-                </Link>
-                <ActionButton
-                  className="row-action-btn excluir"
-                  label="Excluir"
-                  confirmMsg="Excluir este projeto? Etapas e cotações serão apagadas; lançamentos e metas ligados são mantidos, sem o vínculo."
-                  action={excluirProjeto.bind(null, p.id)}
-                />
-              </div>
-            </div>
-          );
-        })
+        <>
+          {ativos.map(cartao)}
+          {concluidos.length > 0 && (
+            <details style={{ marginBottom: 14 }}>
+              <summary
+                style={{
+                  fontWeight: 700,
+                  fontSize: 13,
+                  cursor: "pointer",
+                  color: "var(--ink-2)",
+                  padding: "4px 2px 12px",
+                }}
+              >
+                Concluídos ({concluidos.length})
+              </summary>
+              {concluidos.map(cartao)}
+            </details>
+          )}
+        </>
       )}
 
       <details className="card">

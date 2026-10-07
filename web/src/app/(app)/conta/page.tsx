@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { exigirHousehold } from "@/lib/household";
 import { createClient } from "@/lib/supabase/server";
 import { LogoutButton } from "@/components/LogoutButton";
@@ -22,6 +23,12 @@ export default async function ContaPage() {
 
       <FormNome displayName={eu?.profiles?.display_name ?? ""} />
       <FormSenha />
+
+      <div className="card">
+        <Link href="/convites" style={{ fontWeight: 700, fontSize: 14 }}>
+          Família e convites →
+        </Link>
+      </div>
 
       <div className="card">
         <LogoutButton />

@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
 import { unwrap } from "@/lib/consulta";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
+import { hojeSP } from "@/lib/periodo";
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
 import { Progresso } from "@/components/projetos/Progresso";
@@ -116,6 +117,9 @@ export default async function ProjetoPage({
               {projeto.resp_type === "casal" ? "Casal" : "Só eu"}
               {projeto.status === "Concluído" && " · Concluído"}
               {projeto.data_limite && ` · até ${fmtDataBR(projeto.data_limite)}`}
+              {projeto.status === "Ativo" && !!projeto.data_limite && projeto.data_limite < hojeSP() && (
+                <span style={{ color: "var(--red)", fontWeight: 700 }}> · Prazo vencido</span>
+              )}
             </div>
           </div>
           <Link href="/projetos" className="row-action-btn" style={{ alignSelf: "flex-start" }}>

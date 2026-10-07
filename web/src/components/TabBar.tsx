@@ -8,7 +8,6 @@ import {
   FolderKanban,
   Calendar,
   CheckSquare,
-  Mail,
   Plus,
 } from "lucide-react";
 
@@ -21,7 +20,6 @@ const TABS = [
 const TABS_RIGHT = [
   { href: "/orcamento", label: "Planejamento", icon: Calendar },
   { href: "/tarefas", label: "Tarefas", icon: CheckSquare },
-  { href: "/convites", label: "Convites", icon: Mail },
 ] as const;
 
 function TabLink({
