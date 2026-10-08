@@ -76,7 +76,8 @@ export function LancamentoForm({
 
   const [tipo, setTipo] = useState<TipoLancamento>(lancamento?.tipo ?? "Despesa");
   const [respType, setRespType] = useState<ResponsavelTipo>(lancamento?.resp_type ?? "member");
-  const [splitPct, setSplitPct] = useState(lancamento?.split_pct ?? 50);
+  // Sozinho na família, "Casal" é 100% de quem lança (não há com quem dividir).
+  const [splitPct, setSplitPct] = useState(lancamento?.split_pct ?? (members.length > 1 ? 50 : 100));
   // Forma de pagamento nunca é "a primeira da lista": ou vem da edição, ou é a última que este
   // dispositivo usou num lançamento novo (destacada no campo, pra ninguém gravar sem perceber),
   // ou fica vazia e o usuário escolhe. useSyncExternalStore (e não useState com localStorage)
@@ -294,6 +295,10 @@ export function LancamentoForm({
               onChange={(ev) => setSplitPct(Number(ev.target.value))}
             />
           </div>
+        )}
+        {/* Sem o slider (só uma pessoa na família) o valor segue no envio, em vez de cair no padrão 50. */}
+        {respType === "casal" && !(membro1 && membro2) && (
+          <input type="hidden" name="splitPct" value={splitPct} />
         )}
 
         {/* Obrigatória e fora do bloco recolhido (senão todo lançamento o abriria). Pode vir

@@ -8,6 +8,7 @@ import { estadoDoConvite } from "@/lib/convites";
 import { MonthSelector } from "@/components/MonthSelector";
 import { InviteCard } from "@/components/InviteCard";
 import { Progresso } from "@/components/projetos/Progresso";
+import { marcarComoPago } from "../lancamentos/actions";
 import type { Categoria, HouseholdInvite, Lancamento, Projeto, Tarefa } from "@/lib/supabase/types";
 
 type LancamentoVencimento = Pick<Lancamento, "id" | "data_pagamento" | "descricao" | "valor">;
@@ -133,6 +134,12 @@ export default async function DashboardPage({
     if (l.projeto_id) gastoPorProjeto.set(l.projeto_id, (gastoPorProjeto.get(l.projeto_id) ?? 0) + l.valor);
   }
 
+  const vencimentosTotal = vencimentos.reduce((s, l) => s + l.valor, 0);
+  // Um título de grupo só aparece se algum card dele aparece.
+  const temAcao = vencimentos.length > 0 || tarefasSemana.length > 0;
+  const temVisaoGeral =
+    projetosAtivos.length > 0 || topCategorias.length > 1 || porResponsavel.size > 0;
+
   const temVaga = ctx.members.length < ctx.maxMembers;
   const temConvitePendente = unwrap(resConvites).some((c) => estadoDoConvite(c) === "pendente");
 
@@ -155,7 +162,7 @@ export default async function DashboardPage({
             <li style={{ marginBottom: 4 }}>
               <Link href="/projetos">Crie um projeto</Link> (viagem, casamento, reforma...)
             </li>
-            <li>Convide seu parceiro(a) — logo abaixo, quando quiser</li>
+            <li>Convide mais alguém — logo abaixo, se e quando quiser</li>
           </ol>
         </div>
       )}
@@ -187,10 +194,22 @@ export default async function DashboardPage({
         )}
       </div>
 
+      {temAcao && <div className="section-title">⚡ Precisa de ação</div>}
+
       {vencimentos.length > 0 && (
         <div className="card">
-          <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 10 }}>
-            📅 Vencimentos
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "baseline",
+              marginBottom: 10,
+            }}
+          >
+            <span style={{ fontWeight: 700, fontSize: 14 }}>📅 Vencimentos</span>
+            <span style={{ fontWeight: 800, fontSize: 14, color: "var(--red)" }}>
+              {fmtBRL(vencimentosTotal)}
+            </span>
           </div>
           {vencimentos.map((l) => {
             const atrasada = (l.data_pagamento ?? hoje) < hoje;
@@ -226,8 +245,13 @@ export default async function DashboardPage({
                     {l.data_pagamento === hoje ? "Hoje" : fmtDataBR(l.data_pagamento ?? "")}
                   </div>
                 </div>
-                <div style={{ fontWeight: 700, color: "var(--red)", flexShrink: 0 }}>
-                  {fmtBRL(l.valor)}
+                <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
+                  <span style={{ fontWeight: 700, color: "var(--red)" }}>{fmtBRL(l.valor)}</span>
+                  <form action={marcarComoPago.bind(null, l.id)}>
+                    <button type="submit" className="row-action-btn pago">
+                      Pago
+                    </button>
+                  </form>
                 </div>
               </div>
             );
@@ -268,6 +292,8 @@ export default async function DashboardPage({
           </Link>
         </div>
       )}
+
+      {temVisaoGeral && <div className="section-title">📊 Visão geral</div>}
 
       {projetosAtivos.length > 0 && (
         <div className="card">
@@ -384,6 +410,8 @@ export default async function DashboardPage({
           )}
         </div>
       )}
+
+      <div className="section-title">🕐 Atividade</div>
 
       <div className="card">
         <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 10 }}>Lançamentos recentes</div>

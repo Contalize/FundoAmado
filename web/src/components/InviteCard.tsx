@@ -20,7 +20,7 @@ export function InviteCard() {
   return (
     <div className="card">
       <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>
-        👋 Convidar parceiro(a)
+        👋 Convidar alguém
       </div>
       <p style={{ fontSize: 12.5, color: "var(--grey)", marginBottom: 10 }}>
         Gere um código para a outra pessoa entrar na mesma família e ver os mesmos dados.

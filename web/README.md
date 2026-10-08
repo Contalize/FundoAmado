@@ -4,6 +4,9 @@ Novo app web (Next.js + Supabase) que vai substituir, módulo por módulo, o ERP
 Google Apps Script (arquivos `.gs`/`.html` na raiz do repositório, que **continuam
 funcionando normalmente e não são tocados** durante a migração).
 
+Intenção do produto, pesquisa (com fontes) e roteiro dos módulos de casamento, reforma, imóvel e
+divisão de contas: [`docs/VISAO_PRODUTO.md`](docs/VISAO_PRODUTO.md).
+
 ## Rodando localmente
 
 ```bash

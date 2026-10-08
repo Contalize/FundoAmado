@@ -891,6 +891,17 @@ input[type="range"]::-webkit-slider-thumb {
   cursor: not-allowed;
 }
 
+/* Título de grupo de cards (Início), portado de Styles.html. */
+.section-title {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  color: var(--grey);
+  margin: 20px 0 12px;
+  padding-left: 2px;
+}
+
 /* ── Modal de confirmação (<dialog> nativo) ──────────────────────── */
 .confirm-dialog {
   margin: auto;
