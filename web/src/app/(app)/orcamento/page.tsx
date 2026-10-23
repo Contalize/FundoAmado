@@ -5,11 +5,14 @@ import { unwrap } from "@/lib/consulta";
 import { periodoAtual, rangeDoMes } from "@/lib/periodo";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { MonthSelector } from "@/components/MonthSelector";
+import { PageHead } from "@/components/PageHead";
+import { fixosJaCobertos } from "@/lib/fixos";
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
 import { RespFields } from "@/components/planejamento/RespFields";
 import { EditarRecorrente } from "@/components/planejamento/EditarRecorrente";
 import { EditarProvisao } from "@/components/planejamento/EditarProvisao";
+import { AbaMetas } from "@/components/planejamento/AbaMetas";
 import type {
   Categoria,
   FormaPagamento,
@@ -30,11 +33,12 @@ import {
   salvarOrcamento,
 } from "./actions";
 
-type Aba = "fixos" | "orcamento" | "provisoes";
+type Aba = "fixos" | "orcamento" | "provisoes" | "metas";
 const ABAS: { id: Aba; label: string }[] = [
   { id: "fixos", label: "Fixos" },
   { id: "orcamento", label: "Orçamento" },
   { id: "provisoes", label: "Provisões" },
+  { id: "metas", label: "Metas" },
 ];
 
 interface Periodo {
@@ -169,7 +173,7 @@ async function AbaOrcamento({ ctx, mes, ano }: { ctx: HouseholdContext } & Perio
 async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) {
   const supabase = await createClient();
   const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
-  const [categorias, resFormas, resRecorrentes, resJaLancados] = await Promise.all([
+  const [categorias, resFormas, resRecorrentes, resJaLancados, resPulados] = await Promise.all([
     categoriasDoHousehold(ctx.householdId),
     supabase
       .from("formas_pagamento")
@@ -183,22 +187,32 @@ async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) 
       .eq("household_id", ctx.householdId)
       .order("dia_vencimento")
       .returns<Recorrente[]>(),
+    // Todas as despesas do mês: o que foi lançado à mão também cobre o fixo (não duplica).
     supabase
       .from("lancamentos")
-      .select("recorrente_id")
+      .select("recorrente_id, descricao, categoria_id, valor")
       .eq("household_id", ctx.householdId)
+      .eq("tipo", "Despesa")
       .gte("data", inicio)
       .lt("data", fimExclusivo)
-      .not("recorrente_id", "is", null)
+      .returns<{ recorrente_id: string | null; descricao: string; categoria_id: string; valor: number }[]>(),
+    // Pulados do mês (0011); antes dela a leitura falha e a aba segue como era.
+    supabase
+      .from("recorrentes_pulados")
+      .select("recorrente_id")
+      .eq("household_id", ctx.householdId)
+      .eq("competencia", inicio)
       .returns<{ recorrente_id: string }[]>(),
   ]);
 
   const formas = unwrap(resFormas);
   const nomeCategoria = new Map(categorias.map((c) => [c.id, c.nome]));
   const primeiroNome = ctx.members[0]?.profiles?.display_name ?? "1º membro";
-  const feitos = new Set(unwrap(resJaLancados).map((l) => l.recorrente_id));
   const lista = unwrap(resRecorrentes);
-  const pendentes = lista.filter((r) => r.ativo && !feitos.has(r.id));
+  const feitos = fixosJaCobertos(lista, unwrap(resJaLancados));
+  const pulados = new Set((resPulados.data ?? []).map((l) => l.recorrente_id));
+  // "Lançar pendentes" não lança o que foi pulado (o botão de cada fixo continua valendo).
+  const pendentes = lista.filter((r) => r.ativo && !feitos.has(r.id) && !pulados.has(r.id));
 
   return (
     <>
@@ -242,7 +256,13 @@ async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) 
                       color: !r.ativo ? "var(--ink-3)" : lancado ? "var(--casal)" : "var(--amber)",
                     }}
                   >
-                    {!r.ativo ? "Inativo" : lancado ? "Lançado no mês" : "Pendente no mês"}
+                    {!r.ativo
+                      ? "Inativo"
+                      : lancado
+                        ? "Lançado no mês"
+                        : pulados.has(r.id)
+                          ? "Pulado neste mês"
+                          : "Pendente no mês"}
                   </div>
                 </div>
               </div>
@@ -525,6 +545,10 @@ export default async function PlanejamentoPage({
 
   return (
     <>
+      <PageHead titulo="Planejar">
+        <MonthSelector mes={mes} ano={ano} />
+      </PageHead>
+
       <div className="plan-pill-bar" role="tablist">
         {ABAS.map((a) => (
           <Link
@@ -539,11 +563,10 @@ export default async function PlanejamentoPage({
         ))}
       </div>
 
-      <MonthSelector mes={mes} ano={ano} />
-
       {aba === "fixos" && <AbaFixos ctx={ctx} mes={mes} ano={ano} />}
       {aba === "orcamento" && <AbaOrcamento ctx={ctx} mes={mes} ano={ano} />}
       {aba === "provisoes" && <AbaProvisoes ctx={ctx} mes={mes} ano={ano} />}
+      {aba === "metas" && <AbaMetas ctx={ctx} />}
     </>
   );
 }

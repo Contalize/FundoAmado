@@ -1,64 +1,69 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import {
-  LayoutDashboard,
-  CreditCard,
-  FolderKanban,
-  Calendar,
-  CheckSquare,
-  Plus,
-} from "lucide-react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { LayoutDashboard, Receipt, FolderKanban, Calendar, Plus, type LucideIcon } from "lucide-react";
+import { ehTelaDeFluxo, periodoDaUrl } from "@/lib/navegacao";
 
-// Rótulos de até 8 letras: com 5 abas mais o "+", cada uma tem ~48px úteis num celular de 360px,
-// e "Lançamentos"/"Planejamento" (58px/64px em 10px) não cabiam. "Contas" é o nome que a tela
-// tinha no app antigo.
-const TABS = [
-  { href: "/dashboard", label: "Início", icon: LayoutDashboard },
-  { href: "/lancamentos", label: "Contas", icon: CreditCard },
-  { href: "/projetos", label: "Projetos", icon: FolderKanban },
-] as const;
+// Duas abas de cada lado do "+": o menu fica simétrico e cada aba tem ~70px num celular de 360px.
+// Tarefas não tem aba própria: vive dentro de Projetos (ver AbasProjetos), por isso `tambem`.
+// `periodo`: a tela filtra por mês/ano, então o link leva o mês que a pessoa estava vendo.
+type Aba = { href: string; label: string; icon: LucideIcon; tambem?: string; periodo?: boolean };
+type Periodo = { mes: number; ano: number };
 
-const TABS_RIGHT = [
-  { href: "/orcamento", label: "Planejar", icon: Calendar },
-  { href: "/tarefas", label: "Tarefas", icon: CheckSquare },
-] as const;
+const ESQUERDA: Aba[] = [
+  { href: "/dashboard", label: "Início", icon: LayoutDashboard, periodo: true },
+  { href: "/lancamentos", label: "Extrato", icon: Receipt, periodo: true },
+];
 
-function TabLink({
-  href,
-  label,
-  icon: Icon,
-  active,
-}: {
-  href: string;
-  label: string;
-  icon: typeof LayoutDashboard;
-  active: boolean;
-}) {
+const DIREITA: Aba[] = [
+  { href: "/orcamento", label: "Planejar", icon: Calendar, periodo: true },
+  { href: "/projetos", label: "Projetos", icon: FolderKanban, tambem: "/tarefas" },
+];
+
+function TabLink({ aba, pathname, periodo }: { aba: Aba; pathname: string; periodo: Periodo | null }) {
+  const Icon = aba.icon;
+  const active = pathname.startsWith(aba.href) || (!!aba.tambem && pathname.startsWith(aba.tambem));
+  const href = aba.periodo && periodo ? `${aba.href}?mes=${periodo.mes}&ano=${periodo.ano}` : aba.href;
   return (
-    <Link href={href} className={`tab-item${active ? " active" : ""}`}>
-      <Icon className="icon" size={22} />
-      <span className="label">{label}</span>
+    <Link
+      href={href}
+      className={`tab-item${active ? " active" : ""}`}
+      aria-current={active ? "page" : undefined}
+    >
+      <span className="tab-icon">
+        <Icon className="icon" size={22} aria-hidden />
+      </span>
+      <span className="label">{aba.label}</span>
     </Link>
   );
 }
 
 export function TabBar() {
   const pathname = usePathname();
+  const params = useSearchParams();
+
+  // O menu fica montado entre as telas, então guarda o último mês visto: ir de Início (setembro)
+  // para Projetos e voltar não "pula" para o mês atual. Valor derivado da URL, sem armazenamento.
+  const daUrl = periodoDaUrl(params.get("mes"), params.get("ano"));
+  const [lembrado, setLembrado] = useState<Periodo | null>(null);
+  if (daUrl && (daUrl.mes !== lembrado?.mes || daUrl.ano !== lembrado?.ano)) setLembrado(daUrl);
+  const periodo = daUrl ?? lembrado;
 
   return (
-    <div className="tab-bar">
-      {TABS.map((tab) => (
-        <TabLink key={tab.href} {...tab} active={pathname.startsWith(tab.href)} />
+    <div className="tab-bar" data-foco={ehTelaDeFluxo(pathname) || undefined}>
+      {ESQUERDA.map((aba) => (
+        <TabLink key={aba.href} aba={aba} pathname={pathname} periodo={periodo} />
       ))}
       <div className="tab-add-wrap">
-        <Link href="/lancamentos/novo" className="tab-add" title="Novo lançamento">
-          <Plus size={28} />
+        <Link href="/lancamentos/novo" className="tab-add">
+          <Plus size={26} aria-hidden />
+          <span className="tab-add-texto">Lançar</span>
         </Link>
       </div>
-      {TABS_RIGHT.map((tab) => (
-        <TabLink key={tab.href} {...tab} active={pathname.startsWith(tab.href)} />
+      {DIREITA.map((aba) => (
+        <TabLink key={aba.href} aba={aba} pathname={pathname} periodo={periodo} />
       ))}
     </div>
   );

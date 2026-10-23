@@ -1,8 +1,10 @@
 "use client";
 
 import { useMemo, useState, useSyncExternalStore, useTransition } from "react";
+import { Check, ChevronDown, ChevronUp, Clock, TrendingDown, TrendingUp, User, Users } from "lucide-react";
 import type {
   Categoria,
+  Conta,
   FormaPagamento,
   HouseholdMember,
   Lancamento,
@@ -11,26 +13,40 @@ import type {
   StatusPagamento,
   TipoLancamento,
 } from "@/lib/supabase/types";
+import { contaServeResp } from "@/lib/contas";
 import { hojeSP } from "@/lib/periodo";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
-import { categoriaServeTipo, gerarParcelas } from "@/lib/lancamentos";
+import {
+  categoriaServeTipo,
+  categoriaSugerida,
+  gerarParcelas,
+  type SugestoesCategoria,
+} from "@/lib/lancamentos";
 import type { ActionResult } from "@/lib/actions";
 import { CategoriaPicker } from "./CategoriaPicker";
+import { Chips } from "./Chips";
 
 export type ProjetoOpcao = Pick<Projeto, "id" | "nome" | "icone" | "resp_type" | "status">;
+export type ContaOpcao = Pick<Conta, "id" | "nome" | "resp_type" | "arquivada">;
 
 interface Props {
   categorias: Categoria[];
   formasPagamento: FormaPagamento[];
   projetos: ProjetoOpcao[];
+  // Contas do saldo (0008); vazia antes da migration ou sem nenhuma cadastrada: o campo some.
+  contas: ContaOpcao[];
   members: HouseholdMember[];
   // Só o próprio usuário pode ser "dono" de um gasto individual.
   meuMembroId: string;
   // Valores já usados em lançamentos anteriores (datalist), do mais frequente ao menos.
   sugestoesConta: string[];
   sugestoesFornecedor: string[];
+  // Atalhos de categoria: as mais usadas e a que costuma acompanhar cada descrição.
+  sugestoesCategoria: SugestoesCategoria;
   action: (state: ActionResult, formData: FormData) => Promise<ActionResult>;
   lancamento?: Lancamento;
+  // "Repetir": um lançamento antigo que só preenche o formulário (a data é hoje); é um lançamento NOVO.
+  modelo?: Lancamento;
   submitLabel: string;
   titulo: string;
 }
@@ -61,23 +77,28 @@ export function LancamentoForm({
   categorias,
   formasPagamento,
   projetos,
+  contas,
   members,
   meuMembroId,
   sugestoesConta,
   sugestoesFornecedor,
+  sugestoesCategoria,
   action,
   lancamento,
+  modelo,
   submitLabel,
   titulo,
 }: Props) {
+  // O que preenche os campos: o lançamento que se edita ou o que se repete.
+  const base = lancamento ?? modelo;
   // Sem <form action>: o React 19 reseta os campos depois de qualquer action, mesmo com erro.
   const [serverError, setServerError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  const [tipo, setTipo] = useState<TipoLancamento>(lancamento?.tipo ?? "Despesa");
-  const [respType, setRespType] = useState<ResponsavelTipo>(lancamento?.resp_type ?? "member");
+  const [tipo, setTipo] = useState<TipoLancamento>(base?.tipo ?? "Despesa");
+  const [respType, setRespType] = useState<ResponsavelTipo>(base?.resp_type ?? "member");
   // Sozinho na família, "Casal" é 100% de quem lança (não há com quem dividir).
-  const [splitPct, setSplitPct] = useState(lancamento?.split_pct ?? (members.length > 1 ? 50 : 100));
+  const [splitPct, setSplitPct] = useState(base?.split_pct ?? (members.length > 1 ? 50 : 100));
   // Forma de pagamento nunca é "a primeira da lista": ou vem da edição, ou é a última que este
   // dispositivo usou num lançamento novo (destacada no campo, pra ninguém gravar sem perceber),
   // ou fica vazia e o usuário escolhe. useSyncExternalStore (e não useState com localStorage)
@@ -85,7 +106,7 @@ export function LancamentoForm({
   // e a forma "crédito" ainda mostraria o bloco de parcelas só no cliente.
   const formaRecente = useSyncExternalStore(semAssinatura, lerFormaRecente, () => "");
   const [formaEscolhida, setFormaEscolhida] = useState<string | null>(
-    lancamento?.forma_pagamento_id ?? null,
+    base?.forma_pagamento_id ?? null,
   );
   const formaSugerida =
     !lancamento && formasPagamento.some((f) => f.id === formaRecente) ? formaRecente : "";
@@ -95,13 +116,19 @@ export function LancamentoForm({
     lancamento?.status_pagamento ?? "Pago",
   );
   // Controlados só porque o preview das parcelas e o resumo de "Mais detalhes" precisam deles.
-  const [valor, setValor] = useState(lancamento ? lancamento.valor.toFixed(2) : "");
+  const [valor, setValor] = useState(base ? base.valor.toFixed(2) : "");
   const [data, setData] = useState(lancamento?.data ?? hojeSP());
   const [dataPagamento, setDataPagamento] = useState(lancamento?.data_pagamento ?? "");
   const [parcelas, setParcelas] = useState(1);
-  const [categoriaId, setCategoriaId] = useState(lancamento?.categoria_id ?? "");
-  const [projetoEscolhido, setProjetoEscolhido] = useState(lancamento?.projeto_id ?? "");
+  const [categoriaId, setCategoriaId] = useState(base?.categoria_id ?? "");
+  const [projetoEscolhido, setProjetoEscolhido] = useState(base?.projeto_id ?? "");
+  const [contaEscolhida, setContaEscolhida] = useState(base?.conta_id ?? "");
   const [semCategoria, setSemCategoria] = useState(false);
+  const [semForma, setSemForma] = useState(false);
+  // Sugestão pela descrição só vale enquanto ninguém escolheu a categoria à mão (ao editar, a
+  // categoria que já está gravada conta como escolhida).
+  const [categoriaTocada, setCategoriaTocada] = useState(!!base);
+  const [categoriaDoHistorico, setCategoriaDoHistorico] = useState(false);
   // Ao editar o usuário veio mexer em algum detalhe: já abre.
   const [detalhesAbertos, setDetalhesAbertos] = useState(!!lancamento);
 
@@ -140,7 +167,20 @@ export function LancamentoForm({
     (p) => p.resp_type === respType && (p.status === "Ativo" || p.id === lancamento?.projeto_id),
   );
   const projetoId = projetosDoEscopo.some((p) => p.id === projetoEscolhido) ? projetoEscolhido : "";
-  const erro = semCategoria ? "Selecione uma categoria." : serverError;
+  // Conta do casal só recebe lançamento do casal (contaServeResp); a arquivada só aparece se já é a
+  // deste lançamento. Mesma regra do projeto: trocar o responsável desfaz a escolha que deixou de servir.
+  const contasDoEscopo = contas.filter(
+    (c) => contaServeResp(c, respType) && (!c.arquivada || c.id === lancamento?.conta_id),
+  );
+  const contaId = contasDoEscopo.some((c) => c.id === contaEscolhida) ? contaEscolhida : "";
+  // Conta que este usuário não enxerga (a pessoal do outro, num lançamento do casal): o campo nem aparece
+  // nem vai no envio, para salvar a edição não desfazer o vínculo sem ninguém ter visto.
+  const contaInvisivel = !!lancamento?.conta_id && !contas.some((c) => c.id === lancamento.conta_id);
+  const erro = semCategoria
+    ? "Selecione uma categoria."
+    : semForma
+      ? "Selecione a forma de pagamento."
+      : serverError;
 
   // Parcela nasce sempre "A Pagar" (a action ignora o status), então não entra no resumo.
   const resumo = [
@@ -153,15 +193,43 @@ export function LancamentoForm({
     // A categoria escolhida pode não existir no outro tipo (ex.: supermercado numa Receita).
     if (categoriaSelecionada && !categoriaServeTipo(categoriaSelecionada.nivel1, novo)) {
       setCategoriaId("");
+      setCategoriaDoHistorico(false);
+    }
+  }
+
+  function escolherCategoria(id: string) {
+    setCategoriaId(id);
+    setCategoriaTocada(true);
+    setCategoriaDoHistorico(false);
+    setSemCategoria(false);
+  }
+
+  // Ao sair da descrição: se já houve lançamento com esse nome, a categoria dele vem preenchida.
+  // Só mexe no que o próprio histórico preencheu, nunca no que a pessoa escolheu.
+  function sugerirCategoria(descricao: string) {
+    if (categoriaTocada) return;
+    const id = categoriaSugerida(sugestoesCategoria.porDescricao, descricao);
+    if (id && categoriasDoTipo.some((c) => c.id === id)) {
+      setCategoriaId(id);
+      setCategoriaDoHistorico(true);
+      setSemCategoria(false);
+    } else if (categoriaDoHistorico) {
+      setCategoriaId("");
+      setCategoriaDoHistorico(false);
     }
   }
 
   return (
     <form
+      className="form-estreito"
       onSubmit={(ev) => {
         ev.preventDefault();
         if (!categoriaId) {
           setSemCategoria(true);
+          return;
+        }
+        if (!formaPagamentoId) {
+          setSemForma(true);
           return;
         }
         // Antes da action: no sucesso ela redireciona e o que vier depois não roda. Só lançamento
@@ -177,7 +245,7 @@ export function LancamentoForm({
       }}
     >
       <div className="card">
-        <div className="card-title" style={{ fontWeight: 700, marginBottom: 14 }}>
+        <div className="card-title" style={{ marginBottom: 14 }}>
           {titulo}
         </div>
 
@@ -188,14 +256,14 @@ export function LancamentoForm({
               className={`tipo-btn ${tipo === "Despesa" ? "active-despesa" : ""}`}
               onClick={() => escolherTipo("Despesa")}
             >
-              💸 Despesa
+              <TrendingDown size={18} aria-hidden /> Despesa
             </button>
             <button
               type="button"
               className={`tipo-btn ${tipo === "Receita" ? "active-receita" : ""}`}
               onClick={() => escolherTipo("Receita")}
             >
-              💵 Receita
+              <TrendingUp size={18} aria-hidden /> Receita
             </button>
           </div>
           <input type="hidden" name="tipo" value={tipo} />
@@ -231,44 +299,46 @@ export function LancamentoForm({
             type="text"
             className="form-control"
             placeholder="Ex: Supermercado, aluguel..."
-            defaultValue={lancamento?.descricao}
+            defaultValue={base?.descricao}
+            onBlur={(ev) => sugerirCategoria(ev.target.value)}
             required
             maxLength={180}
           />
         </div>
 
         <div className="form-group">
-          <label className="form-label" htmlFor="categoria">
-            Categoria
-          </label>
+          <label className="form-label">Categoria</label>
           <CategoriaPicker
             id="categoria"
             categorias={categoriasDoTipo}
+            frequentes={sugestoesCategoria.frequentes[tipo]}
             selecionada={categoriaSelecionada}
-            onSelect={(id) => {
-              setCategoriaId(id);
-              setSemCategoria(false);
-            }}
+            onSelect={escolherCategoria}
           />
+          {categoriaDoHistorico && (
+            <p className="form-hint pre-selecionado">Sugerida pelo histórico desta descrição.</p>
+          )}
           <input type="hidden" name="categoriaId" value={categoriaId} />
         </div>
 
         <div className="form-group">
-          <label className="form-label">De qual conta saiu?</label>
+          <label className="form-label">
+            {tipo === "Receita" ? "De quem é esta receita?" : "De quem é este gasto?"}
+          </label>
           <div className="resp-grid">
             <button
               type="button"
               className={`resp-btn ${respType === "member" ? "active-afonso" : ""}`}
               onClick={() => setRespType("member")}
             >
-              💳 {eu?.profiles?.display_name ?? "Eu"}
+              <User size={18} aria-hidden /> {eu?.profiles?.display_name ?? "Eu"}
             </button>
             <button
               type="button"
               className={`resp-btn ${respType === "casal" ? "active-casal" : ""}`}
               onClick={() => setRespType("casal")}
             >
-              💑 Casal
+              <Users size={18} aria-hidden /> Casal
             </button>
           </div>
           <input type="hidden" name="respType" value={respType} />
@@ -304,31 +374,41 @@ export function LancamentoForm({
         {/* Obrigatória e fora do bloco recolhido (senão todo lançamento o abriria). Pode vir
             pré-selecionada com a última usada, mas sempre destacada e editável. */}
         <div className="form-group">
-          <label className="form-label" htmlFor="formaPagamentoId">
-            Forma de Pagamento
-          </label>
-          <select
-            id="formaPagamentoId"
-            name="formaPagamentoId"
-            className={`form-control${formaPreSelecionada ? " pre-selecionado" : ""}`}
-            value={formaPagamentoId}
-            onChange={(ev) => setFormaEscolhida(ev.target.value)}
-            aria-describedby={formaPreSelecionada ? "forma-pagamento-dica" : undefined}
-            required
-          >
-            <option value="">Selecione…</option>
-            {formasPagamento.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.nome}
-              </option>
-            ))}
-          </select>
+          <label className="form-label">Forma de pagamento</label>
+          <Chips
+            rotulo="Forma de pagamento"
+            opcoes={formasPagamento}
+            valor={formaPagamentoId}
+            onChange={(id) => {
+              setFormaEscolhida(id);
+              setSemForma(false);
+            }}
+          />
+          <input type="hidden" name="formaPagamentoId" value={formaPagamentoId} />
           {formaPreSelecionada && (
-            <p id="forma-pagamento-dica" className="form-hint pre-selecionado">
-              Pré-selecionada: a última que você usou. Confira antes de salvar.
-            </p>
+            <p className="form-hint pre-selecionado">Última usada: confira antes de salvar.</p>
           )}
         </div>
+
+        {/* Sempre no envio quando há contas (mesmo vazio): é o que desfaz o vínculo ao editar. */}
+        {contas.length > 0 && !contaInvisivel && (
+          <div className="form-group">
+            <label className="form-label">
+              Conta <span>(opcional)</span>
+            </label>
+            {contasDoEscopo.length > 0 ? (
+              <Chips
+                rotulo="Conta"
+                opcoes={[{ id: "", nome: "Sem conta" }, ...contasDoEscopo]}
+                valor={contaId}
+                onChange={setContaEscolhida}
+              />
+            ) : (
+              <p className="form-hint">Nenhuma conta serve a este responsável.</p>
+            )}
+            <input type="hidden" name="contaId" value={contaId} />
+          </div>
+        )}
 
         {parcelavel && (
           <div className="form-group">
@@ -377,7 +457,7 @@ export function LancamentoForm({
         >
           <span className="detalhes-titulo">Mais detalhes</span>
           <span className="detalhes-resumo">{resumo}</span>
-          <span aria-hidden>{detalhesAbertos ? "▴" : "▾"}</span>
+          {detalhesAbertos ? <ChevronUp size={18} aria-hidden /> : <ChevronDown size={18} aria-hidden />}
         </button>
 
         {/* hidden (não desmontado): os campos recolhidos continuam indo no FormData. */}
@@ -413,7 +493,7 @@ export function LancamentoForm({
               type="text"
               className="form-control"
               placeholder="Ex: Nubank, Itaú..."
-              defaultValue={lancamento?.conta ?? ""}
+              defaultValue={base?.conta ?? ""}
               list="sugestoes-conta"
               autoComplete="off"
             />
@@ -432,7 +512,7 @@ export function LancamentoForm({
               name="fornecedor"
               type="text"
               className="form-control"
-              defaultValue={lancamento?.fornecedor ?? ""}
+              defaultValue={base?.fornecedor ?? ""}
               list="sugestoes-fornecedor"
               autoComplete="off"
             />
@@ -446,7 +526,7 @@ export function LancamentoForm({
           {/* Sem required: dentro do bloco recolhido o navegador não teria onde mostrar o aviso. */}
           <div className="form-group">
             <label className="form-label" htmlFor="data">
-              📅 Data de Competência
+              Data de competência
             </label>
             <input
               id="data"
@@ -460,12 +540,11 @@ export function LancamentoForm({
 
           <div className="form-group">
             <label className="form-label" htmlFor="dataPagamento">
-              💳{" "}
               {tipo === "Receita"
                 ? "Data de recebimento"
                 : parcelado
                   ? "Vencimento da 1ª parcela"
-                  : "Data de Pagamento"}{" "}
+                  : "Data de pagamento"}{" "}
               <span>(opcional)</span>
             </label>
             <input
@@ -488,14 +567,14 @@ export function LancamentoForm({
                   className={`tipo-btn ${statusPagamento === "Pago" ? "active-receita" : ""}`}
                   onClick={() => setStatusPagamento("Pago")}
                 >
-                  ✅ Pago
+                  <Check size={18} aria-hidden /> Pago
                 </button>
                 <button
                   type="button"
                   className={`tipo-btn ${statusPagamento === "A Pagar" ? "active-despesa" : ""}`}
                   onClick={() => setStatusPagamento("A Pagar")}
                 >
-                  🟡 A Pagar
+                  <Clock size={18} aria-hidden /> A pagar
                 </button>
               </div>
             </div>
@@ -509,12 +588,16 @@ export function LancamentoForm({
           </div>
         </div>
 
+      </div>
+
+      {/* Fora do cartão e colada na base da tela: o botão (e o erro, que precisa estar à vista
+          quando o toque falha) nunca ficam abaixo da dobra. */}
+      <div className="form-actions">
         {erro && (
           <p className="login-error" role="alert">
             {erro}
           </p>
         )}
-
         <button type="submit" className="btn-submit" disabled={pending}>
           {pending ? "Salvando..." : submitLabel}
         </button>

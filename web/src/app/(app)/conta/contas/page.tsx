@@ -1,0 +1,190 @@
+import Link from "next/link";
+import { ArrowLeftRight, ChevronLeft } from "lucide-react";
+import { createClient } from "@/lib/supabase/server";
+import { exigirHousehold } from "@/lib/household";
+import { carregarContas } from "@/lib/consulta";
+import { TIPOS_CONTA, nomeDoTipoConta, somarSaldos } from "@/lib/contas";
+import { fmtBRL } from "@/lib/format";
+import { ActionButton } from "@/components/ActionButton";
+import { ActionForm } from "@/components/ActionForm";
+import { PageHead } from "@/components/PageHead";
+import { arquivarConta, criarConta, editarConta, excluirConta } from "../contas-actions";
+
+export default async function ContasPage() {
+  const ctx = await exigirHousehold();
+  const supabase = await createClient();
+  const { disponivel, contas } = await carregarContas(supabase, ctx.householdId);
+
+  const ativas = contas.filter((c) => !c.arquivada);
+  const arquivadas = contas.filter((c) => c.arquivada);
+  const escopo = (c: (typeof contas)[number]) => (c.resp_type === "casal" ? "Casal" : "Só minha");
+
+  return (
+    <>
+      <Link href="/conta" className="voltar">
+        <ChevronLeft size={18} aria-hidden /> Conta
+      </Link>
+      <PageHead titulo="Contas e saldos" />
+
+      {!disponivel ? (
+        <div className="card">
+          <p className="list-meta">
+            Contas e saldos ainda não estão ativos neste banco: falta aplicar a migration 0008 (veja o README).
+          </p>
+        </div>
+      ) : (
+        <>
+          {ativas.length > 0 && (
+            <div className="card resumo">
+              <div className="resumo-principal">
+                <div className="resumo-label">Saldo total</div>
+                <div className={`resumo-valor${somarSaldos(ativas) < 0 ? " negativo" : ""}`}>
+                  {fmtBRL(somarSaldos(ativas))}
+                </div>
+                <div className="resumo-sub">Soma das contas ativas que você enxerga.</div>
+              </div>
+            </div>
+          )}
+
+          <details className="card" open={ativas.length === 0}>
+            <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Nova conta</summary>
+            <ActionForm action={criarConta} resetOnSuccess style={{ marginTop: 14 }}>
+              <div className="form-group">
+                <label className="form-label" htmlFor="conta-nome">
+                  Nome
+                </label>
+                <input id="conta-nome" name="nome" required maxLength={60} className="form-control" placeholder="Ex.: Nubank, Carteira" />
+              </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="conta-tipo">
+                  Tipo
+                </label>
+                <select id="conta-tipo" name="tipo" className="form-control" defaultValue="corrente">
+                  {TIPOS_CONTA.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.nome}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {ctx.members.length > 1 && (
+                <div className="form-group">
+                  <label className="form-label" htmlFor="conta-escopo">
+                    De quem é
+                  </label>
+                  <select id="conta-escopo" name="escopo" className="form-control" defaultValue="member">
+                    <option value="member">Só minha</option>
+                    <option value="casal">Do casal</option>
+                  </select>
+                  <p className="form-hint">
+                    Conta do casal os dois veem e só recebe lançamentos do casal; a sua, só você vê. Depois de criada, isto
+                    não muda.
+                  </p>
+                </div>
+              )}
+              <div className="form-group">
+                <label className="form-label" htmlFor="conta-saldo">
+                  Saldo hoje (R$)
+                </label>
+                <input
+                  id="conta-saldo"
+                  name="saldo"
+                  type="number"
+                  step="0.01"
+                  inputMode="decimal"
+                  defaultValue="0"
+                  className="form-control"
+                />
+                <p className="form-hint">O que a conta tem agora. Os lançamentos pagos e as transferências somam a partir daí.</p>
+              </div>
+              <button type="submit" className="btn-submit">
+                Criar conta
+              </button>
+            </ActionForm>
+          </details>
+
+          {ativas.length > 1 && (
+            <Link href="/lancamentos/transferir" className="row-action-btn pago">
+              <ArrowLeftRight size={16} aria-hidden /> Transferir entre contas
+            </Link>
+          )}
+
+          {ativas.map((c) => (
+            <div className="card" key={c.id}>
+              <div className="list-row">
+                <div className="list-main">
+                  <div className="list-title">{c.nome}</div>
+                  <div className="list-meta">
+                    {nomeDoTipoConta(c.tipo)} · {escopo(c)}
+                  </div>
+                </div>
+                <span className={`list-amount${c.saldo < 0 ? " atrasada" : ""}`}>{fmtBRL(c.saldo)}</span>
+              </div>
+              <details>
+                <summary style={{ fontSize: 13, cursor: "pointer", marginTop: 8 }}>Editar</summary>
+                <ActionForm action={editarConta.bind(null, c.id)} style={{ marginTop: 12 }}>
+                  <div className="form-group">
+                    <label className="form-label" htmlFor={`nome-${c.id}`}>
+                      Nome
+                    </label>
+                    <input id={`nome-${c.id}`} name="nome" defaultValue={c.nome} required maxLength={60} className="form-control" />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label" htmlFor={`saldo-${c.id}`}>
+                      Saldo atual (R$)
+                    </label>
+                    <input
+                      id={`saldo-${c.id}`}
+                      name="saldo"
+                      type="number"
+                      step="0.01"
+                      inputMode="decimal"
+                      defaultValue={c.saldo.toFixed(2)}
+                      className="form-control"
+                    />
+                    {/* O que a tela mostrava: só um valor diferente deste acerta o saldo. */}
+                    <input type="hidden" name="saldoOriginal" value={c.saldo.toFixed(2)} />
+                    <p className="form-hint">
+                      Só mude se o banco mostrar outro valor: o app acerta o saldo inicial por baixo.
+                    </p>
+                  </div>
+                  <button type="submit" className="btn-submit">
+                    Salvar
+                  </button>
+                </ActionForm>
+                <div className="lote">
+                  <ActionButton label="Arquivar" action={arquivarConta.bind(null, c.id, true)} />
+                  <ActionButton
+                    label="Excluir"
+                    className="row-action-btn excluir"
+                    confirmMsg={`Excluir “${c.nome}”?`}
+                    action={excluirConta.bind(null, c.id)}
+                  />
+                </div>
+              </details>
+            </div>
+          ))}
+
+          {arquivadas.length > 0 && (
+            <details className="card">
+              <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>
+                Arquivadas ({arquivadas.length})
+              </summary>
+              {arquivadas.map((c) => (
+                <div className="list-row" key={c.id}>
+                  <div className="list-main">
+                    <div className="list-title">{c.nome}</div>
+                    <div className="list-meta">
+                      {nomeDoTipoConta(c.tipo)} · {escopo(c)} · {fmtBRL(c.saldo)}
+                    </div>
+                  </div>
+                  <ActionButton label="Reativar" action={arquivarConta.bind(null, c.id, false)} />
+                </div>
+              ))}
+            </details>
+          )}
+        </>
+      )}
+    </>
+  );
+}

@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   calcularRateio,
   categoriaServeTipo,
+  categoriaSugerida,
   gerarParcelas,
+  normalizarDescricao,
+  parcelaTexto,
+  statusDaFixa,
+  sugestoesDeCategoria,
   sugestoesDeTexto,
   validarLancamento,
 } from "./lancamentos";
@@ -91,6 +96,73 @@ describe("sugestoesDeTexto", () => {
   });
 });
 
+describe("parcelaTexto", () => {
+  it("mostra a parcela quando existe", () => {
+    expect(parcelaTexto(3, 4)).toBe("3/4");
+  });
+
+  it("lançamento à vista não tem parcela", () => {
+    expect(parcelaTexto(null, null)).toBe("");
+    expect(parcelaTexto(1, null)).toBe("");
+  });
+});
+
+describe("normalizarDescricao", () => {
+  it("ignora maiúsculas, acentos e espaços repetidos", () => {
+    expect(normalizarDescricao("  Padaria   São João ")).toBe("padaria sao joao");
+  });
+});
+
+describe("sugestoesDeCategoria", () => {
+  // Do lançamento mais novo pro mais antigo, como a consulta devolve.
+  const historico = [
+    { descricao: "Mercado", categoria_id: "c-mercado", tipo: "Despesa" as const },
+    { descricao: "Salário", categoria_id: "c-salario", tipo: "Receita" as const },
+    { descricao: "Padaria", categoria_id: "c-padaria", tipo: "Despesa" as const },
+    { descricao: "mercado", categoria_id: "c-feira", tipo: "Despesa" as const },
+    { descricao: "Mercado ", categoria_id: "c-mercado", tipo: "Despesa" as const },
+  ];
+
+  it("lista as categorias mais usadas de cada tipo, da mais à menos usada", () => {
+    const { frequentes } = sugestoesDeCategoria(historico);
+    expect(frequentes.Despesa).toEqual(["c-mercado", "c-padaria", "c-feira"]);
+    expect(frequentes.Receita).toEqual(["c-salario"]);
+  });
+
+  it("respeita o limite de categorias frequentes", () => {
+    expect(sugestoesDeCategoria(historico, 2).frequentes.Despesa).toEqual(["c-mercado", "c-padaria"]);
+  });
+
+  it("guarda a categoria mais recente de cada descrição", () => {
+    expect(sugestoesDeCategoria(historico).porDescricao).toEqual({
+      mercado: "c-mercado",
+      salario: "c-salario",
+      padaria: "c-padaria",
+    });
+  });
+
+  it("histórico vazio não sugere nada", () => {
+    expect(sugestoesDeCategoria([])).toEqual({ frequentes: { Despesa: [], Receita: [] }, porDescricao: {} });
+  });
+});
+
+describe("categoriaSugerida", () => {
+  const porDescricao = { mercado: "c-mercado" };
+
+  it("acha a categoria ignorando maiúsculas e acentos", () => {
+    expect(categoriaSugerida(porDescricao, " MERCADO ")).toBe("c-mercado");
+  });
+
+  it("descrição desconhecida ou vazia não sugere", () => {
+    expect(categoriaSugerida(porDescricao, "Farmácia")).toBeNull();
+    expect(categoriaSugerida(porDescricao, "   ")).toBeNull();
+  });
+
+  it("não confunde a descrição com propriedades do objeto", () => {
+    expect(categoriaSugerida(porDescricao, "constructor")).toBeNull();
+  });
+});
+
 describe("validarLancamento", () => {
   const base = {
     data: "2026-09-22",
@@ -128,5 +200,21 @@ describe("validarLancamento", () => {
       "A divisão do casal deve ficar entre 0% e 100%.",
     );
     expect(validarLancamento({ ...casal, splitPct: 50 })).toBeNull();
+  });
+});
+
+describe("statusDaFixa", () => {
+  it("débito automático que já venceu entra como pago", () => {
+    expect(statusDaFixa("Débito Automático", "2026-10-05", "2026-10-09")).toBe("Pago");
+  });
+
+  it("débito automático que ainda não venceu fica a pagar", () => {
+    expect(statusDaFixa("Débito Automático", "2026-10-20", "2026-10-09")).toBe("A Pagar");
+  });
+
+  it("o resto fica a pagar até alguém baixar, para nada ser dado como pago sem ser", () => {
+    for (const forma of ["Boleto", "Pix", "Crédito", "Dinheiro", undefined]) {
+      expect(statusDaFixa(forma, "2026-10-05", "2026-10-09")).toBe("A Pagar");
+    }
   });
 });

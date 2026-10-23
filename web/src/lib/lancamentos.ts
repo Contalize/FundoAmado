@@ -88,6 +88,65 @@ export function sugestoesDeTexto(valores: (string | null)[]): string[] {
     .map((u) => u.texto);
 }
 
+// Status de um fixo ao virar lançamento: só o débito automático que já venceu entra "Pago" sozinho.
+// O resto fica "A Pagar" até alguém baixar, para nada ser dado como pago sem ter sido (o Início avisa
+// o que vence, e "Marcar pago" é um toque).
+export function statusDaFixa(formaNome: string | undefined, vencimento: string, hoje: string): StatusPagamento {
+  return ehDebitoAutomatico(formaNome) && vencimento <= hoje ? "Pago" : "A Pagar";
+}
+
+// "Débito Automático" e variações: o banco debita sozinho, ninguém "paga".
+export function ehDebitoAutomatico(formaNome: string | undefined): boolean {
+  return (formaNome ?? "").toLowerCase().includes("automático");
+}
+
+// "3/4" para a 3ª de 4 parcelas; vazio se o lançamento não é parcelado.
+export function parcelaTexto(num: number | null, total: number | null): string {
+  return num !== null && total !== null ? `${num}/${total}` : "";
+}
+
+// Chave de comparação de descrições: "Padaria  São João" e "padaria sao joao" são a mesma.
+export function normalizarDescricao(texto: string): string {
+  return texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+export interface SugestoesCategoria {
+  // Ids das categorias mais usadas em cada tipo, da mais à menos usada.
+  frequentes: Record<TipoLancamento, string[]>;
+  // Última categoria usada em cada descrição (chave: normalizarDescricao).
+  porDescricao: Record<string, string>;
+}
+
+// Atalhos do formulário: as categorias que a família mais usa e a que costuma acompanhar cada
+// descrição. Espere `historico` do lançamento mais novo pro mais antigo.
+export function sugestoesDeCategoria(
+  historico: { descricao: string; categoria_id: string; tipo: TipoLancamento }[],
+  max = 6,
+): SugestoesCategoria {
+  const usos: Record<TipoLancamento, Map<string, number>> = { Despesa: new Map(), Receita: new Map() };
+  const porDescricao = new Map<string, string>();
+  for (const l of historico) {
+    usos[l.tipo].set(l.categoria_id, (usos[l.tipo].get(l.categoria_id) ?? 0) + 1);
+    const chave = normalizarDescricao(l.descricao);
+    if (chave && !porDescricao.has(chave)) porDescricao.set(chave, l.categoria_id);
+  }
+  const maisUsadas = (mapa: Map<string, number>) =>
+    [...mapa.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, max)
+      .map(([id]) => id);
+  return {
+    frequentes: { Despesa: maisUsadas(usos.Despesa), Receita: maisUsadas(usos.Receita) },
+    porDescricao: Object.fromEntries(porDescricao),
+  };
+}
+
+export function categoriaSugerida(porDescricao: Record<string, string>, descricao: string): string | null {
+  const chave = normalizarDescricao(descricao);
+  // hasOwn: "constructor" e afins existem em todo objeto e não são sugestões.
+  return chave && Object.hasOwn(porDescricao, chave) ? porDescricao[chave] : null;
+}
+
 export interface LancamentoFormInput {
   data: string;
   descricao: string;

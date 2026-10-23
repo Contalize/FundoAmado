@@ -7,6 +7,8 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|auth/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    // manifest.webmanifest: o navegador o busca sem cookie de sessão; se fosse redirecionado para
+    // o login, o app não instalaria. É público e sem dado nenhum (nome, ícones, cores).
+    "/((?!_next/static|_next/image|favicon.ico|manifest\\.webmanifest$|auth/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

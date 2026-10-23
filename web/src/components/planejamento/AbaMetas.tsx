@@ -1,0 +1,176 @@
+import { createClient } from "@/lib/supabase/server";
+import { unwrap } from "@/lib/consulta";
+import { hojeSP } from "@/lib/periodo";
+import { fmtBRL, fmtDataBR } from "@/lib/format";
+import { aporteSugerido, textoAporte } from "@/lib/metas";
+import { atualizarMeta, criarMeta, excluirMeta } from "@/app/(app)/projetos/actions";
+import { ActionButton } from "@/components/ActionButton";
+import { ActionForm } from "@/components/ActionForm";
+import { EscopoField } from "@/components/projetos/EscopoField";
+import { Progresso } from "@/components/projetos/Progresso";
+import type { HouseholdContext } from "@/lib/household";
+import type { Meta, Projeto } from "@/lib/supabase/types";
+
+const escopoLabel = (r: { resp_type: string }) => (r.resp_type === "casal" ? "Casal" : "Só eu");
+
+// Metas de economia: quanto guardar, até quando, e quanto separar por mês para chegar lá.
+export async function AbaMetas({ ctx }: { ctx: HouseholdContext }) {
+  const supabase = await createClient();
+  const [resMetas, resProjetos] = await Promise.all([
+    supabase
+      .from("metas")
+      .select("*")
+      .eq("household_id", ctx.householdId)
+      .order("created_at")
+      .returns<Meta[]>(),
+    supabase
+      .from("projetos")
+      .select("*")
+      .eq("household_id", ctx.householdId)
+      .order("created_at")
+      .returns<Projeto[]>(),
+  ]);
+  const metas = unwrap(resMetas);
+  const projetos = unwrap(resProjetos);
+  const nomeProjeto = new Map(projetos.map((p) => [p.id, `${p.icone} ${p.nome}`]));
+  const hoje = hojeSP();
+
+  return (
+    <>
+      {metas.length === 0 ? (
+        <div className="empty">
+          <p>Nenhuma meta ainda. Defina quanto quer guardar e até quando: o app diz quanto separar por mês.</p>
+        </div>
+      ) : (
+        <div className="metas-grid">
+          {metas.map((m) => {
+            const pct = (m.valor_atual / m.valor_alvo) * 100;
+            const aporte = aporteSugerido(m.valor_alvo, m.valor_atual, m.data_alvo, hoje);
+            return (
+              <div className="card" key={m.id}>
+                <div className="bar-head">
+                  <span className="bar-head-nome">
+                    {m.icone} {m.titulo}
+                  </span>
+                  <span className="bar-head-valor">
+                    {fmtBRL(m.valor_atual)} <span>/ {fmtBRL(m.valor_alvo)} · {Math.floor(pct)}%</span>
+                  </span>
+                </div>
+                <Progresso pct={pct} />
+                <p className="list-meta">
+                  {[
+                    escopoLabel(m),
+                    m.projeto_id ? nomeProjeto.get(m.projeto_id) : undefined,
+                    m.data_alvo ? `até ${fmtDataBR(m.data_alvo)}` : undefined,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+                <p className={`meta-aporte ${aporte.tipo}`}>{textoAporte(aporte)}</p>
+                <ActionForm action={atualizarMeta.bind(null, m.id)} style={{ marginTop: 8 }}>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <input
+                      name="valorAtual"
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      inputMode="decimal"
+                      required
+                      aria-label={`Valor guardado em ${m.titulo} (R$)`}
+                      defaultValue={m.valor_atual.toFixed(2)}
+                      className="form-control"
+                    />
+                    <button type="submit" className="row-action-btn pago">
+                      Atualizar
+                    </button>
+                  </div>
+                </ActionForm>
+                <div className="row-actions">
+                  <ActionButton
+                    className="row-action-btn excluir"
+                    label="Excluir"
+                    confirmMsg="Excluir esta meta?"
+                    action={excluirMeta.bind(null, m.id)}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <details className="card">
+        <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Nova meta</summary>
+        <ActionForm action={criarMeta} resetOnSuccess style={{ marginTop: 14 }}>
+          <div className="form-group">
+            <label className="form-label" htmlFor="meta-titulo">
+              Título
+            </label>
+            <input id="meta-titulo" name="titulo" required maxLength={80} className="form-control" />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="meta-icone">
+              Ícone <span>(opcional, um emoji)</span>
+            </label>
+            <input id="meta-icone" name="icone" maxLength={8} placeholder="🎯" className="form-control" />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="meta-alvo">
+              Valor alvo (R$)
+            </label>
+            <input
+              id="meta-alvo"
+              name="valorAlvo"
+              type="number"
+              min={0.01}
+              step="0.01"
+              inputMode="decimal"
+              required
+              className="form-control"
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="meta-atual">
+              Já guardado (R$)
+            </label>
+            <input
+              id="meta-atual"
+              name="valorAtual"
+              type="number"
+              min={0}
+              step="0.01"
+              inputMode="decimal"
+              defaultValue={0}
+              className="form-control"
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="meta-data">
+              Data alvo <span>(com ela o app calcula quanto guardar por mês)</span>
+            </label>
+            <input id="meta-data" name="dataAlvo" type="date" className="form-control" />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="meta-projeto">
+              Projeto <span>(opcional; precisa ter o mesmo responsável)</span>
+            </label>
+            <select id="meta-projeto" name="projetoId" defaultValue="" className="form-control">
+              <option value="">Sem projeto</option>
+              {projetos
+                .filter((p) => p.status === "Ativo")
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.icone} {p.nome} ({escopoLabel(p)})
+                  </option>
+                ))}
+            </select>
+          </div>
+          <EscopoField id="meta-escopo" />
+          <button type="submit" className="btn-submit">
+            Criar meta
+          </button>
+        </ActionForm>
+      </details>
+    </>
+  );
+}

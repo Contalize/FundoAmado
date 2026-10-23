@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
-import { sugestoesDeTexto } from "@/lib/lancamentos";
-import { LancamentoForm, type ProjetoOpcao } from "@/components/lancamentos/LancamentoForm";
+import { sugestoesDeCategoria, sugestoesDeTexto } from "@/lib/lancamentos";
+import { LancamentoForm, type ContaOpcao, type ProjetoOpcao } from "@/components/lancamentos/LancamentoForm";
 import { editarLancamento } from "../../actions";
 import type { Categoria, FormaPagamento, Lancamento } from "@/lib/supabase/types";
 
@@ -20,6 +20,7 @@ export default async function EditarLancamentoPage({
     { data: categorias },
     { data: formasPagamento },
     { data: projetos },
+    { data: contas },
     { data: recentes },
   ] = await Promise.all([
     supabase
@@ -48,14 +49,21 @@ export default async function EditarLancamentoPage({
       .eq("household_id", ctx.householdId)
       .order("nome")
       .returns<ProjetoOpcao[]>(),
-    // Base das sugestões de conta e fornecedor (datalist).
+    // Idem sem a 0008. Traz as arquivadas também: a conta deste lançamento pode ser uma delas.
+    supabase
+      .from("contas")
+      .select("id, nome, resp_type, arquivada")
+      .eq("household_id", ctx.householdId)
+      .order("nome")
+      .returns<ContaOpcao[]>(),
+    // Base das sugestões de conta, fornecedor (datalist) e categoria (atalhos).
     supabase
       .from("lancamentos")
-      .select("conta, fornecedor")
+      .select("conta, fornecedor, descricao, categoria_id, tipo")
       .eq("household_id", ctx.householdId)
       .order("created_at", { ascending: false })
       .limit(500)
-      .returns<Pick<Lancamento, "conta" | "fornecedor">[]>(),
+      .returns<Pick<Lancamento, "conta" | "fornecedor" | "descricao" | "categoria_id" | "tipo">[]>(),
   ]);
 
   if (!lancamento) notFound();
@@ -65,14 +73,16 @@ export default async function EditarLancamentoPage({
       categorias={categorias ?? []}
       formasPagamento={formasPagamento ?? []}
       projetos={projetos ?? []}
+      contas={contas ?? []}
       members={ctx.members}
       meuMembroId={ctx.memberId}
       sugestoesConta={sugestoesDeTexto((recentes ?? []).map((l) => l.conta))}
       sugestoesFornecedor={sugestoesDeTexto((recentes ?? []).map((l) => l.fornecedor))}
+      sugestoesCategoria={sugestoesDeCategoria(recentes ?? [])}
       action={editarLancamento.bind(null, id)}
       lancamento={lancamento}
-      submitLabel="Salvar Alterações"
-      titulo="✏️ Editar Lançamento"
+      submitLabel="Salvar alterações"
+      titulo="Editar lançamento"
     />
   );
 }

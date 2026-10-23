@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { UserPlus } from "lucide-react";
 import { gerarConvite } from "@/app/(app)/convite-actions";
 
 export function InviteCard() {
@@ -18,27 +19,19 @@ export function InviteCard() {
   }
 
   return (
-    <div className="card">
-      <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>
-        👋 Convidar alguém
+    <div className="card convite">
+      <div className="convite-texto">
+        <div className="card-title">
+          <UserPlus size={18} aria-hidden />
+          Convidar alguém
+        </div>
+        <p className="list-meta">
+          Gere um código para a outra pessoa entrar na mesma família e ver os mesmos dados.
+        </p>
       </div>
-      <p style={{ fontSize: 12.5, color: "var(--grey)", marginBottom: 10 }}>
-        Gere um código para a outra pessoa entrar na mesma família e ver os mesmos dados.
-      </p>
 
       {code ? (
-        <div
-          style={{
-            fontSize: 22,
-            fontWeight: 800,
-            letterSpacing: 2,
-            textAlign: "center",
-            padding: "12px 0",
-            color: "var(--teal-dk)",
-          }}
-        >
-          {code}
-        </div>
+        <div className="convite-codigo">{code}</div>
       ) : (
         <button type="button" className="btn-submit" onClick={handleGerar} disabled={isPending}>
           {isPending ? "Gerando..." : "Gerar convite"}

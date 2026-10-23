@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+import { analisar, mesesDaSerie } from "./analises";
+
+describe("mesesDaSerie", () => {
+  it("devolve os n meses terminando no atual, do mais antigo ao mais novo", () => {
+    expect(mesesDaSerie(10, 2026, 3)).toEqual([
+      { mes: 8, ano: 2026 },
+      { mes: 9, ano: 2026 },
+      { mes: 10, ano: 2026 },
+    ]);
+  });
+
+  it("atravessa a virada de ano", () => {
+    expect(mesesDaSerie(2, 2026, 4)).toEqual([
+      { mes: 11, ano: 2025 },
+      { mes: 12, ano: 2025 },
+      { mes: 1, ano: 2026 },
+      { mes: 2, ano: 2026 },
+    ]);
+  });
+});
+
+const L = (data: string, valor: number, categoria_id = "c1", tipo: "Despesa" | "Receita" = "Despesa", descricao = "x") => ({
+  data,
+  valor,
+  categoria_id,
+  tipo,
+  descricao,
+});
+
+describe("analisar", () => {
+  const lancamentos = [
+    L("2026-10-01", 100, "c1"),
+    L("2026-10-15", 300, "c2"),
+    L("2026-10-20", 50, "c1"),
+    L("2026-10-25", 1000, "c9", "Receita"),
+    L("2026-09-10", 400, "c1"),
+    L("2026-09-12", 200, "c2", "Despesa"),
+    L("2026-05-01", 999, "c1"), // maio é o 1º mês da janela de 6 meses que termina em outubro
+  ];
+
+  it("soma despesas e receitas do mês e do anterior", () => {
+    const r = analisar(lancamentos, 10, 2026);
+    expect(r.atual).toEqual({ despesa: 450, receita: 1000 });
+    expect(r.anterior).toEqual({ despesa: 600, receita: 0 });
+  });
+
+  it("variação da despesa sobre o mês anterior, em %", () => {
+    expect(analisar(lancamentos, 10, 2026).variacaoDespesaPct).toBeCloseTo(-25, 5);
+  });
+
+  it("sem gasto no mês anterior não há variação para mostrar", () => {
+    expect(analisar([L("2026-10-01", 10)], 10, 2026).variacaoDespesaPct).toBeNull();
+  });
+
+  it("agrupa por categoria, do maior para o menor, com a parte de cada uma", () => {
+    const { porCategoria } = analisar(lancamentos, 10, 2026);
+    expect(porCategoria.map((c) => [c.categoria_id, c.valor])).toEqual([
+      ["c2", 300],
+      ["c1", 150],
+    ]);
+    expect(porCategoria[0].pct).toBeCloseTo((300 / 450) * 100, 5);
+  });
+
+  it("a série tem 6 meses e conta cada lançamento no seu mês", () => {
+    const { serie } = analisar(lancamentos, 10, 2026);
+    expect(serie).toHaveLength(6);
+    expect(serie.map((s) => `${s.mes}/${s.ano}`)).toEqual(["5/2026", "6/2026", "7/2026", "8/2026", "9/2026", "10/2026"]);
+    expect(serie[0].despesa).toBe(999);
+    expect(serie[4]).toMatchObject({ despesa: 600, receita: 0 });
+    expect(serie[5]).toMatchObject({ despesa: 450, receita: 1000 });
+  });
+
+  it("maiores gastos do mês, no máximo 5, do maior para o menor, sem receitas", () => {
+    const muitos = Array.from({ length: 8 }, (_, i) => L("2026-10-02", (i + 1) * 10, "c1", "Despesa", `g${i}`));
+    const { maiores } = analisar([...muitos, L("2026-10-03", 5000, "c9", "Receita")], 10, 2026);
+    expect(maiores.map((m) => m.valor)).toEqual([80, 70, 60, 50, 40]);
+  });
+
+  it("sem lançamentos tudo é zero e vazio", () => {
+    const r = analisar([], 10, 2026);
+    expect(r.atual).toEqual({ despesa: 0, receita: 0 });
+    expect(r.porCategoria).toEqual([]);
+    expect(r.maiores).toEqual([]);
+    expect(r.serie.every((s) => s.despesa === 0 && s.receita === 0)).toBe(true);
+  });
+});
+
+describe("analisar: mês em andamento compara no mesmo período", () => {
+  const lancamentos = [
+    L("2026-09-02", 100), // dentro dos 9 primeiros dias
+    L("2026-09-09", 200), // dia 9: ainda entra
+    L("2026-09-10", 700), // depois do dia 9: fica de fora da comparação
+    L("2026-10-03", 150),
+    L("2026-10-25", 900), // lançamento futuro dentro de outubro: fora da comparação até o dia 9
+  ];
+
+  it("sem dia limite compara o mês inteiro", () => {
+    const r = analisar(lancamentos, 10, 2026);
+    expect(r.comparavel).toEqual({ atual: 1050, anterior: 1000, ateDia: null });
+  });
+
+  it("com dia limite só conta até aquele dia nos dois meses", () => {
+    const r = analisar(lancamentos, 10, 2026, 9);
+    expect(r.comparavel).toEqual({ atual: 150, anterior: 300, ateDia: 9 });
+    expect(r.variacaoDespesaPct).toBeCloseTo(-50, 5);
+  });
+
+  it("o total do mês continua sendo o do mês inteiro", () => {
+    expect(analisar(lancamentos, 10, 2026, 9).atual.despesa).toBe(1050);
+  });
+});

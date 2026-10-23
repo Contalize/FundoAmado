@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { exigirHousehold } from "@/lib/household";
 import { createClient } from "@/lib/supabase/server";
 import { LogoutButton } from "@/components/LogoutButton";
@@ -25,8 +26,20 @@ export default async function ContaPage() {
       <FormSenha />
 
       <div className="card">
-        <Link href="/convites" style={{ fontWeight: 700, fontSize: 14 }}>
-          Família e convites →
+        <Link href="/convites" className="link-linha">
+          Família e convites <ChevronRight size={18} aria-hidden />
+        </Link>
+        <Link href="/conta/contas" className="link-linha">
+          Contas e saldos <ChevronRight size={18} aria-hidden />
+        </Link>
+        <Link href="/conta/categorias" className="link-linha">
+          Categorias <ChevronRight size={18} aria-hidden />
+        </Link>
+        <Link href="/conta/formas" className="link-linha">
+          Formas de pagamento <ChevronRight size={18} aria-hidden />
+        </Link>
+        <Link href="/conta/historico" className="link-linha">
+          Histórico de alterações <ChevronRight size={18} aria-hidden />
         </Link>
       </div>
 

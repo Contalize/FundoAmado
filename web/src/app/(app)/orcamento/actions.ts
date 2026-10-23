@@ -1,12 +1,17 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { HouseholdContext } from "@/lib/household";
+import { createClient } from "@/lib/supabase/server";
+import { getHouseholdContext, type HouseholdContext } from "@/lib/household";
 import { comContexto, falha, OK, type ActionResult } from "@/lib/actions";
 import { msgErro } from "@/lib/erros";
-import { numero, opcional, porcentagem, texto } from "@/lib/form";
-import { rangeDoMes } from "@/lib/periodo";
+import { ausenteNoBanco } from "@/lib/consulta";
+import { ehUuid, numero, opcional, porcentagem, texto } from "@/lib/form";
+import { escolherFixosParaLancar, fixoEhDoUsuario, fixosJaCobertos } from "@/lib/fixos";
+import { hojeSP, rangeDoMes } from "@/lib/periodo";
+import { statusDaFixa } from "@/lib/lancamentos";
 import type { Recorrente } from "@/lib/supabase/types";
+import { excluirLancamento } from "../lancamentos/actions";
 
 type RecorrenteComForma = Recorrente & { formas_pagamento: { nome: string } | null };
 
@@ -90,6 +95,8 @@ export async function criarRecorrente(formData: FormData): Promise<ActionResult>
     if (!descricao || !categoriaId || !formaPagamentoId) return falha("Preencha todos os campos.");
     if (!(valor > 0)) return falha("Valor inválido.");
     if (!Number.isInteger(dia) || dia < 1 || dia > 31) return falha("Dia de vencimento inválido.");
+    const refErro = await conferirReferenciasDoFixo(supabase, ctx.householdId, categoriaId, formaPagamentoId);
+    if (refErro) return falha(refErro);
 
     const { error } = await supabase.from("recorrentes").insert({
       household_id: ctx.householdId,
@@ -119,6 +126,8 @@ export async function editarRecorrente(id: string, formData: FormData): Promise<
     if (!descricao || !categoriaId || !formaPagamentoId) return falha("Preencha todos os campos.");
     if (!(valor > 0)) return falha("Valor inválido.");
     if (!Number.isInteger(dia) || dia < 1 || dia > 31) return falha("Dia de vencimento inválido.");
+    const refErro = await conferirReferenciasDoFixo(supabase, ctx.householdId, categoriaId, formaPagamentoId);
+    if (refErro) return falha(refErro);
 
     const { error } = await supabase
       .from("recorrentes")
@@ -165,6 +174,24 @@ export async function alternarRecorrente(id: string, ativo: boolean): Promise<Ac
   });
 }
 
+// O fixo vira lançamento todo mês: categoria e forma têm que ser da família (a chave estrangeira aceitaria
+// o uuid de outra, que o RLS esconde mas não impede de referenciar).
+async function conferirReferenciasDoFixo(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  householdId: string,
+  categoriaId: string,
+  formaPagamentoId: string,
+): Promise<string | null> {
+  if (!ehUuid(categoriaId) || !ehUuid(formaPagamentoId)) return "Categoria ou forma de pagamento inválida.";
+  const [{ data: categoria }, { data: forma }] = await Promise.all([
+    supabase.from("categorias").select("id").eq("id", categoriaId).eq("household_id", householdId).maybeSingle(),
+    supabase.from("formas_pagamento").select("id").eq("id", formaPagamentoId).eq("household_id", householdId).maybeSingle(),
+  ]);
+  if (!categoria) return "Categoria inválida.";
+  if (!forma) return "Forma de pagamento inválida.";
+  return null;
+}
+
 function linhaLancamento(ctx: HouseholdContext, rec: RecorrenteComForma, mes: number, ano: number) {
   const dia = Math.min(rec.dia_vencimento, new Date(ano, mes, 0).getDate());
   const data = `${ano}-${String(mes).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
@@ -181,14 +208,14 @@ function linhaLancamento(ctx: HouseholdContext, rec: RecorrenteComForma, mes: nu
     valor: rec.valor,
     conta: rec.conta,
     data_pagamento: data,
-    status_pagamento: rec.formas_pagamento?.nome === "Crédito" ? ("A Pagar" as const) : ("Pago" as const),
+    status_pagamento: statusDaFixa(rec.formas_pagamento?.nome, data, hojeSP()),
     recorrente_id: rec.id,
     created_by: ctx.userId,
   };
 }
 
 // Lança um recorrente (ou todos os ativos ainda não lançados) no mês.
-// Pula os que já têm lançamento no mês, então é seguro repetir.
+// Pula os que já têm lançamento no mês (do próprio fixo ou lançado à mão), então é seguro repetir.
 async function lancarNoMes(
   recorrenteId: string | null,
   mes: number,
@@ -208,31 +235,51 @@ async function lancarNoMes(
     if (erroRec) return falha(msgErro(erroRec, "Não foi possível carregar os fixos."));
 
     const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
-    const { data: jaLancados, error: erroJa } = await supabase
+    const { data: doMes, error: erroJa } = await supabase
       .from("lancamentos")
-      .select("recorrente_id")
+      .select("recorrente_id, descricao, categoria_id, valor")
       .eq("household_id", ctx.householdId)
+      .eq("tipo", "Despesa")
       .gte("data", inicio)
       .lt("data", fimExclusivo)
-      .not("recorrente_id", "is", null)
-      .returns<{ recorrente_id: string }[]>();
+      .returns<{ recorrente_id: string | null; descricao: string; categoria_id: string; valor: number }[]>();
     if (erroJa) return falha(msgErro(erroJa, "Não foi possível verificar os lançamentos já feitos."));
-    const feitos = new Set((jaLancados ?? []).map((l) => l.recorrente_id));
 
-    const rows = (recorrentes ?? [])
-      .filter((r) => !feitos.has(r.id))
+    const doUsuario = (recorrentes ?? []).filter((r) => fixoEhDoUsuario(r, ctx.memberId));
+    // Lançar UM fixo é pedido explícito: só não duplica o dele mesmo. "Lançar todos" também não duplica o que
+    // foi lançado à mão e respeita o que a pessoa pulou neste mês (0011).
+    let feitos: Set<string>;
+    let pulados = new Set<string>();
+    if (recorrenteId) {
+      feitos = new Set((doMes ?? []).map((l) => l.recorrente_id).filter((id): id is string => !!id));
+    } else {
+      feitos = fixosJaCobertos(doUsuario, doMes ?? []);
+      const { data: pul, error: erroPul } = await supabase
+        .from("recorrentes_pulados")
+        .select("recorrente_id")
+        .eq("household_id", ctx.householdId)
+        .eq("competencia", inicio)
+        .returns<{ recorrente_id: string }[]>();
+      if (erroPul && !ausenteNoBanco(erroPul)) {
+        return falha(msgErro(erroPul, "Não foi possível verificar os fixos pulados."));
+      }
+      pulados = new Set((pul ?? []).map((p) => p.recorrente_id));
+    }
+
+    const rows = doUsuario
+      .filter((r) => !feitos.has(r.id) && !pulados.has(r.id))
       .map((r) => linhaLancamento(ctx, r, mes, ano));
-    // Um a um: 23505 = já existe lançamento desse recorrente nesta data, que pode ser um
-    // individual do parceiro (o RLS esconde de jaLancados). Pula esse e segue o lote.
+    // Um a um: 23505 = já existe lançamento desse recorrente nesta data, que pode ser um individual do
+    // parceiro (o RLS esconde da consulta acima). Pula esse. Outro erro não derruba o lote: os demais seguem.
+    let erroDoLote: string | null = null;
     for (const row of rows) {
       const { error } = await supabase.from("lancamentos").insert(row);
       if (error && error.code !== "23505") {
-        revalidarPlanejamento(); // as linhas anteriores do lote já foram gravadas
-        return falha(msgErro(error, "Não foi possível lançar o fixo."));
+        erroDoLote ??= msgErro(error, "Não foi possível lançar o fixo.");
       }
     }
-    revalidarPlanejamento();
-    return OK;
+    revalidarPlanejamento(); // as linhas gravadas do lote valem mesmo com falha em outra
+    return erroDoLote ? falha(erroDoLote) : OK;
   });
 }
 
@@ -242,6 +289,91 @@ export async function lancarRecorrente(id: string, mes: number, ano: number) {
 
 export async function lancarTodosRecorrentes(mes: number, ano: number) {
   return lancarNoMes(null, mes, ano);
+}
+
+// ── Fixos que se lançam sozinhos (MOTOR_E_PSICOLOGIA R5) ────────────────────────────────────────────
+// Chamada pelo próprio app ao abrir (no máximo uma vez por dia por aparelho), nunca por formulário.
+// Idempotente: o índice (recorrente_id, data) impede duplicar, e 23505 de uma corrida entre dois
+// aparelhos é só "já existe". Só liga se existir a tabela de pulados (0011): sem ela o "Desfazer" não
+// teria como lembrar, e o fixo voltaria a ser lançado. A janela e as exclusões estão em src/lib/fixos.ts.
+export async function lancarFixosSozinhos(): Promise<{ lancados: number; ativo: boolean; erro: boolean }> {
+  const ctx = await getHouseholdContext();
+  if (!ctx) return { lancados: 0, ativo: false, erro: false };
+  const supabase = await createClient();
+
+  const hoje = hojeSP();
+  const [ano, mes] = hoje.split("-").map(Number);
+  const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
+
+  const [resFixos, resPulados, resDoMes] = await Promise.all([
+    supabase
+      .from("recorrentes")
+      .select("*, formas_pagamento(nome)")
+      .eq("household_id", ctx.householdId)
+      .eq("ativo", true)
+      .returns<RecorrenteComForma[]>(),
+    supabase
+      .from("recorrentes_pulados")
+      .select("recorrente_id")
+      .eq("household_id", ctx.householdId)
+      .eq("competencia", inicio)
+      .returns<{ recorrente_id: string }[]>(),
+    // Todas as despesas do mês, não só as de fixos: o que foi lançado à mão também cobre o fixo.
+    supabase
+      .from("lancamentos")
+      .select("recorrente_id, descricao, categoria_id, valor")
+      .eq("household_id", ctx.householdId)
+      .eq("tipo", "Despesa")
+      .gte("data", inicio)
+      .lt("data", fimExclusivo)
+      .returns<{ recorrente_id: string | null; descricao: string; categoria_id: string; valor: number }[]>(),
+  ]);
+  if (ausenteNoBanco(resPulados.error)) return { lancados: 0, ativo: false, erro: false };
+  if (resFixos.error || resPulados.error || resDoMes.error) return { lancados: 0, ativo: true, erro: true };
+
+  const fixos = (resFixos.data ?? []).filter((f) => fixoEhDoUsuario(f, ctx.memberId));
+  const paraLancar = escolherFixosParaLancar({
+    fixos,
+    jaLancados: fixosJaCobertos(fixos, resDoMes.data ?? []),
+    pulados: new Set((resPulados.data ?? []).map((l) => l.recorrente_id)),
+    hoje,
+    memberId: ctx.memberId,
+  });
+
+  // Um fixo que falhe não pode travar os outros todo dia: segue o lote e devolve o erro no fim.
+  let lancados = 0;
+  let erro = false;
+  for (const fixo of paraLancar) {
+    const { error } = await supabase.from("lancamentos").insert(linhaLancamento(ctx, fixo, mes, ano));
+    if (!error) lancados += 1;
+    else if (error.code !== "23505") erro = true;
+  }
+  if (lancados > 0) revalidarPlanejamento();
+  return { lancados, ativo: true, erro };
+}
+
+// "Não vou pagar este fixo neste mês" (botão do Início). Quem lembra o pulo é a própria exclusão
+// (excluirLancamento), assim Extrato e Início se comportam igual. Só vale para o que está a pagar e sem
+// comprovante: pago pede exclusão consciente pelo Extrato, e o comprovante não se perde por um toque.
+export async function desfazerFixoDoMes(lancamentoId: string): Promise<ActionResult> {
+  return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(lancamentoId)) return falha("Lançamento inválido.");
+    const { data: lanc } = await supabase
+      .from("lancamentos")
+      .select("recorrente_id, status_pagamento, anexo_path")
+      .eq("id", lancamentoId)
+      .eq("household_id", ctx.householdId)
+      .maybeSingle<{ recorrente_id: string | null; status_pagamento: string; anexo_path: string | null }>();
+    if (!lanc) return falha("Lançamento não encontrado.");
+    if (!lanc.recorrente_id) return falha("Este lançamento não veio de um fixo.");
+    if (lanc.status_pagamento !== "A Pagar") {
+      return falha("Já está pago. Se foi engano, exclua pelo Extrato.");
+    }
+    if (lanc.anexo_path) {
+      return falha("Este lançamento tem comprovante anexado. Exclua pelo Extrato se for isso mesmo.");
+    }
+    return excluirLancamento(lancamentoId, { soAPagar: true });
+  });
 }
 
 // ── Provisões ───────────────────────────────────────────────────

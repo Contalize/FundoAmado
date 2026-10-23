@@ -6,8 +6,10 @@ import { createClient } from "@/lib/supabase/server";
 import { getHouseholdContext } from "@/lib/household";
 import { hojeSP } from "@/lib/periodo";
 import { msgErro } from "@/lib/erros";
-import { comContexto, falha, revalidarProjetos, type ActionResult } from "@/lib/actions";
-import { numero, opcional, porcentagem, texto } from "@/lib/form";
+import { ausenteNoBanco } from "@/lib/consulta";
+import { comContexto, falha, OK, revalidarProjetos, type ActionResult } from "@/lib/actions";
+import { BUCKET_COMPROVANTES } from "@/lib/comprovantes";
+import { ehUuid, numero, opcional, porcentagem, texto } from "@/lib/form";
 import {
   categoriaServeTipo,
   gerarParcelas,
@@ -86,6 +88,8 @@ export async function criarLancamento(
     const erro = validarLancamento(input);
     if (erro) return falha(erro);
     const projetoId = opcional(formData, "projetoId");
+    const contaId = opcional(formData, "contaId");
+    if (contaId && !ehUuid(contaId)) return falha("Conta inválida.");
 
     const refErro = await conferirReferencias(supabase, ctx.householdId, input);
     if (refErro) return falha(refErro);
@@ -108,6 +112,9 @@ export async function criarLancamento(
       created_by: ctx.userId,
       // Só quando há projeto: sem ele o insert não depende da coluna (0004).
       ...(projetoId ? { projeto_id: projetoId } : {}),
+      // Idem: sem conta escolhida o insert não depende da coluna (0008). Quem confere se a conta
+      // serve ao responsável é o trigger do banco.
+      ...(contaId ? { conta_id: contaId } : {}),
     };
 
     if (parcelas <= 1) {
@@ -155,6 +162,8 @@ export async function editarLancamento(
     const input = parseFormInput(formData, ctx.memberId);
     const erro = validarLancamento(input);
     if (erro) return falha(erro);
+    const contaId = opcional(formData, "contaId");
+    if (contaId && !ehUuid(contaId)) return falha("Conta inválida.");
 
     const { data: existente } = await supabase
       .from("lancamentos")
@@ -185,6 +194,8 @@ export async function editarLancamento(
         status_pagamento: input.statusPagamento,
         // Campo ausente = form sem projetos (não mexe); presente e vazio = desliga o vínculo.
         ...(formData.has("projetoId") ? { projeto_id: opcional(formData, "projetoId") } : {}),
+        // Mesma regra para a conta (0008): ausente = não mexe; presente e vazio = tira da conta.
+        ...(formData.has("contaId") ? { conta_id: contaId } : {}),
       })
       .eq("id", id)
       .eq("household_id", ctx.householdId);
@@ -198,14 +209,85 @@ export async function editarLancamento(
   });
 }
 
-export async function excluirLancamento(id: string) {
+// `soAPagar`: o Desfazer do Início só vale para o que ainda está a pagar; se alguém marcou como pago no meio
+// do caminho, o delete condicional não apaga nada e avisa (em vez de apagar um pagamento).
+export async function excluirLancamento(
+  id: string,
+  opcoes?: { soAPagar?: boolean },
+): Promise<ActionResult> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return;
+  if (!ctx || !ehUuid(id)) return falha("Sessão inválida.");
   const supabase = await createClient();
-  await supabase.from("lancamentos").delete().eq("id", id).eq("household_id", ctx.householdId);
+
+  // Lê antes: lançamento que veio de um fixo precisa LEMBRAR o pulo do mês, senão o app o lança de novo na
+  // próxima abertura (também vale para o débito automático, que nem tem botão Desfazer). O pulo vem primeiro:
+  // se a exclusão falhar depois, sobra só um lembrete inofensivo e o lançamento continua lá.
+  const { data: lanc, error: erroLeitura } = await supabase
+    .from("lancamentos")
+    .select("recorrente_id, data")
+    .eq("id", id)
+    .eq("household_id", ctx.householdId)
+    .maybeSingle<{ recorrente_id: string | null; data: string }>();
+  if (erroLeitura) return falha("Não foi possível excluir: falha ao ler o lançamento.");
+  if (!lanc) return falha("Lançamento não encontrado.");
+  if (lanc.recorrente_id) {
+    const { error: erroPulo } = await supabase.from("recorrentes_pulados").insert({
+      recorrente_id: lanc.recorrente_id,
+      household_id: ctx.householdId,
+      competencia: `${lanc.data.slice(0, 7)}-01`,
+      created_by: ctx.userId,
+    });
+    // 23505: já estava pulado. Tabela ausente (antes da 0011): o lançamento automático também está desligado.
+    if (erroPulo && erroPulo.code !== "23505" && !ausenteNoBanco(erroPulo)) {
+      return falha(msgErro(erroPulo, "Não foi possível excluir: falha ao lembrar o fixo."));
+    }
+  }
+
+  // O comprovante é um arquivo no Storage e a regra de acesso a ele depende de o lançamento EXISTIR
+  // (e estar visível): por isso o arquivo sai ANTES da linha. Se a ordem fosse a inversa, o remove
+  // não acharia nada e o arquivo ficaria para sempre. Lista a pasta inteira (e não só anexo_path)
+  // para levar junto qualquer envio que não chegou a ser registrado.
+  // Minúsculas: o uuid vale nos dois casos para o Postgres, mas o caminho no Storage é sempre minúsculo.
+  const pasta = `${ctx.householdId}/${id.toLowerCase()}`;
+  const { data: arquivos, error: erroLista } = await supabase.storage.from(BUCKET_COMPROVANTES).list(pasta);
+  if (erroLista) return falha("Não foi possível excluir: falha ao verificar o comprovante.");
+  if (arquivos && arquivos.length > 0) {
+    const { error: erroRemover } = await supabase.storage
+      .from(BUCKET_COMPROVANTES)
+      .remove(arquivos.map((a) => `${pasta}/${a.name}`));
+    // Melhor não excluir do que deixar um arquivo solto e inalcançável.
+    if (erroRemover) return falha("Não foi possível excluir: falha ao apagar o comprovante.");
+  }
+
+  let exclusao = supabase.from("lancamentos").delete().eq("id", id).eq("household_id", ctx.householdId);
+  if (opcoes?.soAPagar === true) exclusao = exclusao.eq("status_pagamento", "A Pagar");
+  const { data: apagados, error } = await exclusao.select("id");
+  if (error) return falha(msgErro(error, "Não foi possível excluir o lançamento."));
+  if (opcoes?.soAPagar === true && (apagados?.length ?? 0) === 0) {
+    return falha("O lançamento mudou antes de ser excluído (já foi pago?). Nada foi apagado.");
+  }
   revalidatePath("/dashboard");
   revalidatePath("/lancamentos");
   revalidarProjetos();
+  return OK;
+}
+
+// Várias contas de uma vez (as atrasadas do Início, ou as listadas no Extrato). Só mexe no que é da
+// família E está "A Pagar": um id inventado no POST, ou já pago, simplesmente não faz nada.
+export async function marcarVariosComoPagos(ids: string[]) {
+  const ctx = await getHouseholdContext();
+  if (!ctx) return;
+  const validos = ids.filter(ehUuid).slice(0, 500);
+  if (validos.length === 0) return;
+  const supabase = await createClient();
+  await supabase
+    .from("lancamentos")
+    .update({ status_pagamento: "Pago", data_pagamento: hojeSP() })
+    .in("id", validos)
+    .eq("household_id", ctx.householdId)
+    .eq("status_pagamento", "A Pagar");
+  revalidatePath("/dashboard");
+  revalidatePath("/lancamentos");
 }
 
 export async function marcarComoPago(id: string) {

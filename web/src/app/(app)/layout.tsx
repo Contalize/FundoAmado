@@ -1,8 +1,8 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { exigirHousehold } from "@/lib/household";
 import { TabBar } from "@/components/TabBar";
-import { LogoutButton } from "@/components/LogoutButton";
+import { BotaoDoCabecalho } from "@/components/BotaoDoCabecalho";
+import { FixosSozinhos } from "@/components/FixosSozinhos";
 
 // Nome da família e saudação precisam da sessão, então ficam num Suspense próprio: o resto da
 // casca (abas, links, esqueleto da página) aparece sem esperar o banco. Sem isso, o layout
@@ -17,6 +17,8 @@ async function Saudacao() {
     <>
       <h1>{ctx.householdName}</h1>
       <div className="period">Olá, {eu?.profiles?.display_name ?? "você"}</div>
+      {/* Já com a sessão em mãos: lança os fixos que entraram na janela (uma vez por dia). */}
+      <FixosSozinhos usuarioId={ctx.userId} />
     </>
   );
 }
@@ -38,16 +40,17 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </Suspense>
         </div>
         <div className="header-right">
-          <Link href="/conta" className="btn-logout" style={{ marginRight: 10 }}>
-            Conta
-          </Link>
-          <LogoutButton />
+          {/* Conta, convites e sair ficam dentro da página Conta: um botão só no cabeçalho. */}
+          <BotaoDoCabecalho />
         </div>
       </div>
 
       <div className="content">{children}</div>
 
-      <TabBar />
+      {/* useSearchParams (período) pede Suspense; nas rotas dinâmicas daqui ele nunca chega a suspender. */}
+      <Suspense fallback={null}>
+        <TabBar />
+      </Suspense>
     </div>
   );
 }

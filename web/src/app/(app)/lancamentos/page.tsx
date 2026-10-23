@@ -1,17 +1,31 @@
 import Link from "next/link";
+import { ArrowLeftRight, ArrowRight, Check, Clock, Paperclip } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
-import { unwrap } from "@/lib/consulta";
+import { ausenteNoBanco, carregarContas, unwrap } from "@/lib/consulta";
 import { rangeDoMes, periodoAtual } from "@/lib/periodo";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
+import { parcelaTexto } from "@/lib/lancamentos";
+import { ActionButton } from "@/components/ActionButton";
+import { AbasExtrato } from "@/components/AbasExtrato";
 import { MonthSelector } from "@/components/MonthSelector";
+import { PageHead } from "@/components/PageHead";
 import { LancamentoActions } from "@/components/lancamentos/LancamentoActions";
-import type { Categoria, FormaPagamento, Lancamento } from "@/lib/supabase/types";
+import { PagarEmLote } from "@/components/lancamentos/PagarEmLote";
+import { excluirTransferencia } from "./transferencia-actions";
+import type { Categoria, FormaPagamento, Lancamento, Projeto, Transferencia } from "@/lib/supabase/types";
 
 export default async function LancamentosPage({
   searchParams,
 }: {
-  searchParams: Promise<{ mes?: string; ano?: string; q?: string; categoria?: string; resp?: string }>;
+  searchParams: Promise<{
+    mes?: string;
+    ano?: string;
+    q?: string;
+    categoria?: string;
+    resp?: string;
+    situacao?: string;
+  }>;
 }) {
   const ctx = await exigirHousehold();
 
@@ -22,7 +36,8 @@ export default async function LancamentosPage({
   const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
 
   const supabase = await createClient();
-  const [resLancamentos, resCategorias, resFormasPagamento] = await Promise.all([
+  const [resLancamentos, resCategorias, resFormasPagamento, resProjetos, resTransferencias, resContas] =
+    await Promise.all([
       supabase
         .from("lancamentos")
         .select("*")
@@ -41,16 +56,35 @@ export default async function LancamentosPage({
         .select("id, household_id, nome")
         .eq("household_id", ctx.householdId)
         .returns<FormaPagamento[]>(),
+      supabase
+        .from("projetos")
+        .select("id, nome")
+        .eq("household_id", ctx.householdId)
+        .returns<Pick<Projeto, "id" | "nome">[]>(),
+      supabase
+        .from("transferencias")
+        .select("*")
+        .eq("household_id", ctx.householdId)
+        .gte("data", inicio)
+        .lt("data", fimExclusivo)
+        .order("data", { ascending: false })
+        .returns<Transferencia[]>(),
+      carregarContas(supabase, ctx.householdId),
     ]);
 
+  // Antes da 0008 a tabela não existe: sem transferências, sem quebrar o Extrato.
+  const transferencias = ausenteNoBanco(resTransferencias.error) ? [] : unwrap(resTransferencias);
+  const contaPorId = new Map(resContas.contas.map((c) => [c.id, c.nome]));
+  const contasAtivas = resContas.contas.filter((c) => !c.arquivada).length;
+  const projetoPorId = new Map(unwrap(resProjetos).map((p) => [p.id, p.nome]));
   const categoriaPorId = new Map(unwrap(resCategorias).map((c) => [c.id, c]));
   const formaPorId = new Map(unwrap(resFormasPagamento).map((f) => [f.id, f]));
   const membroPorId = new Map(ctx.members.map((m) => [m.id, m]));
 
   function nomeResponsavel(l: Lancamento): string {
-    if (l.resp_type === "casal") return "💑 Casal";
+    if (l.resp_type === "casal") return "Casal";
     const membro = l.resp_member_id ? membroPorId.get(l.resp_member_id) : null;
-    return `💳 ${membro?.profiles?.display_name ?? "—"}`;
+    return membro?.profiles?.display_name ?? "—";
   }
 
   const todos = unwrap(resLancamentos);
@@ -63,15 +97,20 @@ export default async function LancamentosPage({
   const categoriaFiltro = categoriaPorId.has(sp.categoria ?? "") ? (sp.categoria ?? "") : "";
   const respFiltro =
     sp.resp === "casal" || ctx.members.some((m) => m.id === sp.resp) ? (sp.resp ?? "") : "";
+  const situacaoFiltro = sp.situacao === "A Pagar" || sp.situacao === "Pago" ? sp.situacao : "";
   const qNorm = norm(q);
   const lista = todos.filter(
     (l) =>
       (!qNorm || norm(`${l.descricao} ${l.fornecedor ?? ""}`).includes(qNorm)) &&
       (!categoriaFiltro || l.categoria_id === categoriaFiltro) &&
+      (!situacaoFiltro || l.status_pagamento === situacaoFiltro) &&
       (!respFiltro ||
         (respFiltro === "casal" ? l.resp_type === "casal" : l.resp_member_id === respFiltro)),
   );
-  const nFiltros = [q, categoriaFiltro, respFiltro].filter(Boolean).length;
+  const nFiltros = [q, categoriaFiltro, respFiltro, situacaoFiltro].filter(Boolean).length;
+  // O que está em aberto nesta lista (já com os filtros): dá para baixar tudo de uma vez.
+  const emAberto = lista.filter((l) => l.status_pagamento === "A Pagar");
+  const emAbertoTotal = emAberto.reduce((s, l) => s + l.valor, 0);
   const limparHref = `/lancamentos?mes=${mes}&ano=${ano}`;
 
   // Só categorias com lançamento no mês (mais a escolhida), senão o select vira a lista toda.
@@ -84,11 +123,14 @@ export default async function LancamentosPage({
 
   return (
     <>
-      <MonthSelector mes={mes} ano={ano} />
+      <PageHead titulo="Extrato">
+        <MonthSelector mes={mes} ano={ano} />
+      </PageHead>
+      <AbasExtrato atual="lancamentos" mes={mes} ano={ano} />
 
       {/* key: remonta ao mudar o filtro, pra os campos refletirem a URL (defaultValue só vale
           na montagem) e o painel voltar recolhido depois de aplicar. */}
-      <details className="card" key={`${q}|${categoriaFiltro}|${respFiltro}`}>
+      <details className="card" key={`${q}|${categoriaFiltro}|${respFiltro}|${situacaoFiltro}`}>
         <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>
           Filtros{nFiltros > 0 && ` (${nFiltros})`}
         </summary>
@@ -129,15 +171,30 @@ export default async function LancamentosPage({
             </select>
           </div>
           <div className="form-group">
+            <label className="form-label" htmlFor="filtro-situacao">
+              Situação
+            </label>
+            <select
+              id="filtro-situacao"
+              name="situacao"
+              className="form-control"
+              defaultValue={situacaoFiltro}
+            >
+              <option value="">Todas</option>
+              <option value="A Pagar">A pagar</option>
+              <option value="Pago">Pago</option>
+            </select>
+          </div>
+          <div className="form-group">
             <label className="form-label" htmlFor="filtro-resp">
               Responsável
             </label>
             <select id="filtro-resp" name="resp" className="form-control" defaultValue={respFiltro}>
               <option value="">Todos</option>
-              <option value="casal">💑 Casal</option>
+              <option value="casal">Casal</option>
               {ctx.members.map((m) => (
                 <option key={m.id} value={m.id}>
-                  💳 {m.profiles?.display_name ?? "—"}
+                  {m.profiles?.display_name ?? "—"}
                 </option>
               ))}
             </select>
@@ -159,6 +216,19 @@ export default async function LancamentosPage({
         </div>
       )}
 
+      {emAberto.length > 1 && (
+        <div className="card barra-lote">
+          <span>
+            <strong>{emAberto.length} em aberto</strong> nesta lista · {fmtBRL(emAbertoTotal)}
+          </span>
+          <PagarEmLote
+            ids={emAberto.map((l) => l.id)}
+            total={emAbertoTotal}
+            rotulo="Marcar todas como pagas"
+          />
+        </div>
+      )}
+
       {lista.length === 0 && todos.length > 0 ? (
         <div className="empty">
           <div className="empty-icon">🔎</div>
@@ -176,51 +246,80 @@ export default async function LancamentosPage({
           </Link>
         </div>
       ) : (
-        lista.map((l) => {
-          const categoria = categoriaPorId.get(l.categoria_id);
-          const forma = formaPorId.get(l.forma_pagamento_id);
-          return (
-            <div className="card" key={l.id}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 14 }}>
+        <div className="card lista">
+          {lista.map((l) => {
+            const categoria = categoriaPorId.get(l.categoria_id);
+            const forma = formaPorId.get(l.forma_pagamento_id);
+            const parcela = parcelaTexto(l.parcela_num, l.parcela_total);
+            const projeto = l.projeto_id ? projetoPorId.get(l.projeto_id) : undefined;
+            const pago = l.status_pagamento === "Pago";
+            return (
+              <div className="lanc-row" key={l.id}>
+                <div className="list-main">
+                  <div className="list-title">
                     {l.descricao}
-                    {l.parcela_total ? ` (${l.parcela_num}/${l.parcela_total})` : ""}
+                    {parcela && <span className="parcela"> {parcela}</span>}
+                    {l.anexo_path && <Paperclip size={14} className="icone-anexo" aria-label="Tem comprovante" />}
                   </div>
-                  <div style={{ fontSize: 12, color: "var(--grey)", marginTop: 2 }}>
-                    {categoria?.nome ?? "Sem categoria"} · {fmtDataBR(l.data)}
+                  <div className="list-meta">
+                    {[categoria?.nome ?? "Sem categoria", fmtDataBR(l.data), projeto].filter(Boolean).join(" · ")}
                   </div>
-                  <div style={{ fontSize: 12, color: "var(--grey)", marginTop: 2 }}>
-                    {nomeResponsavel(l)} · {forma?.nome ?? ""}
+                  <div className="list-meta">
+                    {[nomeResponsavel(l), forma?.nome].filter(Boolean).join(" · ")}
                   </div>
                 </div>
-                <div style={{ textAlign: "right", flexShrink: 0 }}>
-                  <div
-                    style={{
-                      fontWeight: 800,
-                      fontSize: 15,
-                      color: l.tipo === "Receita" ? "var(--casal)" : "var(--red)",
-                    }}
-                  >
+                <div className="lanc-side">
+                  <div className={`list-amount${l.tipo === "Receita" ? " receita" : ""}`}>
                     {l.tipo === "Receita" ? "+" : "-"}
                     {fmtBRL(l.valor)}
                   </div>
-                  <div
-                    style={{
-                      fontSize: 11,
-                      fontWeight: 600,
-                      color: l.status_pagamento === "Pago" ? "var(--casal)" : "var(--amber)",
-                      marginTop: 2,
-                    }}
-                  >
-                    {l.status_pagamento === "Pago" ? "✅ Pago" : "🟡 A Pagar"}
+                  <div className={`status ${pago ? "pago" : "pendente"}`}>
+                    {pago ? <Check size={14} aria-hidden /> : <Clock size={14} aria-hidden />}
+                    {pago ? "Pago" : "A pagar"}
                   </div>
                 </div>
+                <LancamentoActions
+                  id={l.id}
+                  statusPagamento={l.status_pagamento}
+                  householdId={ctx.householdId}
+                  temAnexo={!!l.anexo_path}
+                />
               </div>
-              <LancamentoActions id={l.id} statusPagamento={l.status_pagamento} />
+            );
+          })}
+        </div>
+      )}
+
+      {/* Transferir não é despesa nem receita: fica à parte da lista e fora dos totais do mês. */}
+      {resContas.disponivel && (transferencias.length > 0 || contasAtivas > 1) && (
+        <div className="card">
+          <div className="card-title">
+            <ArrowLeftRight size={18} aria-hidden />
+            Transferências do mês
+          </div>
+          {transferencias.map((t) => (
+            <div key={t.id} className="list-row">
+              <div className="list-main">
+                <div className="list-title">{t.descricao}</div>
+                <div className="list-meta">
+                  {fmtDataBR(t.data)} · {contaPorId.get(t.conta_origem) ?? "—"} → {contaPorId.get(t.conta_destino) ?? "—"}
+                </div>
+              </div>
+              <span className="list-amount">{fmtBRL(t.valor)}</span>
+              <ActionButton
+                label="Excluir"
+                className="row-action-btn excluir"
+                confirmMsg={`Excluir a transferência de ${fmtBRL(t.valor)}?`}
+                action={excluirTransferencia.bind(null, t.id)}
+              />
             </div>
-          );
-        })
+          ))}
+          {contasAtivas > 1 && (
+            <Link href="/lancamentos/transferir" className="card-link">
+              Transferir entre contas <ArrowRight size={16} aria-hidden />
+            </Link>
+          )}
+        </div>
       )}
     </>
   );

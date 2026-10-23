@@ -52,6 +52,10 @@ export interface Lancamento {
   parcela_total: number | null;
   recorrente_id: string | null;
   projeto_id: string | null;
+  // Comprovante no Storage: <família>/<lançamento>/<uuid>.<ext> (migration 0007).
+  anexo_path: string | null;
+  // Conta de onde saiu/para onde entrou (0008); null = sem conta.
+  conta_id: string | null;
   created_by: string;
   created_at: string;
   updated_at: string;
@@ -130,6 +134,54 @@ export interface ProjetoFornecedor {
   valor: number;
   status: StatusFornecedor;
   created_at: string;
+}
+
+// ── Contas e saldos (0008) ──────────────────────────────────────
+export type TipoConta = "corrente" | "poupanca" | "carteira" | "investimento";
+
+export interface Conta {
+  id: string;
+  household_id: string;
+  nome: string;
+  tipo: TipoConta;
+  saldo_inicial: number;
+  arquivada: boolean;
+  resp_type: ResponsavelTipo;
+  resp_member_id: string | null;
+  created_by: string;
+  created_at: string;
+}
+
+export interface Transferencia {
+  id: string;
+  household_id: string;
+  data: string;
+  descricao: string;
+  valor: number;
+  conta_origem: string;
+  conta_destino: string;
+  created_by: string;
+  created_at: string;
+}
+
+// ── Registro de auditoria (0010): só leitura, ninguém altera nem apaga ──
+export type AcaoAuditoria = "INSERT" | "UPDATE" | "DELETE";
+
+export interface Auditoria {
+  id: number;
+  em: string;
+  household_id: string;
+  ator_id: string | null;
+  ator_nome: string | null;
+  tabela: string;
+  registro_id: string | null;
+  titulo: string | null;
+  acao: AcaoAuditoria;
+  resp_type: ResponsavelTipo;
+  resp_member_id: string | null;
+  // UPDATE: só os campos que mudaram; INSERT: `depois` é a linha; DELETE: `antes` é a linha.
+  antes: Record<string, unknown> | null;
+  depois: Record<string, unknown> | null;
 }
 
 export interface Meta {

@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { MONTH_NAMES } from "@/lib/format";
 
 interface Props {
@@ -34,15 +35,15 @@ export function MonthSelector({ mes, ano }: Props) {
   }
 
   return (
-    <div className="filter-bar">
-      <button type="button" className="filter-bar-btn" onClick={() => mudarMes(-1)}>
-        ← Anterior
+    <div className="mes-nav">
+      <button type="button" aria-label="Mês anterior" onClick={() => mudarMes(-1)}>
+        <ChevronLeft size={20} aria-hidden />
       </button>
-      <span className="filter-bar-label">
+      <span className="mes-nav-label" aria-live="polite">
         {MONTH_NAMES[mes - 1]} / {ano}
       </span>
-      <button type="button" className="filter-bar-btn" onClick={() => mudarMes(1)}>
-        Próximo →
+      <button type="button" aria-label="Próximo mês" onClick={() => mudarMes(1)}>
+        <ChevronRight size={20} aria-hidden />
       </button>
     </div>
   );

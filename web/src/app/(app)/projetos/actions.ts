@@ -184,6 +184,14 @@ export async function excluirFornecedor(id: string): Promise<ActionResult> {
 }
 
 // ── Metas (valor guardado editado à mão) ────────────────────────
+
+// Meta aparece em Planejar (aba Metas), no Início e, se tiver projeto, em Projetos.
+function revalidarMetas() {
+  revalidarProjetos();
+  revalidatePath("/orcamento");
+  revalidatePath("/dashboard");
+}
+
 export async function criarMeta(formData: FormData): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
     const titulo = texto(formData, "titulo");
@@ -207,7 +215,7 @@ export async function criarMeta(formData: FormData): Promise<ActionResult> {
       ...escopo,
     });
     if (error) return falha(msgErro(error, "Não foi possível criar a meta."));
-    revalidarProjetos();
+    revalidarMetas();
     return OK;
   });
 }
@@ -223,7 +231,7 @@ export async function atualizarMeta(id: string, formData: FormData): Promise<Act
       .eq("id", id)
       .eq("household_id", ctx.householdId);
     if (error) return falha(msgErro(error, "Não foi possível atualizar a meta."));
-    revalidarProjetos();
+    revalidarMetas();
     return OK;
   });
 }
@@ -236,7 +244,7 @@ export async function excluirMeta(id: string): Promise<ActionResult> {
       .eq("id", id)
       .eq("household_id", ctx.householdId);
     if (error) return falha(msgErro(error, "Não foi possível excluir a meta."));
-    revalidarProjetos();
+    revalidarMetas();
     return OK;
   });
 }

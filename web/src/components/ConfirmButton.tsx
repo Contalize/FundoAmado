@@ -7,6 +7,8 @@ interface Props {
   onConfirm: () => void;
   className?: string;
   disabled?: boolean;
+  // Nome do botão quando o texto some (ex.: só ícone no desktop); também vira dica do mouse.
+  label?: string;
   children: ReactNode;
 }
 
@@ -16,6 +18,7 @@ export function ConfirmButton({
   onConfirm,
   className = "row-action-btn",
   disabled,
+  label,
   children,
 }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -30,7 +33,14 @@ export function ConfirmButton({
 
   return (
     <>
-      <button type="button" className={className} disabled={disabled} onClick={abrir}>
+      <button
+        type="button"
+        className={className}
+        disabled={disabled}
+        aria-label={label}
+        title={label}
+        onClick={abrir}
+      >
         {children}
       </button>
       <dialog

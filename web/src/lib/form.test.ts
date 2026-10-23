@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { numero, opcional, porcentagem, texto } from "./form";
+import { ehUuid, numero, opcional, porcentagem, texto } from "./form";
 
 function formDataCom(campos: Record<string, string>): FormData {
   const fd = new FormData();
@@ -72,5 +72,16 @@ describe("porcentagem", () => {
 
   it("não numérico é inválido", () => {
     expect(porcentagem("abc")).toBeNull();
+  });
+});
+
+describe("ehUuid", () => {
+  it("aceita um uuid e recusa o resto", () => {
+    expect(ehUuid("0bd1cbf8-97a2-4d6e-8d44-1c2f3a4b5c6d")).toBe(true);
+    expect(ehUuid("0BD1CBF8-97A2-4D6E-8D44-1C2F3A4B5C6D")).toBe(true);
+    expect(ehUuid("não-é-uuid")).toBe(false);
+    expect(ehUuid("")).toBe(false);
+    expect(ehUuid("0bd1cbf8-97a2-4d6e-8d44-1c2f3a4b5c6d'; drop table x;--")).toBe(false);
+    expect(ehUuid(undefined)).toBe(false);
   });
 });

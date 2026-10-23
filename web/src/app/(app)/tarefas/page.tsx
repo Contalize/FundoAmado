@@ -11,6 +11,7 @@ import {
 } from "@/lib/tarefas";
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
+import { AbasProjetos } from "@/components/projetos/AbasProjetos";
 import { TarefaCampos } from "@/components/tarefas/TarefaCampos";
 import type { PrioridadeTarefa, Tarefa } from "@/lib/supabase/types";
 import { criarTarefa, editarTarefa, excluirTarefa, mudarStatus } from "./actions";
@@ -183,6 +184,8 @@ export default async function TarefasPage() {
 
   return (
     <>
+      <AbasProjetos atual="tarefas" />
+
       <details className="card">
         <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Nova tarefa</summary>
         <ActionForm action={criarTarefa} resetOnSuccess style={{ marginTop: 14 }}>

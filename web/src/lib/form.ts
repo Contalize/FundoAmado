@@ -20,3 +20,7 @@ export function porcentagem(raw: FormDataEntryValue | null): number | null {
   const pct = Number(raw);
   return Number.isFinite(pct) && pct >= 0 && pct <= 100 ? pct : null;
 }
+
+// Id que vem da URL ou de um POST: só uuid vai para a consulta (qualquer outra coisa é ignorada).
+export const ehUuid = (valor: unknown): valor is string =>
+  typeof valor === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(valor);

@@ -1,15 +1,21 @@
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
-import { sugestoesDeTexto } from "@/lib/lancamentos";
-import { LancamentoForm, type ProjetoOpcao } from "@/components/lancamentos/LancamentoForm";
+import { ehUuid } from "@/lib/form";
+import { sugestoesDeCategoria, sugestoesDeTexto } from "@/lib/lancamentos";
+import { LancamentoForm, type ContaOpcao, type ProjetoOpcao } from "@/components/lancamentos/LancamentoForm";
 import { criarLancamento } from "../actions";
 import type { Categoria, FormaPagamento, Lancamento } from "@/lib/supabase/types";
 
-export default async function NovoLancamentoPage() {
+export default async function NovoLancamentoPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ copiar?: string }>;
+}) {
   const ctx = await exigirHousehold();
+  const { copiar } = await searchParams;
 
   const supabase = await createClient();
-  const [{ data: categorias }, { data: formasPagamento }, { data: projetos }, { data: recentes }] =
+  const [{ data: categorias }, { data: formasPagamento }, { data: projetos }, { data: contas }, { data: recentes }] =
     await Promise.all([
       supabase
         .from("categorias")
@@ -31,28 +37,51 @@ export default async function NovoLancamentoPage() {
         .eq("household_id", ctx.householdId)
         .order("nome")
         .returns<ProjetoOpcao[]>(),
-      // Base das sugestões de conta e fornecedor (datalist).
+      // Idem sem a 0008: lista vazia e o campo "Conta" não aparece.
+      supabase
+        .from("contas")
+        .select("id, nome, resp_type, arquivada")
+        .eq("household_id", ctx.householdId)
+        .eq("arquivada", false)
+        .order("nome")
+        .returns<ContaOpcao[]>(),
+      // Base das sugestões de conta, fornecedor (datalist) e categoria (atalhos).
       supabase
         .from("lancamentos")
-        .select("conta, fornecedor")
+        .select("conta, fornecedor, descricao, categoria_id, tipo")
         .eq("household_id", ctx.householdId)
         .order("created_at", { ascending: false })
         .limit(500)
-        .returns<Pick<Lancamento, "conta" | "fornecedor">[]>(),
+        .returns<Pick<Lancamento, "conta" | "fornecedor" | "descricao" | "categoria_id" | "tipo">[]>(),
     ]);
+
+  // "Repetir": ?copiar=<id> preenche o formulário com um lançamento da família (só uuid vai à consulta).
+  const modelo = ehUuid(copiar)
+    ? (
+        await supabase
+          .from("lancamentos")
+          .select("*")
+          .eq("id", copiar)
+          .eq("household_id", ctx.householdId)
+          .maybeSingle<Lancamento>()
+      ).data
+    : null;
 
   return (
     <LancamentoForm
       categorias={categorias ?? []}
       formasPagamento={formasPagamento ?? []}
       projetos={projetos ?? []}
+      contas={contas ?? []}
       members={ctx.members}
       meuMembroId={ctx.memberId}
       sugestoesConta={sugestoesDeTexto((recentes ?? []).map((l) => l.conta))}
       sugestoesFornecedor={sugestoesDeTexto((recentes ?? []).map((l) => l.fornecedor))}
+      sugestoesCategoria={sugestoesDeCategoria(recentes ?? [])}
       action={criarLancamento}
-      submitLabel="Salvar Lançamento"
-      titulo="💸 Novo Lançamento"
+      modelo={modelo ?? undefined}
+      submitLabel="Salvar lançamento"
+      titulo={modelo ? "Repetir lançamento" : "Novo lançamento"}
     />
   );
 }
