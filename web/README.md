@@ -94,6 +94,85 @@ Abra http://localhost:3000 — deve redirecionar para `/login`.
 - Fora da v1: upload de arquivo da cotação (Supabase Storage), comentários e valor
   estimado nas tarefas, edição de nome/valor de etapa, cotação e meta (exclua e recadastre).
 
+## Estado atual (Fase 5 — o dia a dia)
+
+Cada item abaixo diz se precisa de migration; as que faltam o app avisa na própria tela em vez de quebrar.
+
+- **Pagar em lote** (Início e Extrato) e **Repetir lançamento** (menu "Mais" da linha) — sem migration.
+- **Análises** (`/lancamentos/analises`): comparativo com o mesmo período do mês anterior, 6 meses,
+  por categoria e maiores gastos — sem migration.
+- **Contas fixas em 1 toque**: o Início lança as fixas pendentes do mês de uma vez (não duplica) — sem migration.
+- **Categorias e formas de pagamento editáveis** (`/conta/categorias`, `/conta/formas`): "Crédito"
+  fica protegida (liga o parcelamento) — sem migration.
+- **Metas de economia** (Planejar → Metas): aporte sugerido por mês pelo prazo — sem migration (usa a 0004).
+- **Comprovante** anexado ao lançamento (foto ou PDF até 5 MB, Storage privado) — migration **0007**
+  e **0009** (endurece o formato do nome do arquivo), ambas aplicadas.
+- **Contas e saldos + transferência** (`/conta/contas`, `/lancamentos/transferir`) — migration **0008**
+  (aplicada). Conta do **casal** os dois veem e só recebe lançamentos do casal; conta **pessoal** só o
+  dono vê e usa (e pode pagar com ela um lançamento do casal). O saldo é calculado no banco
+  (`contas_com_saldo()`): saldo inicial + receitas pagas − despesas pagas + transferências. O campo
+  "Cartão / banco" do lançamento continua sendo texto livre, à parte da conta do saldo. Transferir não
+  é despesa nem receita: não entra nos totais do mês. Excluir conta só vale sem lançamentos nem
+  transferências; senão, arquive. Um lançamento do casal pago com a conta pessoal de alguém continua
+  editável e excluível pelo outro (como qualquer lançamento do casal), então o saldo da conta pessoal pode
+  mudar sem a pessoa ter agido; o histórico (0010) registra quem mexeu.
+- **Fixos que se lançam sozinhos** — migration **0011** (aplicada; sem ela o recurso fica desligado e o botão
+  "Lançar as N fixas" segue como antes). Ao abrir o app (uma vez por dia por aparelho), cada fixo ativo do
+  usuário entra como lançamento: **comum** (boleto, Pix, cartão…) como "A pagar" de **7 dias antes do
+  vencimento até o dia dele**; **débito automático** como "Pago" **a partir do vencimento**. Não entra: o que
+  já tem lançamento no mês (do próprio fixo **ou lançado à mão** com a mesma descrição, ou a mesma categoria e
+  valor), o que foi pulado neste mês, o que passou do vencimento sem o app ter aberto (o app não sabe se foi
+  pago; vale o botão manual) e fixo individual de outra pessoa. No Início, o lançado há menos de 7 dias aparece
+  com a etiqueta **Fixo novo** e o botão **Desfazer** ("não vou pagar neste mês"; só vale para o que está a
+  pagar e sem comprovante). **Excluir um lançamento de fixo, por onde for (Início ou Extrato), lembra o pulo**:
+  o fixo não volta no mesmo mês e reaparece no seguinte. Fixo pulado aparece no card dos fixos e na aba Fixos
+  do Orçamento com "Lançar mesmo assim" e não conta na sobra do mês. Regras em `src/lib/fixos.ts` (R5 do
+  `docs/MOTOR_E_PSICOLOGIA.md`).
+- **Sobra do mês e Já comprometido** (Início) — sem migration. Do mês em curso para a frente, o Início mostra
+  a **sobra projetada** = receita esperada − despesas do mês (pagas e a pagar) − fixos ainda não lançados −
+  provisões pendentes, com a premissa à vista ("Como chegamos nesse número"). A receita esperada é a lançada
+  (recebida + a receber) ou a **média dos 3 meses anteriores**, a que for maior; fica marcada como estimada
+  até a receita real ser lançada. Mês passado mostra só o resultado real. O card **Já comprometido** soma, para
+  os 3 meses seguintes, o que já está lançado a pagar (parcelas), os fixos ativos e as provisões. Regras em
+  `docs/MOTOR_E_PSICOLOGIA.md` (R4, R6); cálculo puro e testado em `src/lib/projecao.ts`.
+- **Histórico de alterações** (`/conta/historico`) — migration **0010** (aplicada). Quem criou, alterou ou
+  excluiu cada lançamento, conta, transferência, fixo, provisão, orçamento, projeto, meta, tarefa,
+  categoria e forma de pagamento, e quando; numa alteração, só os campos que mudaram (antes → depois).
+  Quem grava é um gatilho **do banco**: nenhuma tela, rota ou chamada à API em nome de um usuário mexe
+  nessas tabelas sem deixar rastro, e o autor (`ator_id`) vem do login, não do pedido. O app, a API e o
+  `service_role` **não alteram nem apagam** o histórico, e excluir o lançamento, o usuário ou a família não
+  leva o registro junto. Segue a privacidade: o que é individual só aparece para o dono (se uma edição torna
+  o lançamento individual, o que mudou junto também fica só com o dono). Texto livre é gravado truncado em
+  300 caracteres por campo.
+
+  **O que o histórico NÃO garante** (não prometa "à prova de apagar" a ninguém sem ler isto):
+  - quem administra o projeto no Supabase (papel `postgres`, SQL Editor, senha do banco) pode remover o
+    gatilho, apagar linhas e até forjar `ator_id`; restaurar um backup também volta o registro no tempo.
+    Num casal em que uma das pessoas administra o projeto, o histórico protege cada um **contra o app e a
+    API**, não contra quem tem a chave do banco. A defesa contra o administrador é uma cópia fora do banco:
+    **Histórico → "Baixar uma cópia (CSV)"** (`/conta/historico/exportar`). Cada pessoa baixa o que enxerga
+    (o individual de um não entra na cópia do outro), e a cópia só vale se for guardada fora do banco e fora
+    do alcance de quem administra, e repetida de tempos em tempos — o app não faz isso sozinho;
+  - não cobre: arquivos do Storage (apagar um comprovante direto na API do Storage não deixa linha),
+    `profiles`, `households`, `household_invites` (têm o código do convite) e `auth.users`;
+  - o nome mostrado é o do `ator_id` na família hoje; `ator_nome` (o nome do perfil na hora) é editável e só
+    serve de apoio para quem saiu;
+  - "só acrescenta" não é prova criptográfica: não há hash encadeado.
+
+  **Tabela nova que guarde dado da família precisa receber o gatilho `auditar`** (veja o laço no fim da
+  0010; ela é o modelo). Para conferir, rode: `select c.relname from pg_class c join pg_namespace n on
+  n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' and c.relrowsecurity and not exists
+  (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = 'auditar');` — a lista esperada
+  hoje é `profiles`, `households`, `household_invites`, `auditoria` e `recorrentes_pulados` (esta sem o
+  gatilho de propósito: veja o cabeçalho da 0011).
+
+  **Eliminar o registro de uma família** (pedido de exclusão de dados): é de propósito um passo manual do
+  dono do banco, nunca do app. No SQL Editor, numa transação, desligue os dois gatilhos de imutabilidade,
+  apague por `household_id` e religue: `alter table public.auditoria disable trigger
+  auditoria_sem_alterar;` → `delete from public.auditoria where household_id = '<uuid>';` → `alter table
+  public.auditoria enable always trigger auditoria_sem_alterar;`. Isso apaga o histórico para sempre;
+  guarde uma cópia antes se houver obrigação de retenção.
+
 ## Privacidade (0003)
 
 O que é do **Casal** os dois membros veem; o que é de **um membro** só esse membro vê
@@ -118,6 +197,13 @@ e-mail — fases seguintes do roteiro.
       `lancamentos.projeto_id`)
    5. `0005_tarefas.sql` (exige a 0004)
    6. `0006_convites.sql` (só exige a 0001; rode o preflight no cabeçalho do arquivo antes)
+   7. `0007_comprovantes.sql` (exige a 0003; bucket privado `comprovantes` e `lancamentos.anexo_path`)
+   8. `0008_contas.sql` (exige a 0003 e a 0004; contas, saldos e transferências — aborta sozinha se faltarem)
+   9. `0009_comprovantes_formato.sql` (exige a 0007; o envio só aceita o nome no formato exato)
+   10. `0010_auditoria.sql` (exige a 0008; registro de quem criou, alterou ou excluiu — não pode ser apagado;
+       **em banco novo, aplique por último, depois de importar as planilhas e testar**: cada linha importada ou
+       apagada num teste vira registro que não sai pelo caminho normal)
+   11. `0011_fixos_pulados.sql` (exige a 0004; lembra o fixo pulado no mês — liga o lançamento automático dos fixos — e trava o responsável de fixos e provisões)
 
    Se o app responder "Could not find the table/function ... in the schema cache" depois
    de aplicar, rode `NOTIFY pgrst, 'reload schema';`. O código novo funciona antes de cada
@@ -152,7 +238,17 @@ select
     and to_regclass('public.projeto_etapas') is not null
     and to_regclass('public.metas') is not null                                as "0004 projetos",
   to_regclass('public.tarefas') is not null                                    as "0005 tarefas",
-  to_regprocedure('public.revoke_invite(uuid, uuid)') is not null              as "0006 convites";
+  to_regprocedure('public.revoke_invite(uuid, uuid)') is not null              as "0006 convites",
+  to_regprocedure('public.pode_usar_comprovante(text)') is not null            as "0007 comprovantes",
+  to_regclass('public.contas') is not null
+    and to_regclass('public.transferencias') is not null
+    and to_regprocedure('public.contas_com_saldo()') is not null               as "0008 contas",
+  exists (select 1 from pg_policies
+           where schemaname = 'storage' and tablename = 'objects'
+             and policyname = 'comprovantes: enviar'
+             and with_check like '%(jpg|png|webp|pdf)%')                       as "0009 formato do comprovante",
+  to_regclass('public.auditoria') is not null                                  as "0010 auditoria",
+  to_regclass('public.recorrentes_pulados') is not null                        as "0011 fixos pulados";
 ```
 
 ## Aplicar uma migration nova (staging → banco real)
@@ -190,6 +286,41 @@ confirmação para qualquer `supabase db`/`migration`.
 Sem isso, os e-mails de confirmação/recuperação são enviados, mas o link neles não vai
 achar a rota certa no app. O link de "Reset Password" também é o único jeito de chegar em
 `/redefinir-senha` com permissão de trocar a senha — ver "Autenticação" abaixo.
+
+## Colocar no ar (Vercel) e instalar no celular
+
+O app já é **instalável** (manifesto, ícones e ajuste para o entalhe/barra de início do iPhone estão
+no código). Falta publicá-lo. Passos que dependem de conta, na ordem:
+
+1. **Vercel → Add New → Project** e importar o repositório `Contalize/FundoAmado`.
+   - **Root Directory: `web`** (o repositório também tem o app antigo na raiz).
+   - Framework: Next.js (detectado sozinho). Build e install padrão.
+2. **Environment Variables** (Production **e** Preview):
+   - `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (Supabase → Project Settings → API).
+   - `SITE_URL` = o endereço público com `https://` (ex.: `https://fundo.seudominio.com.br`). Evita que alguém
+     force um domínio falso no link dos e-mails de confirmação/recuperação.
+   - **Não** cadastrar `SUPABASE_SECRET_KEY`: o app não a usa, e na Vercel ela ficaria exposta sem necessidade.
+3. **Região das funções** (Vercel → Settings → Functions → Region): escolha a mais próxima da região do
+   Supabase (Supabase → Project Settings → General). Região diferente soma latência em cada consulta, e cada
+   tela faz várias.
+4. **Domínio** (Vercel → Settings → Domains), se for usar um próprio. Sem domínio, vale o `*.vercel.app`.
+5. **Supabase → Authentication → URL Configuration:** Site URL = o endereço público; em Redirect URLs, somar
+   `https://SEU-ENDERECO/**` (manter o `http://localhost:3000/**` para desenvolvimento). Conferir os
+   templates de e-mail (seção acima): eles usam `{{ .SiteURL }}`.
+6. **Segurança, na mesma tarde:**
+   - gerar uma **nova secret key** (Supabase → Project Settings → API Keys): a atual foi colada em conversa;
+   - ligar **Leaked password protection** (Authentication → Passwords);
+   - confirmar e-mail e captcha no cadastro (pendência da Fase 2 de `docs/PLANO_PROFISSIONALIZACAO.md`).
+
+**Instalar no celular** (precisa do endereço `https://`):
+- **iPhone:** abrir no **Safari** → botão Compartilhar → **Adicionar à Tela de Início**.
+- **Android:** Chrome → menu → **Instalar app**.
+
+**Aceite da Fase 0:** a Mariana entra pelo celular; os dois veem os mesmos dados; o ícone "Fundo!" abre direto
+no Início em tela cheia; lançar uma despesa no celular de um aparece no do outro.
+
+*Limites conhecidos:* sem modo offline (de propósito: são dados financeiros e devem vir sempre do servidor) e
+sem notificações por push (entram com os lembretes, fase A1 de `docs/NAVEGACAO_E_EXPERIENCIA.md`).
 
 ## Staging (projeto Supabase separado)
 
