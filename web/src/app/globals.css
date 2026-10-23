@@ -2006,3 +2006,47 @@ input[type="range"]::-webkit-slider-thumb {
 .compra-remover:hover {
   color: var(--red);
 }
+.compra-preco {
+  flex: none;
+  width: 86px;
+  min-height: 40px;
+  margin-right: 4px;
+  padding: 6px 8px;
+  border: 1.5px solid var(--card-bd);
+  border-radius: 10px;
+  background: #fff;
+  font-family: inherit;
+  font-size: 16px; /* 16px: abaixo disso o iPhone dá zoom ao focar o campo */
+  font-weight: 600;
+  color: var(--ink);
+  text-align: right;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.compra-preco::-webkit-inner-spin-button,
+.compra-preco::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.compra-preco::placeholder {
+  color: var(--ink-3);
+  font-weight: 500;
+  opacity: 0.8;
+}
+.compra-preco:focus {
+  outline: none;
+  border-color: var(--teal-dk);
+  box-shadow: 0 0 0 3px rgba(67, 56, 202, 0.2);
+}
+.compra-item.feito .compra-preco {
+  color: var(--ink-3);
+}
+.compra-total {
+  margin-left: auto;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  text-transform: none;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}

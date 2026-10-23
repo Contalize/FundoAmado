@@ -240,6 +240,8 @@ export interface ItemCompra {
   nome: string;
   quantidade: string | null;
   secao: SecaoCompra;
+  // Último preço conhecido (0013); ausente antes da migration.
+  preco?: number | null;
   comprado_em: string | null;
   arquivado_em: string | null;
   created_by: string;

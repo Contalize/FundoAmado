@@ -6,8 +6,12 @@ import {
   ehSecao,
   itensFrequentes,
   normalizar,
+  precoValido,
   SECOES,
+  somarPrecos,
   sugerirSecao,
+  totalSeTodosComPreco,
+  ultimoPreco,
   type ItemDeHistorico,
 } from "./compras";
 
@@ -60,6 +64,37 @@ describe("SECOES × migration 0012", () => {
     const bloco = sql.match(/secao in \(([^)]*)\)/)?.[1] ?? "";
     const doBanco = [...bloco.matchAll(/'([^']+)'/g)].map((m) => m[1]);
     expect(doBanco).toEqual([...SECOES]);
+  });
+});
+
+describe("preço por item", () => {
+  it("precoValido: finito, maior que zero e abaixo de 1 milhão", () => {
+    expect(precoValido(6.9)).toBe(true);
+    for (const ruim of [0, -1, 1_000_000, NaN, Infinity, "6,9", null, undefined]) expect(precoValido(ruim)).toBe(false);
+  });
+
+  it("somarPrecos soma só quem tem preço, sem erro de ponto flutuante", () => {
+    expect(somarPrecos([{ preco: 0.1 }, { preco: 0.2 }, { preco: null }, {}])).toBe(0.3);
+    expect(somarPrecos([])).toBe(0);
+  });
+
+  it("totalSeTodosComPreco: nada de total parcial", () => {
+    expect(totalSeTodosComPreco([{ preco: 5 }, { preco: 2.5 }])).toBe(7.5);
+    expect(totalSeTodosComPreco([{ preco: 5 }, { preco: null }])).toBeNull();
+    expect(totalSeTodosComPreco([{ preco: 5 }, {}])).toBeNull();
+    expect(totalSeTodosComPreco([])).toBeNull();
+  });
+
+  it("ultimoPreco: o mais recente, com outra grafia, ignorando linhas sem preço", () => {
+    const historico = [
+      { nome: "Café", preco: null },
+      { nome: "café", preco: 18.9 },
+      { nome: "CAFE", preco: 16.5 },
+      { nome: "Leite", preco: 5 },
+    ];
+    expect(ultimoPreco(historico, "Café")).toBe(18.9);
+    expect(ultimoPreco(historico, "Arroz")).toBeNull();
+    expect(ultimoPreco([], "Café")).toBeNull();
   });
 });
 

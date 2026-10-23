@@ -3,8 +3,9 @@ import { ShoppingCart } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
 import { ausenteNoBanco, unwrap } from "@/lib/consulta";
-import { agruparPorSecao, itensFrequentes, type ItemDeHistorico } from "@/lib/compras";
+import { agruparPorSecao, itensFrequentes, somarPrecos, type ItemDeHistorico } from "@/lib/compras";
 import { ehUuid } from "@/lib/form";
+import { fmtBRL } from "@/lib/format";
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
 import { AbasProjetos } from "@/components/projetos/AbasProjetos";
@@ -106,6 +107,9 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
   const pendentes = itens.filter((i) => !i.comprado_em);
   const noCarrinho = itens.filter((i) => i.comprado_em);
   const frequentes = itensFrequentes(unwrap(resHistorico), itens.map((i) => i.nome));
+  // Preço (0013) é opcional: o total soma só quem tem preço e diz quantos itens entraram na conta.
+  const comPreco = itens.filter((i) => i.preco != null).length;
+  const totalCarrinho = somarPrecos(noCarrinho);
 
   return (
     <>
@@ -128,6 +132,13 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
 
       <p className="compra-resumo">
         {pendentes.length} a comprar · {noCarrinho.length} no carrinho
+        {comPreco > 0 && (
+          <>
+            {" "}
+            · <strong>{fmtBRL(somarPrecos(itens))}</strong> estimados
+            {comPreco < itens.length && ` (${comPreco} de ${itens.length} itens com preço)`}
+          </>
+        )}
       </p>
 
       {itens.length === 0 && (
@@ -158,6 +169,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
         <section className="card compra-grupo">
           <h2 className="compra-secao">
             No carrinho <span>{noCarrinho.length}</span>
+            {totalCarrinho > 0 && <span className="compra-total">{fmtBRL(totalCarrinho)}</span>}
           </h2>
           <ul className="compra-lista">
             {noCarrinho.map((i) => (

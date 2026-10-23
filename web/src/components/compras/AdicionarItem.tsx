@@ -65,7 +65,7 @@ export function AdicionarItem({ listaId, frequentes }: Props) {
           </button>
         </div>
         <details className="compra-mais">
-          <summary>Quantidade e seção</summary>
+          <summary>Quantidade, preço e seção</summary>
           <div className="compra-mais-campos">
             <input
               name="quantidade"
@@ -74,6 +74,16 @@ export function AdicionarItem({ listaId, frequentes }: Props) {
               aria-label="Quantidade"
               maxLength={30}
               autoComplete="off"
+            />
+            <input
+              name="preco"
+              type="number"
+              min="0"
+              step="0.01"
+              inputMode="decimal"
+              className="form-control"
+              placeholder="Preço em R$ (se vazio, usa o último)"
+              aria-label="Preço"
             />
             <select name="secao" className="form-control" defaultValue="" aria-label="Seção do mercado">
               <option value="">Seção: automática</option>

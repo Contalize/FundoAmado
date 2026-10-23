@@ -47,8 +47,8 @@ interface Props {
   lancamento?: Lancamento;
   // "Repetir": um lançamento antigo que só preenche o formulário (a data é hoje); é um lançamento NOVO.
   modelo?: Lancamento;
-  // Começo sugerido (ex.: fechar a compra do mercado): só a descrição e a categoria; o valor fica vazio.
-  inicial?: { descricao: string; categoriaId?: string };
+  // Começo sugerido (ex.: fechar a compra do mercado): descrição, categoria e, se houver, o valor ("123.45").
+  inicial?: { descricao: string; categoriaId?: string; valor?: string };
   submitLabel: string;
   titulo: string;
 }
@@ -119,7 +119,7 @@ export function LancamentoForm({
     lancamento?.status_pagamento ?? "Pago",
   );
   // Controlados só porque o preview das parcelas e o resumo de "Mais detalhes" precisam deles.
-  const [valor, setValor] = useState(base ? base.valor.toFixed(2) : "");
+  const [valor, setValor] = useState(base ? base.valor.toFixed(2) : (inicial?.valor ?? ""));
   const [data, setData] = useState(lancamento?.data ?? hojeSP());
   const [dataPagamento, setDataPagamento] = useState(lancamento?.data_pagamento ?? "");
   const [parcelas, setParcelas] = useState(1);

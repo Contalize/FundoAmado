@@ -5,9 +5,10 @@ type Resultado = { data: unknown; error: Erro | null };
 
 const estado = vi.hoisted(() => ({
   ctx: null as null | Record<string, unknown>,
-  leitura: { data: [], error: null } as Resultado, // resultado de um select
+  leitura: { data: [], error: null } as Resultado, // resultado de um select (padrão)
+  leituras: {} as Record<string, Resultado>, // resultado de um select específico, pelas colunas pedidas
   escrita: { data: [{ id: "x" }], error: null } as Resultado, // insert / update / delete
-  chamadas: [] as { tabela: string; op: string; arg: unknown; filtros: [string, unknown[]][] }[],
+  chamadas: [] as { tabela: string; op: string; arg: unknown; colunas: string; filtros: [string, unknown[]][] }[],
 }));
 
 vi.mock("@/lib/household", () => ({ getHouseholdContext: async () => estado.ctx }));
@@ -20,13 +21,15 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     from: (tabela: string) => {
-      const chamada = { tabela, op: "select", arg: undefined as unknown, filtros: [] as [string, unknown[]][] };
+      const chamada = { tabela, op: "select", arg: undefined as unknown, colunas: "", filtros: [] as [string, unknown[]][] };
       const proxy: unknown = new Proxy(() => {}, {
         get(_, prop: string) {
           if (prop === "then") {
             return (ok: (v: unknown) => unknown, ko: (e: unknown) => unknown) => {
               estado.chamadas.push(chamada);
-              return Promise.resolve(chamada.op === "select" ? estado.leitura : estado.escrita).then(ok, ko);
+              const resultado =
+                chamada.op === "select" ? (estado.leituras[chamada.colunas] ?? estado.leitura) : estado.escrita;
+              return Promise.resolve(resultado).then(ok, ko);
             };
           }
           if (prop === "insert" || prop === "update") {
@@ -48,7 +51,13 @@ vi.mock("@/lib/supabase/server", () => ({
               return proxy;
             };
           }
-          return () => proxy; // select, returns…
+          if (prop === "select") {
+            return (colunas: string) => {
+              chamada.colunas = colunas;
+              return proxy;
+            };
+          }
+          return () => proxy; // returns, order, limit…
         },
       });
       return proxy;
@@ -60,6 +69,7 @@ import {
   adicionarItem,
   alternarItem,
   criarLista,
+  definirPreco,
   excluirItem,
   excluirLista,
   fecharCompra,
@@ -80,6 +90,7 @@ const gravacoes = () => estado.chamadas.filter((c) => c.op !== "select");
 beforeEach(() => {
   estado.ctx = ctx;
   estado.leitura = { data: [], error: null };
+  estado.leituras = {};
   estado.escrita = { data: [{ id: "x" }], error: null };
   estado.chamadas = [];
 });
@@ -180,6 +191,76 @@ describe("adicionarItem", () => {
   });
 });
 
+describe("adicionarItem — preço", () => {
+  it("grava o preço informado (aceita vírgula)", async () => {
+    await adicionarItem(LISTA, form({ nome: "Café", preco: "18,90" }));
+    expect(gravacoes()[0].arg).toMatchObject({ preco: 18.9 });
+  });
+
+  it("preço inválido barra antes do banco", async () => {
+    // "0.004" e "999999.999" passam em Number() mas arredondam para 0 e 1.000.000: também são inválidos
+    for (const ruim of ["abc", "0", "-3", "1000000", "0.004", "999999.999"]) {
+      expect((await adicionarItem(LISTA, form({ nome: "Café", preco: ruim }))).error).toBe("Preço inválido.");
+    }
+    expect(estado.chamadas).toHaveLength(0);
+  });
+
+  it("sem preço informado, usa o último preço conhecido do item (outra grafia vale)", async () => {
+    estado.leituras["nome, preco"] = { data: [{ nome: "CAFE", preco: 18.9 }, { nome: "Leite", preco: 5 }], error: null };
+    await adicionarItem(LISTA, form({ nome: "Café" }));
+    expect(gravacoes()[0].arg).toMatchObject({ preco: 18.9 });
+  });
+
+  it("o preço informado vale mais que o histórico", async () => {
+    estado.leituras["nome, preco"] = { data: [{ nome: "Café", preco: 18.9 }], error: null };
+    await adicionarItem(LISTA, form({ nome: "Café", preco: "20" }));
+    expect(gravacoes()[0].arg).toMatchObject({ preco: 20 });
+  });
+
+  it("sem histórico, o insert nem manda a coluna preco", async () => {
+    await adicionarItem(LISTA, form({ nome: "Café" }));
+    expect(gravacoes()[0].arg).not.toHaveProperty("preco");
+  });
+
+  it("falha ao ler o histórico (ex.: antes da 0013) não impede de adicionar", async () => {
+    estado.leituras["nome, preco"] = { data: null, error: { code: "42703", message: "column preco does not exist" } };
+    const r = await adicionarItem(LISTA, form({ nome: "Café" }));
+    expect(r.error).toBeNull();
+    expect(gravacoes()[0].arg).not.toHaveProperty("preco");
+  });
+});
+
+describe("definirPreco", () => {
+  it("grava em centavos, só em item da família que não foi arquivado", async () => {
+    const r = await definirPreco(ITEM, 6.999);
+    expect(r.error).toBeNull();
+    const [c] = gravacoes();
+    expect(c).toMatchObject({ tabela: "itens_compra", op: "update", arg: { preco: 7 } });
+    expect(c.filtros).toEqual(
+      expect.arrayContaining([["id", [ITEM]], ["household_id", ["h1"]], ["arquivado_em", [null]]]),
+    );
+  });
+
+  it("null apaga o preço", async () => {
+    await definirPreco(ITEM, null);
+    expect(gravacoes()[0].arg).toEqual({ preco: null });
+  });
+
+  it("valor ou id inválido não chega ao banco", async () => {
+    expect((await definirPreco(ITEM, 0)).error).toBe("Preço inválido.");
+    expect((await definirPreco(ITEM, -2)).error).toBe("Preço inválido.");
+    expect((await definirPreco(ITEM, NaN)).error).toBe("Preço inválido.");
+    expect((await definirPreco(ITEM, 0.004)).error).toBe("Preço inválido.");
+    expect((await definirPreco("x", 5)).error).toBe("Item inválido.");
+    expect(estado.chamadas).toHaveLength(0);
+  });
+
+  it("item inexistente ou arquivado avisa para recarregar", async () => {
+    estado.escrita = { data: [], error: null };
+    expect((await definirPreco(ITEM, 5)).error).toMatch(/Recarregue/);
+  });
+});
+
 describe("alternarItem", () => {
   it("marca com data e só em item da família que não foi arquivado", async () => {
     const r = await alternarItem(ITEM, true);
@@ -262,6 +343,27 @@ describe("fecharCompra", () => {
         ["comprado_em", ["is", null]],
       ]),
     );
+  });
+
+  it("sugere o valor quando TODOS os itens do carrinho têm preço", async () => {
+    estado.escrita = { data: [{ preco: 5 }, { preco: 2.5 }], error: null };
+    await expect(fecharCompra(LISTA)).rejects.toThrow(`REDIRECT /lancamentos/novo?compra=${LISTA}&valor=7.50`);
+  });
+
+  it("não sugere total parcial: basta um item sem preço", async () => {
+    estado.escrita = { data: [{ preco: 5 }, { preco: null }], error: null };
+    await expect(fecharCompra(LISTA)).rejects.toThrow(`REDIRECT /lancamentos/novo?compra=${LISTA}`);
+    await expect(fecharCompra(LISTA)).rejects.not.toThrow("valor=");
+  });
+
+  it("antes da 0013 (linhas sem a coluna preco) fecha sem sugerir valor", async () => {
+    estado.escrita = { data: [{ id: "a" }, { id: "b" }], error: null };
+    await expect(fecharCompra(LISTA)).rejects.not.toThrow("valor=");
+  });
+
+  it("sem nenhum item comprado, não sugere valor", async () => {
+    estado.escrita = { data: [], error: null };
+    await expect(fecharCompra(LISTA)).rejects.not.toThrow("valor=");
   });
 
   it("se não conseguir arquivar, não segue para o lançamento", async () => {

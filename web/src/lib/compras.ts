@@ -83,6 +83,32 @@ export function sugerirSecao(nome: string): SecaoCompra {
   return REGRAS.find((r) => r.casa.test(n))?.secao ?? "Outros";
 }
 
+// ── Preço por item (0013) ───────────────────────────────────────
+
+const arredondar = (n: number) => Math.round(n * 100) / 100;
+
+// Preço aceito: número finito, maior que zero e abaixo de 1 milhão (o mesmo limite do CHECK do banco).
+export const precoValido = (n: unknown): n is number =>
+  typeof n === "number" && Number.isFinite(n) && n > 0 && n < 1_000_000;
+
+// Soma só os itens que têm preço (centavos exatos, sem erro de ponto flutuante).
+export function somarPrecos(itens: { preco?: number | null }[]): number {
+  return arredondar(itens.reduce((s, i) => s + (i.preco ?? 0), 0));
+}
+
+// Total só quando NENHUM item ficou sem preço: um total parcial pareceria completo e subestimaria o gasto.
+export function totalSeTodosComPreco(itens: { preco?: number | null }[]): number | null {
+  if (itens.length === 0 || itens.some((i) => i.preco == null)) return null;
+  return somarPrecos(itens);
+}
+
+// Último preço registrado para o nome (mesmo item com outra grafia conta). `historico` vem do mais novo para
+// o mais antigo.
+export function ultimoPreco(historico: { nome: string; preco?: number | null }[], nome: string): number | null {
+  const chave = normalizar(nome);
+  return historico.find((h) => h.preco != null && normalizar(h.nome) === chave)?.preco ?? null;
+}
+
 // Categoria de despesa que costuma receber o gasto do mercado: a que tem "supermercado" no nome e, na falta
 // dela, a que tem "mercado". Sem nenhuma, a pessoa escolhe no formulário.
 export function categoriaDoMercado(categorias: { id: string; nome: string }[]): string | undefined {

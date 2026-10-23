@@ -10,10 +10,10 @@ import type { Categoria, FormaPagamento, Lancamento } from "@/lib/supabase/types
 export default async function NovoLancamentoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ copiar?: string; compra?: string }>;
+  searchParams: Promise<{ copiar?: string; compra?: string; valor?: string }>;
 }) {
   const ctx = await exigirHousehold();
-  const { copiar, compra } = await searchParams;
+  const { copiar, compra, valor } = await searchParams;
 
   const supabase = await createClient();
   const [{ data: categorias }, { data: formasPagamento }, { data: projetos }, { data: contas }, { data: recentes }] =
@@ -83,6 +83,8 @@ export default async function NovoLancamentoPage({
   const inicial = lista
     ? {
         descricao: lista.nome,
+        // Soma dos preços do carrinho (só vem quando todos têm preço); só número com até 2 casas vai ao campo.
+        valor: valor && /^\d{1,9}(\.\d{1,2})?$/.test(valor) ? valor : undefined,
         categoriaId: categoriaDoMercado((categorias ?? []).filter((c) => categoriaServeTipo(c.nivel1, "Despesa"))),
       }
     : undefined;
