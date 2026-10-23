@@ -2077,3 +2077,109 @@ input[type="range"]::-webkit-slider-thumb {
   color: var(--red);
   font-weight: 600;
 }
+
+/* ── Importar extrato (/lancamentos/importar) ───────────────────── */
+.importar-arquivo {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 72px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 2px dashed var(--field-bd);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  color: var(--ink-2);
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.importar-arquivo input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.importar-arquivo:focus-within {
+  border-color: var(--teal-dk);
+  box-shadow: 0 0 0 3px rgba(67, 56, 202, 0.2);
+}
+.importar-inverter {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.importar-inverter input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  accent-color: var(--teal-dk);
+}
+.importar-inverter > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.importar-inverter small {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.importar-lista {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.importar-linha {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 8px;
+  padding: 12px;
+  border: 1px solid var(--card-bd);
+  border-radius: var(--radius-sm);
+  background: var(--card-bg);
+}
+.importar-linha.fora {
+  opacity: 0.55;
+}
+.importar-marca {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 2px;
+  accent-color: var(--teal-dk);
+}
+.importar-corpo {
+  flex: 1;
+  min-width: 0;
+}
+.importar-topo {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.importar-desc {
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.importar-valor {
+  flex: none;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.importar-valor.receita {
+  color: #047857;
+}
+.importar-categoria {
+  margin-top: 8px;
+}

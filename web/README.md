@@ -152,6 +152,18 @@ Cada item abaixo diz se precisa de migration; as que faltam o app avisa na próp
   quantidade, seção, ou remover); e **atualização sozinha** entre os celulares (a cada 15 s com a aba à vista e
   ao voltar para ela; não atualiza com a pessoa digitando ou com a folha aberta).
   Próximos degraus: lembretes e refeições (`docs/VISAO_PRODUTO.md` §3.9).
+- **Importar extrato do banco** (Extrato → Importar, `/lancamentos/importar`; fase I1) — migration **0015**
+  (aplicada em 23/10; sem ela a tela avisa que falta aplicá-la). Escolhe o arquivo **OFX** (recomendado) ou **CSV** do banco;
+  ele é lido no próprio aparelho (`src/lib/importar.ts`, funções puras e testadas: OFX em SGML ou XML, CSV com
+  `;`, `,` ou tab, cabeçalho fora da 1ª linha, crédito e débito em colunas separadas, valores como "1.234,56" ou
+  "(12,30)", datas `dd/mm/aaaa` e `aaaa-mm-dd`, Windows-1252). Mostra a **prévia**: categoria sugerida pelo
+  histórico da família para cada descrição (senão "Outros" ou "Receita - Extra", editável), linhas desmarcáveis, e
+  **o que já foi importado vem desmarcado e travado**. Para fatura de cartão (gastos positivos) há "Inverter
+  receitas e despesas". Cada linha tem uma chave (o FITID do banco, ou data+valor+descrição+ordem no arquivo),
+  única por família e por quem importou (a chave não diz de que conta o extrato veio): importar o mesmo extrato, ou um que se sobreponha ao anterior, não duplica. Se os dois têm acesso à mesma conta, importem só uma vez. Grava em
+  lotes de 200 como lançamentos pagos; **Desfazer importação** apaga só o lote (e só o que é do próprio usuário).
+  Tudo é revalidado no servidor (o navegador não é confiável). Limites: 5 MB e 1000 linhas por vez. As linhas
+  importadas entram no histórico de alterações (0010) como qualquer lançamento.
 - **Últimos 6 meses** (Início e Extrato → Análises) — sem migration. Colunas de despesas e receitas dos 6 meses que
   terminam no mês visto, com o mês atual em destaque, legenda e tabela para leitor de tela; componente único
   (`components/GraficoMeses.tsx`) e conta única (`serieMensal` em `lib/analises.ts`). No Início só aparece com ao
@@ -236,6 +248,7 @@ e-mail — fases seguintes do roteiro.
    12. `0012_lista_compras.sql` (exige a 0001; listas e itens de compras, da família toda)
    13. `0013_preco_item.sql` (exige a 0012; preço opcional por item da lista de compras)
    14. `0014_editar_item_compra.sql` (exige a 0012; permite editar nome, quantidade e seção do item)
+   15. `0015_importacao_extrato.sql` (exige a 0001; `import_chave` única por família e por quem importou, e `import_id` do lote, em `lancamentos`)
 
    Se o app responder "Could not find the table/function ... in the schema cache" depois
    de aplicar, rode `NOTIFY pgrst, 'reload schema';`. O código novo funciona antes de cada
@@ -286,7 +299,10 @@ select
   exists (select 1 from information_schema.columns
            where table_schema = 'public' and table_name = 'itens_compra'
              and column_name = 'preco')                                        as "0013 preço por item",
-  has_column_privilege('authenticated', 'public.itens_compra', 'nome', 'update') as "0014 editar item";
+  has_column_privilege('authenticated', 'public.itens_compra', 'nome', 'update') as "0014 editar item",
+  exists (select 1 from information_schema.columns
+           where table_schema = 'public' and table_name = 'lancamentos'
+             and column_name = 'import_chave')                                 as "0015 importação de extrato";
 ```
 
 ## Aplicar uma migration nova (staging → banco real)
