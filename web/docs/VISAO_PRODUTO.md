@@ -3,7 +3,7 @@
 > Documento vivo. Registra **a intenção do produto**, **o que a pesquisa encontrou** (com fonte) e **o que
 > vem a seguir**, para que nada disso dependa de memória de conversa. Criado em 08/10/2026 a partir do
 > pedido do Afonso. Plano técnico/fases: `README.md` e `PLANO_PROFISSIONALIZACAO.md` (esta pasta e a
-> anterior). Regra de ouro: **fatos têm fonte; decisões e propostas são marcadas como tal.**
+> anterior). **Navegação, telas e design:** `NAVEGACAO_E_EXPERIENCIA.md` (esta pasta). **Motor, regras e psicologia de uso:** `MOTOR_E_PSICOLOGIA.md`. **Apps de finanças (o que fazem e o que a pesquisa diz):** `PESQUISA_APPS_FINANCAS.md`. Regra de ouro: **fatos têm fonte; decisões e propostas são marcadas como tal.**
 
 ---
 
@@ -243,6 +243,49 @@ relatórios/analytics**. Dado financeiro não é "sensível" pela lei, mas é de
 > **A confirmar:** uma fonte de busca menciona a Lei 15.352/2026 (ANPD como agência reguladora); não achei
 > confirmação em fonte primária. Não depender disso até verificar.
 
+### 3.7 Psicologia do uso do dinheiro (pesquisa de 12/10/2026)
+
+> O que a pesquisa comportamental diz sobre **o que torna fácil de seguir** um app de finanças, e como isso
+> virou regra de produto: ver `MOTOR_E_PSICOLOGIA.md` §5 (princípios Ψ1–Ψ12 e a regra de cada um). Fontes em
+> §8 `[F40]`–`[F57]`. **Cuidado de leitura:** os estudos são de outros contextos (previdência nos EUA, cartões
+> de fidelidade, laboratório); valem como **hipóteses de desenho**, a medir com o uso do casal.
+
+| Tema | Achado resumido | Fonte | Força |
+|---|---|---|---|
+| Fricção e gatilho | Comportamento ocorre quando motivação, capacidade e gatilho coincidem; reduzir esforço é a alavanca mais confiável | [F40] | modelo de desenho; fonte primária não lida |
+| Padrões (defaults) | Inscrição automática elevou a participação e o padrão "grudou"; compromisso prévio com aumento futuro elevou a poupança | [F41][F42] | forte (padrões); causalidade do SMarT avaliada como baixa pelo DOL |
+| Contas mentais | Pessoas separam dinheiro em caixinhas; replicação de 2025: 11 de 17 achados sustentados | [F43] | forte, com contexto |
+| Dor de pagar | Pagar dói na hora; crédito desacopla consumo e pagamento; pagar na hora e escrever o valor fazem o gasto passado pesar mais | [F44][F45] | forte em laboratório |
+| Viés do presente / compromisso | Promessas futuras se quebram; produto de poupança com bloqueio: +81 p.p. de saldo em 12 meses (28,4% aceitaram) | [F46][F47] | boa; amostra filipina |
+| Marcos de recomeço | Comportamentos de meta sobem no início de semana, mês, semestre e após aniversário | [F48] | boa (3 estudos de campo, observacional) |
+| Gradiente e progresso dado | Esforço aumenta perto da meta; começar com progresso dado: 34% vs 19% de conclusão | [F49][F50] | moderada (fidelidade → finanças é extrapolação) |
+| Evitar a notícia ruim | Investidores consultavam menos quando o mercado ia mal | [F51] | moderada; hipótese para orçamento doméstico |
+| Limite de atenção | ~4 blocos na memória de trabalho; "escolhas demais" tem efeito médio ≈ 0 | [F52][F53] | moderada; o "4" é de memória, não de interface |
+| Planos se–então | Efeito médio d ≈ 0,65 na meta-análise | [F54] | boa; valor de fonte secundária |
+| Hábito | Mediana de 66 dias (18–254) para automatizar | [F55] | fraca/moderada: amostra pequena, autorrelato |
+| Casal e dinheiro | Desacordos financeiros foram os que mais previram divórcio entre os tipos analisados (4.574 casais) | [F56] | associação, não causa; estudo relacionado menos forte |
+| Perdas pesam mais | Aversão à perda; força discutida para perdas pequenas | [F57] | clássica; contestada nos detalhes |
+
+### 3.8 Apps de finanças: o que fazem e o que a pesquisa diz (pesquisa de 13/10/2026)
+
+> Como os apps mais relevantes fazem lançamento e planejamento, o que a pesquisa de comportamento diz sobre
+> o que funciona e onde o Fundo! pode fazer diferente: análise completa em `PESQUISA_APPS_FINANCAS.md`.
+> Fontes em §8 `[F58]`–`[F82]`. **Não há ranking verificável de usuários**; a escolha foi por relevância.
+
+| Tema | Achado resumido | Fonte | Força |
+|---|---|---|---|
+| Número central | Simplifi: renda − recorrentes − planejado − metas = "available to spend"; PocketGuard: "In My Pocket"; Monarch: **flex number** (variável como um valor, em geral média de 3 meses) | [F59][F60][F61] | prática de mercado; fontes primárias para Monarch e Simplifi |
+| Captura | Ligar ao banco + **fila de revisão** (Copilot confia só com confiança, mostra 2 opções, aprende por usuário após ~30 revisões); manual com método (YNAB, Goodbudget); no BR, notificação/SMS (Organizze, Mobills) | [F58][F62][F65][F64] | prática de mercado |
+| Cartão | Mobills: cartão com fechamento e vencimento; compra após o fechamento vai **sozinha** para a próxima fatura | [F64] | prática de mercado (parte via fornecedor) |
+| Caixinhas e regras | YNAB, Goodbudget, Monzo Pots, Nubank Caixinhas; Qapital/Digit poupam por regra | [F66][F67][F68] | prática de mercado |
+| Regra garantida × condicionada | Regras de poupança **garantidas** associadas a poupar ~1,5–3,5× mais que as condicionadas ao gasto | [F69] | associação; amostra não informada |
+| Informação móvel | Acesso móvel reduziu gasto discricionário (working paper) e **tarifas de saldo insuficiente** (revisado) | [F73][F74] | moderada |
+| Metas e lembretes | Definir meta aumentou a poupança, mais para quem menos poupava; lembretes aumentaram o cumprimento (+6%/+3 p.p. na versão anterior) | [F75][F76] | boa |
+| **Contrapeso** | Feedback exato do orçamento **pode aumentar** o gasto no fim do período; atenua: rolar a sobra, menos precisão, janelas curtas | [F77] | working paper não revisado |
+| Retenção | Dia 30 de apps financeiros ~4–12%, conforme a fonte | [F78] | relatórios de mercado; definições diferem |
+| Manual × automático | **Sem estudo confiável** que isole os dois | [F82] | desconhecido |
+| Casal | Honeydue: visibilidade por conta (completa / só valor / privada) e por transação; Splitwise: divisão e simplificação | [F70][F26] | prática de mercado |
+
 ---
 
 ## 4. Modelo de domínio proposto (**proposta — pendente de decisão**)
@@ -393,3 +436,56 @@ vem do resumo dos resultados de busca — marcado **[busca]**.
 - [F37] Guia de cookies da ANPD (18/10/2022): [Mattos Filho](https://www.mattosfilho.com.br/unico/anpd-guia-cookies-protecao-dados/), [Confidata](https://confidata.com.br/blog/cookies-rastreamento-consentimento-anpd) **[busca]**
 - [F38] Checklist de adequação (ROPA, RIPD, política, DPAs): [Confidata](https://confidata.com.br/blog/checklist-dpo-iniciante-50-itens) **[busca]**
 - [F39] Marco Civil da Internet, art. 15 (guarda de registros de acesso por 6 meses): [Modelo Inicial](https://modeloinicial.com.br/lei/27460/marco-civil-internet/art-15), [Jus](https://jus.com.br/artigos/85253/lei-geral-de-protecao-de-dados-e-dialogo-das-fontes-7-marco-civil-da-internet) **[busca]**
+
+**Psicologia do uso do dinheiro (§3.7) — consultadas em 12/10/2026.** Em todas, o conteúdo veio de **resumos
+de busca/páginas de repositório**, não do texto completo do artigo, salvo onde indicado; cifras devem ser
+conferidas no original antes de qualquer uso fora do produto.
+
+- [F40] Fogg, B.J. — Fogg Behavior Model (B = MAP; "trigger" renomeado "prompt" em *Tiny Habits*, 2019; primeira publicação 2009, Persuasive Technology): [LogRocket](https://blog.logrocket.com/ux-design/fogg-behavior-model) **[busca; fonte primária não lida]**
+- [F41] Madrian & Shea (2001), "The Power of Suggestion: Inertia in 401(k) Participation and Savings Behavior", *Quarterly Journal of Economics* 116(4):1149–1187: [NBER w7682](https://www.nber.org/papers/w7682). A observação de que o padrão pode render menos poupança total vem de uma versão anterior do artigo, citada em [Econlib](https://www.econlib.org/?p=15168) **[busca]**
+- [F42] Thaler & Benartzi (2004), "Save More Tomorrow", *Journal of Political Economy* 112(S1):S164–S187: [IDEAS](https://ideas.repec.org/a/ucp/jpolec/v112y2004is1ps164-s187.html); avaliação de evidência causal baixa: [DOL CLEAR](https://clear.dol.gov/study/save-more-tomorrow%E2%84%A2-using-behavioral-economics-increase-employee-saving-thaler-benartzi-2004) **[busca]**
+- [F43] Thaler (1999), "Mental Accounting Matters", *Journal of Behavioral Decision Making* 12:183–206: [PDF](https://people.bath.ac.uk/mnsrf/Teaching%202011/Thaler-99.pdf); replicação de 2025: [PCI Registered Reports](https://rr.peercommunityin.org/articles/rec?id=375) **[busca]**
+- [F44] Prelec & Loewenstein (1998), "The Red and the Black: Mental Accounting of Savings and Debt", *Marketing Science* 17(1):4–28: [IDEAS](https://ideas.repec.org/a/inm/ormksc/v17y1998i1p4-28.html) (resumo); dado de campo posterior (1,8 milhão de cartões): Quispe-Torreblanca et al. (2019), *Management Science* **[busca]**
+- [F45] Soman (2001), "Effects of Payment Mechanism on Spending Behavior: The Role of Rehearsal and Immediacy of Payments", *Journal of Consumer Research* 27(4):460–474: [IDEAS](https://ideas.repec.org/a/oup/jconrs/v27y2001i4p460-74.html) (resumo)
+- [F46] Laibson (1997), "Golden Eggs and Hyperbolic Discounting", *Quarterly Journal of Economics* 112(2):443–477: [Harvard DASH](https://dash.harvard.edu/bitstream/1/4481499/2/Laibson_GoldenEggs.pdf)
+- [F47] Ashraf, Karlan & Yin (2006), "Tying Odysseus to the Mast", *Quarterly Journal of Economics* 121(2):635–672: [Yale ISPS](https://isps.yale.edu/research/publications/isps06-009). O +81 p.p. vem do resumo; **não conferido nas tabelas** **[busca]**
+- [F48] Dai, Milkman & Riis (2014), "The Fresh Start Effect: Temporal Landmarks Motivate Aspirational Behavior", *Management Science* (DOI 10.1287/mnsc.2014.1901): [PDF](https://faculty.wharton.upenn.edu/wp-content/uploads/2014/06/Dai_Fresh_Start_2014_Mgmt_Sci.pdf)
+- [F49] Kivetz, Urminsky & Zheng (2006), "The Goal-Gradient Hypothesis Resurrected", *Journal of Marketing Research* 43(1):39–58: [PDF](https://business.columbia.edu/sites/default/files-efs/pubfiles/1200/goalgradient.pdf)
+- [F50] Nunes & Drèze (2006), "The Endowed Progress Effect", *Journal of Consumer Research* 32(4):504–512: [Wharton](https://knowledge.wharton.upenn.edu/?p=5630) **[busca; artigo não lido]**
+- [F51] Karlsson, Loewenstein & Seppi (2009), "The ostrich effect: Selective attention to information", *Journal of Risk and Uncertainty* 38:95–115: [PDF](https://www.cmu.edu/tepper/faculty-and-research/assets/docs/ppaper-61264983153898-ostrich-effect-1.pdf). Contraponto: estudo posterior (Gherzi & Stewart) com outra amostra viu comportamento diferente por indivíduo **[busca]**
+- [F52] Cowan (2001), "The magical number 4 in short-term memory", *Behavioral and Brain Sciences* 24(1):87–114: [PubMed](https://pubmed.ncbi.nlm.nih.gov/11515286/)
+- [F53] Scheibehenne, Greifeneder & Todd (2010), "Can There Ever Be Too Many Options?", *Journal of Consumer Research* 37(3):409–425: [Basel](https://edoc.unibas.ch/48789)
+- [F54] Gollwitzer (1999), "Implementation Intentions: Strong Effects of Simple Plans", *American Psychologist* 54:493–503: [PDF](https://www.socmot.uni-konstanz.de/sites/default/files/99_Gollwitzer_Implementation_Intentions.pdf); meta-análise Gollwitzer & Sheeran (2006), *Advances in Experimental Social Psychology*, pp. 69–119, d = 0,65 **[busca; capítulo não lido]**
+- [F55] Lally et al. (2010), "How are habits formed", *European Journal of Social Psychology* 40:998–1009: [BPS Research Digest](https://bps.org.uk/research-digest/how-form-habit) **[busca]** (96 voluntários; 66 dias vale só para os que se ajustaram ao modelo)
+- [F56] Dew, Britt & Huston (2012), "Examining the Relationship Between Financial Issues and Divorce", *Family Relations* 61:615–628: [BYU ScholarsArchive](https://scholarsarchive.byu.edu/facpub/4526). Contraponto: Britt & Huston (2012), *Journal of Family and Economic Issues* **[busca]**
+- [F57] Kahneman & Tversky (1979), "Prospect Theory: An Analysis of Decision under Risk", *Econometrica* 47(2):263–292: [Econometric Society](https://www.econometricsociety.org/publications/econometrica/1979/03/01/prospect-theory-analysis-decision-under-risk); discussão sobre perdas pequenas: [Jason Collins](https://www.jasoncollins.blog/posts/kahneman-and-tverskys-debatable-loss-aversion-assumption) **[busca]**
+
+**Apps de finanças e pesquisa sobre seu efeito (§3.8) — consultadas em 13/10/2026.** Conteúdo de produto vem,
+na maioria, de resenhas e páginas de terceiros (marcadas **[busca]**); preços e recursos mudam. Onde há
+página oficial lida, está indicado.
+
+- [F58] YNAB — método e glossário (página oficial; hoje o método aparece como "para que serve este dinheiro?" e as alegações de resultado **não citam fonte**): [YNAB](https://www.ynab.com/ynab-four-rules-budgeting), [Glossário](https://support.ynab.com/en_us/ynab-glossary-a-guide-BJd80SORq.md)
+- [F59] Monarch — flex × categoria (página oficial lida): [Monarch](https://www.monarch.com/flex-vs-category-budgeting-how-to-choose-whats-right-for-you); revisão/recorrentes: [Experian](https://experian.com/blogs/ask-experian/monarch-money-review/) **[busca]**
+- [F60] Simplifi (Quicken) — Spending Plan / Available to Spend (página oficial lida): [Quicken](https://www.quicken.com/blog/simplifi-spending-plan-better-than-budgeting/)
+- [F61] PocketGuard — In My Pocket: [The Penny Hoarder](https://www.thepennyhoarder.com/budgeting/pocketguard-review/) **[busca]**
+- [F62] Copilot — Intelligence e revisão (ajuda oficial): [Copilot](https://help.copilot.money/en/articles/8182433-copilot-intelligence-for-spending)
+- [F63] Mint — encerramento em 01/01/2024, ~3,6 milhões de usuários ativos em 2021 (Bloomberg), orçamentos e categorias não migraram: [CNBC](https://www.cnbc.com/2023/11/07/budgeting-app-mint-is-shutting-down-users-are-disappointed.html) **[busca]**
+- [F64] Mobills — lançamento, cartão (fechamento → próxima fatura), planejamento: [Canaltech](https://canaltech.com.br/apps/organizze-ou-mobills-qual-aplicativo-melhor-para-controlar-gastos/), [Mobills](https://www.mobills.com.br/blog/mobills/como-utilizar-o-mobills/); Open Finance (material do fornecedor): [Belvo](https://go.belvo.com/hubfs/Mobills_Case_Study_PT_v3.pdf) **[busca]**
+- [F65] Organizze — lançamento, importação de notificações/SMS: [Tecnoblog](https://tecnoblog.net/responde/controle-financeiro-organizze/), [Canaltech](https://canaltech.com.br/apps/organizze-ou-mobills-qual-aplicativo-melhor-para-controlar-gastos/) **[busca; fontes antigas]**
+- [F66] Nubank — Caixinhas e Dinheiro Guardado: [Olhar Digital](https://olhardigital.com.br/2022/12/13/tira-duvidas/o-que-sao-e-como-funcionam-as-caixinhas-do-nubank/) **[busca]**
+- [F67] Monzo — Pots, round-ups, insights, notificações instantâneas: [Monzo](https://monzo.com/en-es/features/money-management) **[busca; varia por país]**
+- [F68] Qapital — regras (round-up, valor fixo, "gastou menos que o orçamento"): [Qapital](https://blog.qapital.com/save-money-qapital-rules); Digit (algoritmo proprietário): [XY Planning](https://www.xyplanningnetwork.com/digit-review/) **[busca]**
+- [F69] CFPB — "Consumer savings app strategies and savings outcomes" (dados do Qapital; regras garantidas × condicionadas; associação): [CFPB](https://www.consumerfinance.gov/data-research/research-reports/consumer-savings-app-strategies-and-savings-outcomes/) (página lida; relatório completo não lido)
+- [F70] Honeydue — visibilidade por conta/transação, lembretes, chat: [Experian](https://www.experian.com/blogs/ask-experian/honeydue-app-review/) **[busca]**
+- [F71] Goodbudget — envelopes, manual no grátis: [Experian](https://stg1.experian.com/blogs/ask-experian/goodbudget-budgeting-app-review/) **[busca; limites do plano divergem]**
+- [F72] Cleo — modos "roast"/"hype", sequências e aversão à perda (equipe da própria empresa): [Cleo](https://web.meetcleo.com/blog/master-money-management-with-a-free-budget-app) **[busca; sem dado independente de engajamento]**
+- [F73] Levi & Benartzi (2020), "Mind the App: Mobile Access to Financial Information and Consumer Behavior", working paper: [SSRN 3557689](https://ssrn.com/abstract=3557689) **[busca; não revisado]**
+- [F74] Carlin, Olafsson & Pagel (2023), "Mobile Apps and Financial Decision Making", *Review of Finance* 27(3):977–996 (DOI 10.1093/rof/rfac040): [Columbia](https://business.columbia.edu/faculty/research/mobile-apps-and-financial-decision-making)
+- [F75] Gargano & Rossi (2024), "Goal Setting and Saving in the FinTech Era", *Journal of Finance* 79(3):1931–1976 (DOI 10.1111/jofi.13339) **[busca; resumo via base acadêmica, texto não lido]**
+- [F76] Karlan, McConnell, Mullainathan & Zinman (2016), "Getting to the Top of Mind: How Reminders Increase Saving", *Management Science* (DOI 10.1287/mnsc.2015.2296): [INFORMS](https://pubsonline.informs.org/doi/fpi/10.1287/mnsc.2015.2296); números da versão anterior: [NBER](https://www.nber.org/bah/2010no3/do-reminders-increase-saving)
+- [F77] Ghosh & Huang (2020), "Dynamic Budget Monitoring: When Access to Budget Feedback Leads to Increase in Spending", working paper: [PDF](https://cepr.org/system/files/2022-08/Dynamic%20Budget%20Monitoring%20-%20When%20Access%20to%20Budget%20Feedback%20Leads%20to%20Increase%20in%20Spending%20-%20Anastasiya%20Pocheptsova%20Ghosh%20%26%20Liang%20Huang.pdf) **[busca; texto não lido, versão de periódico não confirmada]**
+- [F78] Retenção de apps financeiros: [Business of Apps (AppsFlyer)](https://businessofapps.com/?p=98027), [Braze](https://www.braze.com/resources/articles/mobile-app-retention) **[busca; definições diferem; relatórios primários não lidos]**
+- [F79] Banco Central do Brasil, pesquisa "O Brasileiro e sua Relação com o Dinheiro" (Pix 76,4%, débito 69,1%, dinheiro 68,9%, crédito 51,6% **das pessoas**, não dos valores): via imprensa **[busca; veículo e ano a confirmar]**
+- [F80] Atalhos do iOS — automação "Transação" (valor, comerciante, cartão; relato de falha no iOS 18): [Apple Developer Forums](https://developer.apple.com/forums/thread/758053), [iDropNews](https://www.idropnews.com/ios-17/this-new-ios-17-shortcut-will-help-you-keep-track-of-your-spending/197589/); Apple Pay no Brasil: [Tecnoblog (Nubank)](https://tecnoblog.net/noticias/nubank-libera-pagamentos-via-apple-pay-veja-como-ativar-no-iphone/), [MacMagazine (Inter)](https://macmagazine.com.br/post/2021/03/01/banco-inter-ganhara-compatibilidade-com-o-apple-pay-amanha/) **[busca]**
+- [F81] Uso de apps de controle financeiro no Brasil (Serasa/Opinion Box: 17% no RJ; estudo acadêmico: uso baixo; GuiaBolso "4,5 milhões" e Mobills "300 mil avaliações" em fontes não primárias): [Monitor Mercantil](https://monitormercantil.com.br/morador-do-rio-e-o-que-mais-usa-apps-de-financas-pessoais/) **[busca]**
+- [F82] Zhang (2024), tese (UW-Madison) sobre rastreio de gastos como autorregulação: [PDF](https://asset.library.wisc.edu/1711.dl/63XZYPDLKMY638S/R/file-908a3.pdf) **[busca; achado não conferido]**
