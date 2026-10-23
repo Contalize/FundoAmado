@@ -1,3 +1,5 @@
+import type { SecaoCompra } from "@/lib/compras";
+
 export type ResponsavelTipo = "member" | "casal";
 export type TipoLancamento = "Despesa" | "Receita";
 export type StatusPagamento = "Pago" | "A Pagar";
@@ -218,6 +220,28 @@ export interface Tarefa {
   status: StatusTarefa;
   aguardando_de: string | null;
   concluida_em: string | null;
+  created_by: string;
+  created_at: string;
+}
+
+// ── Lista de compras (0012) ─────────────────────────────────────
+export interface ListaCompras {
+  id: string;
+  household_id: string;
+  nome: string;
+  created_by: string;
+  created_at: string;
+}
+
+export interface ItemCompra {
+  id: string;
+  household_id: string;
+  lista_id: string;
+  nome: string;
+  quantidade: string | null;
+  secao: SecaoCompra;
+  comprado_em: string | null;
+  arquivado_em: string | null;
   created_by: string;
   created_at: string;
 }

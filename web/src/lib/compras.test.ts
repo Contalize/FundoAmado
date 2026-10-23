@@ -1,0 +1,135 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import {
+  agruparPorSecao,
+  categoriaDoMercado,
+  ehSecao,
+  itensFrequentes,
+  normalizar,
+  SECOES,
+  sugerirSecao,
+  type ItemDeHistorico,
+} from "./compras";
+
+describe("normalizar", () => {
+  it("tira acento, caixa e espaço sobrando", () => {
+    expect(normalizar("  Água   Sanitária ")).toBe("agua sanitaria");
+  });
+});
+
+describe("sugerirSecao", () => {
+  it.each([
+    ["Leite", "Frios e laticínios"],
+    ["tomates", "Hortifruti"],
+    ["Banana prata", "Hortifruti"],
+    ["Ovos", "Hortifruti"],
+    ["papel higiênico", "Higiene"],
+    ["Água sanitária", "Limpeza"],
+    ["água", "Bebidas"],
+    ["Pão de queijo", "Padaria"],
+    ["Arroz", "Mercearia"],
+    ["Frango", "Açougue e peixes"],
+    ["ração do gato", "Pet"],
+    ["creme dental", "Higiene"],
+    ["creme de leite", "Frios e laticínios"],
+  ])("%s → %s", (nome, secao) => {
+    expect(sugerirSecao(nome)).toBe(secao);
+  });
+
+  it("palavra inteira: 'sal' não pega 'salsicha' nem 'salada'", () => {
+    expect(sugerirSecao("Sal")).toBe("Mercearia");
+    expect(sugerirSecao("Salsicha")).toBe("Frios e laticínios");
+    expect(sugerirSecao("Salada pronta")).toBe("Outros");
+  });
+
+  it("o que não reconhece vai para Outros", () => {
+    expect(sugerirSecao("Pilha AA")).toBe("Outros");
+    expect(sugerirSecao("")).toBe("Outros");
+  });
+
+  it("toda seção sugerida existe na lista de seções", () => {
+    for (const nome of ["leite", "arroz", "sabonete", "racao", "cerveja", "pao", "alface", "carne", "x"]) {
+      expect(SECOES).toContain(sugerirSecao(nome));
+    }
+  });
+});
+
+describe("SECOES × migration 0012", () => {
+  it("o CHECK de itens_compra.secao tem as mesmas seções, na mesma ordem", () => {
+    const sql = readFileSync(new URL("../../supabase/migrations/0012_lista_compras.sql", import.meta.url), "utf8");
+    const bloco = sql.match(/secao in \(([^)]*)\)/)?.[1] ?? "";
+    const doBanco = [...bloco.matchAll(/'([^']+)'/g)].map((m) => m[1]);
+    expect(doBanco).toEqual([...SECOES]);
+  });
+});
+
+describe("categoriaDoMercado", () => {
+  const cat = (id: string, nome: string) => ({ id, nome });
+
+  it("prefere 'supermercado' a 'mercado' e ignora acento e caixa", () => {
+    const cats = [cat("1", "Alimentação - Restaurante"), cat("2", "Mercado livre"), cat("3", "Alimentação - SUPERMERCADO")];
+    expect(categoriaDoMercado(cats)).toBe("3");
+  });
+
+  it("cai em 'mercado' e, sem nenhuma, em nada", () => {
+    expect(categoriaDoMercado([cat("1", "Casa - Mercado")])).toBe("1");
+    expect(categoriaDoMercado([cat("1", "Lazer")])).toBeUndefined();
+    expect(categoriaDoMercado([])).toBeUndefined();
+  });
+});
+
+describe("ehSecao", () => {
+  it("aceita só seção da lista", () => {
+    expect(ehSecao("Padaria")).toBe(true);
+    expect(ehSecao("padaria")).toBe(false);
+    expect(ehSecao(undefined)).toBe(false);
+  });
+});
+
+describe("agruparPorSecao", () => {
+  it("segue a ordem do corredor, esconde seção vazia e mantém a ordem de inclusão", () => {
+    const itens = [
+      { id: 1, secao: "Bebidas" as const },
+      { id: 2, secao: "Hortifruti" as const },
+      { id: 3, secao: "Bebidas" as const },
+    ];
+    expect(agruparPorSecao(itens)).toEqual([
+      { secao: "Hortifruti", itens: [itens[1]] },
+      { secao: "Bebidas", itens: [itens[0], itens[2]] },
+    ]);
+  });
+
+  it("lista vazia → nenhum grupo", () => {
+    expect(agruparPorSecao([])).toEqual([]);
+  });
+});
+
+describe("itensFrequentes", () => {
+  const h = (nome: string, secao: ItemDeHistorico["secao"] = "Mercearia"): ItemDeHistorico => ({ nome, secao });
+
+  it("só itens repetidos, do mais para o menos frequente", () => {
+    const historico = [h("Café"), h("Leite", "Frios e laticínios"), h("leite"), h("Leite"), h("Café"), h("Sal")];
+    expect(itensFrequentes(historico, []).map((i) => i.nome)).toEqual(["Leite", "Café"]);
+  });
+
+  it("junta grafias do mesmo item e mostra a do uso mais recente", () => {
+    const historico = [h("água sanitária", "Limpeza"), h("Agua Sanitaria", "Limpeza")];
+    expect(itensFrequentes(historico, [])).toEqual([h("água sanitária", "Limpeza")]);
+  });
+
+  it("não sugere o que já está na lista", () => {
+    const historico = [h("Café"), h("café"), h("Arroz"), h("arroz")];
+    expect(itensFrequentes(historico, ["CAFÉ"]).map((i) => i.nome)).toEqual(["Arroz"]);
+  });
+
+  it("empate: o mais recente primeiro; respeita o máximo e o mínimo", () => {
+    const historico = [h("B"), h("A"), h("B"), h("A"), h("C")];
+    expect(itensFrequentes(historico, []).map((i) => i.nome)).toEqual(["B", "A"]);
+    expect(itensFrequentes(historico, [], { max: 1 }).map((i) => i.nome)).toEqual(["B"]);
+    expect(itensFrequentes(historico, [], { minimo: 1 }).map((i) => i.nome)).toEqual(["B", "A", "C"]);
+  });
+
+  it("histórico vazio → nada", () => {
+    expect(itensFrequentes([], [])).toEqual([]);
+  });
+});

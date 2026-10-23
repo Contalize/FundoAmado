@@ -658,7 +658,8 @@ input[type="range"]::-webkit-slider-thumb {
 .chip:active {
   transform: scale(0.97);
 }
-.chip[aria-pressed="true"] {
+.chip[aria-pressed="true"],
+.chip[aria-current="true"] {
   background: #e0e7ff;
   border-color: var(--teal-dk);
   box-shadow: inset 0 0 0 1px var(--teal-dk);
@@ -1842,4 +1843,166 @@ input[type="range"]::-webkit-slider-thumb {
 .linha-erro {
   flex: 1 1 100%;
   margin: 4px 0 0;
+}
+
+/* ── Lista de compras (/compras) ─────────────────────────────────── */
+.compra-listas {
+  margin-bottom: 12px;
+}
+.compra-listas .chip {
+  text-decoration: none;
+}
+.compra-add-linha {
+  display: flex;
+  gap: 8px;
+}
+.compra-add-linha .form-control {
+  flex: 1;
+  min-width: 0;
+}
+.compra-add-btn {
+  flex: none;
+  width: 48px;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--teal-dk);
+  color: #fff;
+  cursor: pointer;
+}
+.compra-add-btn:active {
+  transform: scale(0.95);
+}
+.compra-mais {
+  margin-top: 10px;
+}
+.compra-mais summary {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+  cursor: pointer;
+  display: list-item;
+  list-style-position: inside;
+  padding: 6px 0;
+}
+.compra-mais-campos {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+.compra-frequentes {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--card-bd);
+}
+.compra-frequentes-titulo {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-3);
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+}
+.compra-resumo {
+  margin: 4px 4px 10px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.compra-secao {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-3);
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+}
+.compra-secao span {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+/* Seções lado a lado quando há espaço (computador); no celular, uma coluna. */
+.compra-secoes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  column-gap: 12px;
+  align-items: start;
+}
+.compra-lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.compra-item {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--card-bd);
+}
+.compra-item:last-child {
+  border-bottom: none;
+}
+.compra-check {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+}
+.compra-box {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--field-bd);
+  border-radius: 8px;
+  background: #fff;
+  color: #fff;
+}
+.compra-check[aria-checked="true"] .compra-box {
+  background: var(--casal);
+  border-color: var(--casal);
+}
+.compra-nome {
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.compra-qtd {
+  font-weight: 500;
+  color: var(--ink-3);
+}
+.compra-item.feito .compra-nome {
+  color: var(--ink-3);
+  text-decoration: line-through;
+}
+.compra-remover {
+  flex: none;
+  width: 44px;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.compra-remover:hover {
+  color: var(--red);
 }

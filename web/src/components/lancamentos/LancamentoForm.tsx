@@ -47,6 +47,8 @@ interface Props {
   lancamento?: Lancamento;
   // "Repetir": um lançamento antigo que só preenche o formulário (a data é hoje); é um lançamento NOVO.
   modelo?: Lancamento;
+  // Começo sugerido (ex.: fechar a compra do mercado): só a descrição e a categoria; o valor fica vazio.
+  inicial?: { descricao: string; categoriaId?: string };
   submitLabel: string;
   titulo: string;
 }
@@ -86,6 +88,7 @@ export function LancamentoForm({
   action,
   lancamento,
   modelo,
+  inicial,
   submitLabel,
   titulo,
 }: Props) {
@@ -120,14 +123,14 @@ export function LancamentoForm({
   const [data, setData] = useState(lancamento?.data ?? hojeSP());
   const [dataPagamento, setDataPagamento] = useState(lancamento?.data_pagamento ?? "");
   const [parcelas, setParcelas] = useState(1);
-  const [categoriaId, setCategoriaId] = useState(base?.categoria_id ?? "");
+  const [categoriaId, setCategoriaId] = useState(base?.categoria_id ?? inicial?.categoriaId ?? "");
   const [projetoEscolhido, setProjetoEscolhido] = useState(base?.projeto_id ?? "");
   const [contaEscolhida, setContaEscolhida] = useState(base?.conta_id ?? "");
   const [semCategoria, setSemCategoria] = useState(false);
   const [semForma, setSemForma] = useState(false);
   // Sugestão pela descrição só vale enquanto ninguém escolheu a categoria à mão (ao editar, a
   // categoria que já está gravada conta como escolhida).
-  const [categoriaTocada, setCategoriaTocada] = useState(!!base);
+  const [categoriaTocada, setCategoriaTocada] = useState(!!base || !!inicial?.categoriaId);
   const [categoriaDoHistorico, setCategoriaDoHistorico] = useState(false);
   // Ao editar o usuário veio mexer em algum detalhe: já abre.
   const [detalhesAbertos, setDetalhesAbertos] = useState(!!lancamento);
@@ -299,7 +302,7 @@ export function LancamentoForm({
             type="text"
             className="form-control"
             placeholder="Ex: Supermercado, aluguel..."
-            defaultValue={base?.descricao}
+            defaultValue={base?.descricao ?? inicial?.descricao}
             onBlur={(ev) => sugerirCategoria(ev.target.value)}
             required
             maxLength={180}

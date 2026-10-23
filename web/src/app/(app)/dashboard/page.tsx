@@ -12,6 +12,7 @@ import {
   PiggyBank,
   Plus,
   Repeat,
+  ShoppingCart,
   User,
   Users,
 } from "lucide-react";
@@ -108,6 +109,7 @@ export default async function DashboardPage({
     resFuturos,
     resHistoricoReceitas,
     resPulados,
+    resCompras,
   ] = await Promise.all([
     supabase
       .from("lancamentos")
@@ -219,6 +221,13 @@ export default async function DashboardPage({
       .eq("household_id", ctx.householdId)
       .eq("competencia", inicio)
       .returns<{ recorrente_id: string }[]>(),
+    // Itens ainda a comprar nas listas de compras (0012): só a contagem. Antes dela a consulta falha e o card some.
+    supabase
+      .from("itens_compra")
+      .select("id", { count: "exact", head: true })
+      .eq("household_id", ctx.householdId)
+      .is("comprado_em", null)
+      .is("arquivado_em", null),
   ]);
 
   const categoriaPorId = new Map(unwrap(resCategorias).map((c) => [c.id, c]));
@@ -252,6 +261,8 @@ export default async function DashboardPage({
 
   const vencimentos = unwrap(resVencimentos);
   const tarefasSemana = unwrap(resTarefasSemana);
+  // Uma tabela auxiliar nunca derruba o Início: qualquer falha na leitura (ex.: antes da 0012) esconde o card.
+  const itensAComprar = resCompras.error ? 0 : (resCompras.count ?? 0);
 
   const projetosAtivos = unwrap(resProjetosAtivos);
   const gastoPorProjeto = new Map<string, number>();
@@ -640,6 +651,19 @@ export default async function DashboardPage({
           ))}
           <Link href="/tarefas" className="card-link">
             Ver todas as tarefas <ArrowRight size={16} aria-hidden />
+          </Link>
+        </div>
+      )}
+
+      {itensAComprar > 0 && (
+        <div className="card">
+          <div className="card-title">
+            <ShoppingCart size={18} aria-hidden />
+            Lista de compras
+            <span className="card-title-extra">{itensAComprar === 1 ? "1 item" : `${itensAComprar} itens`}</span>
+          </div>
+          <Link href="/compras" className="card-link">
+            Abrir a lista <ArrowRight size={16} aria-hidden />
           </Link>
         </div>
       )}

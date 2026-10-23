@@ -1,0 +1,134 @@
+// Lista de compras (migration 0012). Lógica pura: seção do item, agrupamento e sugestões.
+
+// Ordem do corredor: é a ordem em que as seções aparecem na tela. A mesma lista está no CHECK de
+// itens_compra.secao (0012): mudou uma, muda a outra.
+export const SECOES = [
+  "Hortifruti",
+  "Padaria",
+  "Açougue e peixes",
+  "Frios e laticínios",
+  "Mercearia",
+  "Bebidas",
+  "Limpeza",
+  "Higiene",
+  "Pet",
+  "Outros",
+] as const;
+export type SecaoCompra = (typeof SECOES)[number];
+
+export const ehSecao = (valor: unknown): valor is SecaoCompra =>
+  typeof valor === "string" && (SECOES as readonly string[]).includes(valor);
+
+// Sem acento, minúsculas, espaço simples: "Água  Sanitária" e "agua sanitaria" são o mesmo item.
+export const normalizar = (nome: string): string =>
+  nome
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+
+// Palavras que levam o item a uma seção (já sem acento). Casam a palavra inteira, com plural "s"/"es":
+// "tomates" é Hortifruti, mas "sal" não casa com "salsicha". A ordem das chaves é a da checagem: o mais
+// específico vem antes ("agua sanitaria" é Limpeza, "agua" é Bebidas; "pao de queijo" é Padaria).
+const PALAVRAS: Record<Exclude<SecaoCompra, "Outros">, string[]> = {
+  Pet: ["racao", "areia de gato", "areia higienica"],
+  Limpeza: [
+    "detergente", "sabao", "amaciante", "desinfetante", "agua sanitaria", "alvejante", "esponja",
+    "saco de lixo", "multiuso", "limpador", "papel toalha", "guardanapo", "flanela", "vassoura", "rodo",
+    "lava roupa", "lava loucas",
+  ],
+  Higiene: [
+    "sabonete", "shampoo", "condicionador", "creme dental", "pasta de dente", "escova de dente",
+    "fio dental", "desodorante", "papel higienico", "absorvente", "fralda", "cotonete", "algodao",
+    "lenco umedecido", "barbeador", "enxaguante",
+  ],
+  Bebidas: [
+    "agua", "refrigerante", "suco", "cerveja", "vinho", "cha", "energetico", "vodka", "whisky", "gin",
+    "agua de coco",
+  ],
+  Padaria: ["pao", "bisnaguinha", "bolo", "torrada", "croissant", "rosca"],
+  "Açougue e peixes": [
+    "carne", "frango", "linguica", "bife", "picanha", "patinho", "acem", "costela", "peixe", "salmao",
+    "tilapia", "camarao", "hamburguer", "file", "coxa", "sobrecoxa",
+  ],
+  "Frios e laticínios": [
+    "leite", "queijo", "mussarela", "presunto", "iogurte", "manteiga", "margarina", "requeijao",
+    "creme de leite", "nata", "salsicha", "mortadela", "peito de peru", "bacon", "cream cheese", "ricota",
+  ],
+  Hortifruti: [
+    "alface", "tomate", "cebola", "alho", "batata", "cenoura", "banana", "maca", "laranja", "limao",
+    "abacate", "mamao", "melancia", "abacaxi", "uva", "morango", "pera", "manga", "couve", "brocolis",
+    "pepino", "abobrinha", "pimentao", "cheiro verde", "salsinha", "coentro", "ovo", "fruta", "verdura",
+    "legume",
+  ],
+  Mercearia: [
+    "arroz", "feijao", "macarrao", "massa", "molho", "extrato de tomate", "oleo", "azeite", "sal",
+    "acucar", "farinha", "cafe", "biscoito", "bolacha", "cereal", "aveia", "granola", "atum", "sardinha",
+    "milho", "ervilha", "vinagre", "tempero", "maionese", "ketchup", "mostarda", "chocolate",
+    "achocolatado", "gelatina", "fermento", "pipoca", "salgadinho", "geleia", "mel",
+  ],
+};
+
+const REGRAS = (Object.entries(PALAVRAS) as [Exclude<SecaoCompra, "Outros">, string[]][]).map(
+  ([secao, chaves]) => ({
+    secao,
+    casa: new RegExp(`(^| )(${chaves.join("|")})(s|es)?( |$)`),
+  }),
+);
+
+// Sugere a seção pelo nome; o que não reconhece vai para "Outros" (a pessoa pode escolher na hora).
+export function sugerirSecao(nome: string): SecaoCompra {
+  const n = normalizar(nome);
+  return REGRAS.find((r) => r.casa.test(n))?.secao ?? "Outros";
+}
+
+// Categoria de despesa que costuma receber o gasto do mercado: a que tem "supermercado" no nome e, na falta
+// dela, a que tem "mercado". Sem nenhuma, a pessoa escolhe no formulário.
+export function categoriaDoMercado(categorias: { id: string; nome: string }[]): string | undefined {
+  const normalizadas = categorias.map((c) => ({ id: c.id, nome: normalizar(c.nome) }));
+  return (
+    normalizadas.find((c) => c.nome.includes("supermercado")) ?? normalizadas.find((c) => c.nome.includes("mercado"))
+  )?.id;
+}
+
+interface ComSecao {
+  secao: SecaoCompra;
+}
+
+// Itens agrupados por seção, na ordem do corredor; seção sem item não aparece. Dentro dela, a ordem
+// recebida (a de inclusão) se mantém.
+export function agruparPorSecao<T extends ComSecao>(itens: T[]): { secao: SecaoCompra; itens: T[] }[] {
+  return SECOES.map((secao) => ({ secao, itens: itens.filter((i) => i.secao === secao) })).filter(
+    (g) => g.itens.length > 0,
+  );
+}
+
+export interface ItemDeHistorico {
+  nome: string;
+  secao: SecaoCompra;
+}
+
+// Itens que já foram à lista ao menos `minimo` vezes e não estão nela agora, do mais para o menos
+// repetido (empate: o mais recente). `historico` vem do mais novo para o mais antigo; o nome e a seção
+// exibidos são os do uso mais recente.
+export function itensFrequentes(
+  historico: ItemDeHistorico[],
+  naLista: string[],
+  { minimo = 2, max = 12 }: { minimo?: number; max?: number } = {},
+): ItemDeHistorico[] {
+  const presentes = new Set(naLista.map(normalizar));
+  const contagem = new Map<string, { item: ItemDeHistorico; vezes: number; recencia: number }>();
+  historico.forEach((h, i) => {
+    const chave = normalizar(h.nome);
+    if (!chave || presentes.has(chave)) return;
+    const atual = contagem.get(chave);
+    if (atual) atual.vezes += 1;
+    else contagem.set(chave, { item: h, vezes: 1, recencia: i });
+  });
+  return [...contagem.values()]
+    .filter((c) => c.vezes >= minimo)
+    .sort((a, b) => b.vezes - a.vezes || a.recencia - b.recencia)
+    .slice(0, max)
+    .map((c) => c.item);
+}

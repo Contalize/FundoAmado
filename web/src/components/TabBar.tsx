@@ -7,9 +7,9 @@ import { LayoutDashboard, Receipt, FolderKanban, Calendar, Plus, type LucideIcon
 import { ehTelaDeFluxo, periodoDaUrl } from "@/lib/navegacao";
 
 // Duas abas de cada lado do "+": o menu fica simétrico e cada aba tem ~70px num celular de 360px.
-// Tarefas não tem aba própria: vive dentro de Projetos (ver AbasProjetos), por isso `tambem`.
+// Tarefas e Compras não têm aba própria: vivem dentro de Projetos (ver AbasProjetos), por isso `tambem`.
 // `periodo`: a tela filtra por mês/ano, então o link leva o mês que a pessoa estava vendo.
-type Aba = { href: string; label: string; icon: LucideIcon; tambem?: string; periodo?: boolean };
+type Aba = { href: string; label: string; icon: LucideIcon; tambem?: string[]; periodo?: boolean };
 type Periodo = { mes: number; ano: number };
 
 const ESQUERDA: Aba[] = [
@@ -19,12 +19,12 @@ const ESQUERDA: Aba[] = [
 
 const DIREITA: Aba[] = [
   { href: "/orcamento", label: "Planejar", icon: Calendar, periodo: true },
-  { href: "/projetos", label: "Projetos", icon: FolderKanban, tambem: "/tarefas" },
+  { href: "/projetos", label: "Projetos", icon: FolderKanban, tambem: ["/tarefas", "/compras"] },
 ];
 
 function TabLink({ aba, pathname, periodo }: { aba: Aba; pathname: string; periodo: Periodo | null }) {
   const Icon = aba.icon;
-  const active = pathname.startsWith(aba.href) || (!!aba.tambem && pathname.startsWith(aba.tambem));
+  const active = pathname.startsWith(aba.href) || !!aba.tambem?.some((p) => pathname.startsWith(p));
   const href = aba.periodo && periodo ? `${aba.href}?mes=${periodo.mes}&ano=${periodo.ano}` : aba.href;
   return (
     <Link

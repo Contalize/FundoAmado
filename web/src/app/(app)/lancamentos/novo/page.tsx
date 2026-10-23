@@ -1,7 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
 import { ehUuid } from "@/lib/form";
-import { sugestoesDeCategoria, sugestoesDeTexto } from "@/lib/lancamentos";
+import { categoriaDoMercado } from "@/lib/compras";
+import { categoriaServeTipo, sugestoesDeCategoria, sugestoesDeTexto } from "@/lib/lancamentos";
 import { LancamentoForm, type ContaOpcao, type ProjetoOpcao } from "@/components/lancamentos/LancamentoForm";
 import { criarLancamento } from "../actions";
 import type { Categoria, FormaPagamento, Lancamento } from "@/lib/supabase/types";
@@ -9,10 +10,10 @@ import type { Categoria, FormaPagamento, Lancamento } from "@/lib/supabase/types
 export default async function NovoLancamentoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ copiar?: string }>;
+  searchParams: Promise<{ copiar?: string; compra?: string }>;
 }) {
   const ctx = await exigirHousehold();
-  const { copiar } = await searchParams;
+  const { copiar, compra } = await searchParams;
 
   const supabase = await createClient();
   const [{ data: categorias }, { data: formasPagamento }, { data: projetos }, { data: contas }, { data: recentes }] =
@@ -67,6 +68,25 @@ export default async function NovoLancamentoPage({
       ).data
     : null;
 
+  // "Fechar a compra" (/compras): ?compra=<lista> começa o lançamento com o nome da lista e a categoria do
+  // mercado. Antes da 0012 a tabela não existe: a consulta devolve nada e o formulário abre em branco.
+  const lista = ehUuid(compra)
+    ? (
+        await supabase
+          .from("listas_compras")
+          .select("nome")
+          .eq("id", compra)
+          .eq("household_id", ctx.householdId)
+          .maybeSingle<{ nome: string }>()
+      ).data
+    : null;
+  const inicial = lista
+    ? {
+        descricao: lista.nome,
+        categoriaId: categoriaDoMercado((categorias ?? []).filter((c) => categoriaServeTipo(c.nivel1, "Despesa"))),
+      }
+    : undefined;
+
   return (
     <LancamentoForm
       categorias={categorias ?? []}
@@ -80,8 +100,9 @@ export default async function NovoLancamentoPage({
       sugestoesCategoria={sugestoesDeCategoria(recentes ?? [])}
       action={criarLancamento}
       modelo={modelo ?? undefined}
+      inicial={inicial}
       submitLabel="Salvar lançamento"
-      titulo={modelo ? "Repetir lançamento" : "Novo lançamento"}
+      titulo={modelo ? "Repetir lançamento" : inicial ? "Fechar a compra" : "Novo lançamento"}
     />
   );
 }
