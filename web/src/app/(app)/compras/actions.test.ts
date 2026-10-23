@@ -45,7 +45,7 @@ vi.mock("@/lib/supabase/server", () => ({
               return proxy;
             };
           }
-          if (prop === "eq" || prop === "is" || prop === "not") {
+          if (prop === "eq" || prop === "is" || prop === "not" || prop === "neq") {
             return (coluna: string, ...resto: unknown[]) => {
               chamada.filtros.push([coluna, resto]);
               return proxy;
@@ -70,10 +70,12 @@ import {
   alternarItem,
   criarLista,
   definirPreco,
+  editarItem,
   excluirItem,
   excluirLista,
   fecharCompra,
   limparComprados,
+  repetirUltimaCompra,
 } from "./actions";
 
 const LISTA = "11111111-1111-4111-8111-111111111111";
@@ -258,6 +260,106 @@ describe("definirPreco", () => {
   it("item inexistente ou arquivado avisa para recarregar", async () => {
     estado.escrita = { data: [], error: null };
     expect((await definirPreco(ITEM, 5)).error).toMatch(/Recarregue/);
+  });
+});
+
+describe("editarItem", () => {
+  const preparar = () => {
+    estado.leituras["lista_id"] = { data: { lista_id: LISTA }, error: null };
+    estado.leituras["nome"] = { data: [{ nome: "Outro item" }], error: null };
+  };
+
+  it("corrige nome, quantidade e seção, e só isso", async () => {
+    preparar();
+    const r = await editarItem(ITEM, form({ nome: " Leite integral ", quantidade: "2", secao: "Bebidas", lista_id: "x" }));
+    expect(r.error).toBeNull();
+    const [c] = gravacoes();
+    expect(c).toMatchObject({ tabela: "itens_compra", op: "update", arg: { nome: "Leite integral", quantidade: "2", secao: "Bebidas" } });
+    expect(Object.keys(c.arg as object).sort()).toEqual(["nome", "quantidade", "secao"]);
+    expect(c.filtros).toEqual(
+      expect.arrayContaining([["id", [ITEM]], ["household_id", ["h1"]], ["arquivado_em", [null]]]),
+    );
+    // o teste de repetição olha a lista do próprio item e ignora ele mesmo
+    const leituraDosOutros = estado.chamadas.find((x) => x.colunas === "nome");
+    expect(leituraDosOutros?.filtros).toEqual(expect.arrayContaining([["lista_id", [LISTA]], ["id", [ITEM]]]));
+  });
+
+  it("não deixa o nome repetir outro item da lista (acento e caixa não contam)", async () => {
+    preparar();
+    estado.leituras["nome"] = { data: [{ nome: "Água Sanitária" }], error: null };
+    const r = await editarItem(ITEM, form({ nome: "agua sanitaria", secao: "Limpeza" }));
+    expect(r.error).toBe('"agua sanitaria" já está na lista.');
+    expect(gravacoes()).toHaveLength(0);
+  });
+
+  it("valida id, nome, quantidade e seção antes do banco", async () => {
+    expect((await editarItem("x", form({ nome: "A", secao: "Outros" }))).error).toBe("Item inválido.");
+    expect((await editarItem(ITEM, form({ nome: "", secao: "Outros" }))).error).toMatch(/1 a 80/);
+    expect((await editarItem(ITEM, form({ nome: "A", quantidade: "x".repeat(31), secao: "Outros" }))).error).toMatch(/30/);
+    expect((await editarItem(ITEM, form({ nome: "A", secao: "Inventada" }))).error).toBe("Seção inválida.");
+    expect((await editarItem(ITEM, form({ nome: "A" }))).error).toBe("Seção inválida.");
+    expect(estado.chamadas).toHaveLength(0);
+  });
+
+  it("item inexistente, de outra família ou arquivado avisa para recarregar", async () => {
+    estado.leituras["lista_id"] = { data: null, error: null };
+    const r = await editarItem(ITEM, form({ nome: "A", secao: "Outros" }));
+    expect(r.error).toMatch(/Recarregue/);
+    expect(gravacoes()).toHaveLength(0);
+  });
+
+  it("se o item sumiu entre a leitura e o update (outra pessoa limpou), não finge que salvou", async () => {
+    preparar();
+    estado.escrita = { data: [], error: null };
+    const r = await editarItem(ITEM, form({ nome: "A", secao: "Outros" }));
+    expect(r.error).toMatch(/Recarregue/);
+  });
+});
+
+describe("repetirUltimaCompra", () => {
+  const arquivado = (nome: string, em: string, extra: Record<string, unknown> = {}) => ({
+    id: nome, household_id: "h1", lista_id: LISTA, nome, quantidade: null, secao: "Mercearia",
+    preco: null, comprado_em: em, arquivado_em: em, created_by: "u1", created_at: em, ...extra,
+  });
+
+  it("traz de volta só a última compra, sem o que já está na lista", async () => {
+    estado.leituras["*"] = {
+      data: [
+        arquivado("Arroz", "2026-10-23T11:05:00+00:00", { quantidade: "5 kg", preco: 27.9 }),
+        arquivado("Café", "2026-10-23T11:05:00+00:00"),
+        arquivado("Leite", "2026-10-23T11:05:00+00:00", { secao: "Frios e laticínios" }),
+        arquivado("Sal", "2026-10-16T10:00:00+00:00"),
+      ],
+      error: null,
+    };
+    estado.leituras["nome"] = { data: [{ nome: "CAFÉ" }], error: null };
+    const r = await repetirUltimaCompra(LISTA);
+    expect(r.error).toBeNull();
+    const [c] = gravacoes();
+    expect(c).toMatchObject({ tabela: "itens_compra", op: "insert" });
+    expect(c.arg).toEqual([
+      { household_id: "h1", lista_id: LISTA, nome: "Arroz", quantidade: "5 kg", secao: "Mercearia", created_by: "u1", preco: 27.9 },
+      { household_id: "h1", lista_id: LISTA, nome: "Leite", quantidade: null, secao: "Frios e laticínios", created_by: "u1" },
+    ]);
+  });
+
+  it("sem compra anterior", async () => {
+    expect((await repetirUltimaCompra(LISTA)).error).toBe("Ainda não há uma compra anterior nesta lista.");
+    expect(gravacoes()).toHaveLength(0);
+  });
+
+  it("se tudo da última compra já está na lista, avisa", async () => {
+    estado.leituras["*"] = { data: [arquivado("Arroz", "2026-10-23T11:05:00+00:00")], error: null };
+    estado.leituras["nome"] = { data: [{ nome: "arroz" }], error: null };
+    expect((await repetirUltimaCompra(LISTA)).error).toBe("Os itens da última compra já estão na lista.");
+    expect(gravacoes()).toHaveLength(0);
+  });
+
+  it("lista inválida e falha de leitura não gravam", async () => {
+    expect((await repetirUltimaCompra("x")).error).toBe("Lista inválida.");
+    estado.leituras["*"] = { data: null, error: { code: "42501", message: "denied" } };
+    expect((await repetirUltimaCompra(LISTA)).error).toBe("Não foi possível repetir a compra.");
+    expect(gravacoes()).toHaveLength(0);
   });
 });
 

@@ -85,7 +85,8 @@ export function sugerirSecao(nome: string): SecaoCompra {
 
 // ── Preço por item (0013) ───────────────────────────────────────
 
-const arredondar = (n: number) => Math.round(n * 100) / 100;
+// "+ 0" troca o zero negativo (-0, que sobra de contas como 0,3 − 0,1 − 0,2) por 0: nunca "R$ -0,00".
+const arredondar = (n: number) => Math.round(n * 100) / 100 + 0;
 
 // Preço aceito: número finito, maior que zero e abaixo de 1 milhão (o mesmo limite do CHECK do banco).
 export const precoValido = (n: unknown): n is number =>
@@ -107,6 +108,42 @@ export function totalSeTodosComPreco(itens: { preco?: number | null }[]): number
 export function ultimoPreco(historico: { nome: string; preco?: number | null }[], nome: string): number | null {
   const chave = normalizar(nome);
   return historico.find((h) => h.preco != null && normalizar(h.nome) === chave)?.preco ?? null;
+}
+
+// ── Orçamento do mercado ────────────────────────────────────────
+
+export interface SituacaoDoMercado {
+  restante: number; // orçado − gasto do mês (negativo = estourou)
+  aposALista: number; // orçado − gasto − estimado da lista (negativo = a lista passa do orçamento)
+  pct: number; // 0..100: quanto do orçamento já foi gasto
+  pctComLista: number; // 0..100: gasto + estimado da lista
+  estourou: boolean;
+  estouraComLista: boolean;
+}
+
+// Onde o mês está no mercado e como ficaria depois desta lista. `estimado` é a soma dos preços dos itens da
+// lista (0 quando ninguém colocou preço: aí só vale o que já foi gasto).
+export function situacaoDoMercado(orcado: number, gasto: number, estimado: number): SituacaoDoMercado {
+  const pct = (v: number) => (orcado > 0 ? Math.min(100, Math.max(0, (v / orcado) * 100)) : 0);
+  return {
+    restante: arredondar(orcado - gasto),
+    aposALista: arredondar(orcado - gasto - estimado),
+    pct: pct(gasto),
+    pctComLista: pct(gasto + estimado),
+    estourou: orcado > 0 && arredondar(gasto) > orcado,
+    estouraComLista: orcado > 0 && arredondar(gasto + estimado) > orcado,
+  };
+}
+
+// ── Repetir a última compra ─────────────────────────────────────
+
+// "Limpar comprados" e "Fechar compra" arquivam todos os itens de uma vez, com o mesmo instante: a última
+// compra é o conjunto de itens com o arquivamento mais recente.
+export function ultimaCompra<T extends { arquivado_em: string | null }>(arquivados: T[]): T[] {
+  const instantes = arquivados.map((a) => a.arquivado_em).filter((x): x is string => !!x);
+  if (instantes.length === 0) return [];
+  const ultimo = instantes.reduce((a, b) => (a > b ? a : b));
+  return arquivados.filter((a) => a.arquivado_em === ultimo);
 }
 
 // Categoria de despesa que costuma receber o gasto do mercado: a que tem "supermercado" no nome e, na falta

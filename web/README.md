@@ -139,12 +139,19 @@ Cada item abaixo diz se precisa de migration; as que faltam o app avisa na próp
   (K2): arquiva os itens do carrinho e abre o lançamento novo já com o nome da lista e a categoria de
   supermercado (a que tem "supermercado" no nome, ou "mercado"); a pessoa só informa o valor. O Início mostra o
   card "Lista de compras" com os itens a comprar (some sem itens). No computador as seções ficam em 2 colunas.
-  **Preço por item** (K4, migration **0013**, pendente; sem ela a lista funciona igual, só sem preço): cada item
+  **Preço por item** (K4, migration **0013**, aplicada em 23/10; sem ela a lista funcionaria igual, só sem preço): cada item
   tem um campo de preço opcional (grava ao sair do campo). Ao adicionar um item que já foi comprado, entra o
   **último preço conhecido** dele (a pessoa corrige no mercado). O resumo soma o total estimado (e diz quantos
   itens têm preço), o carrinho mostra o seu subtotal, e **Fechar compra** já sugere o valor do lançamento, mas só
   quando **todos** os itens do carrinho têm preço (um total parcial subestimaria o gasto). Ainda não compara
-  preço entre mercados. Próximos degraus: lembretes e refeições (`docs/VISAO_PRODUTO.md` §3.9).
+  preço entre mercados.
+  **Mais funções da lista** (migration **0014**, aplicada em 23/10, para o editar item): **orçamento do mercado** no topo — o gasto do
+  mês na categoria de supermercado × o orçamento dela (Planejar → Orçamento), com quanto resta e como fica depois
+  desta lista, em vermelho quando passa; **repetir a última compra** (com a lista vazia, traz de volta os itens
+  arquivados no último fechamento, com quantidade, seção e último preço); **editar item** (botão "⋯": nome,
+  quantidade, seção, ou remover); e **atualização sozinha** entre os celulares (a cada 15 s com a aba à vista e
+  ao voltar para ela; não atualiza com a pessoa digitando ou com a folha aberta).
+  Próximos degraus: lembretes e refeições (`docs/VISAO_PRODUTO.md` §3.9).
 - **Sobra do mês e Já comprometido** (Início) — sem migration. Do mês em curso para a frente, o Início mostra
   a **sobra projetada** = receita esperada − despesas do mês (pagas e a pagar) − fixos ainda não lançados −
   provisões pendentes, com a premissa à vista ("Como chegamos nesse número"). A receita esperada é a lançada
@@ -223,6 +230,7 @@ e-mail — fases seguintes do roteiro.
    11. `0011_fixos_pulados.sql` (exige a 0004; lembra o fixo pulado no mês — liga o lançamento automático dos fixos — e trava o responsável de fixos e provisões)
    12. `0012_lista_compras.sql` (exige a 0001; listas e itens de compras, da família toda)
    13. `0013_preco_item.sql` (exige a 0012; preço opcional por item da lista de compras)
+   14. `0014_editar_item_compra.sql` (exige a 0012; permite editar nome, quantidade e seção do item)
 
    Se o app responder "Could not find the table/function ... in the schema cache" depois
    de aplicar, rode `NOTIFY pgrst, 'reload schema';`. O código novo funciona antes de cada
@@ -272,7 +280,8 @@ select
     and to_regclass('public.itens_compra') is not null                         as "0012 lista de compras",
   exists (select 1 from information_schema.columns
            where table_schema = 'public' and table_name = 'itens_compra'
-             and column_name = 'preco')                                        as "0013 preço por item";
+             and column_name = 'preco')                                        as "0013 preço por item",
+  has_column_privilege('authenticated', 'public.itens_compra', 'nome', 'update') as "0014 editar item";
 ```
 
 ## Aplicar uma migration nova (staging → banco real)

@@ -1,9 +1,10 @@
 "use client";
 
 import { useOptimistic, useTransition, type FocusEvent, type KeyboardEvent } from "react";
-import { Check, X } from "lucide-react";
+import { Check } from "lucide-react";
 import { alternarItem, definirPreco, excluirItem } from "@/app/(app)/compras/actions";
 import type { ItemCompra } from "@/lib/supabase/types";
+import { EditarItem } from "./EditarItem";
 
 // No mercado cada toque tem que responder na hora: marcar e remover mudam a tela antes do servidor
 // responder e voltam sozinhos se ele recusar (useOptimistic).
@@ -76,9 +77,7 @@ export function ItemDaLista({ item }: { item: ItemCompra }) {
           if (e.key === "Enter") e.currentTarget.blur();
         }}
       />
-      <button type="button" className="compra-remover" aria-label={`Remover ${item.nome}`} onClick={remover}>
-        <X size={18} aria-hidden />
-      </button>
+      <EditarItem item={item} onRemover={remover} />
     </li>
   );
 }

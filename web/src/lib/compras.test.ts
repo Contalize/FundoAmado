@@ -8,9 +8,11 @@ import {
   normalizar,
   precoValido,
   SECOES,
+  situacaoDoMercado,
   somarPrecos,
   sugerirSecao,
   totalSeTodosComPreco,
+  ultimaCompra,
   ultimoPreco,
   type ItemDeHistorico,
 } from "./compras";
@@ -95,6 +97,59 @@ describe("preço por item", () => {
     expect(ultimoPreco(historico, "Café")).toBe(18.9);
     expect(ultimoPreco(historico, "Arroz")).toBeNull();
     expect(ultimoPreco([], "Café")).toBeNull();
+  });
+});
+
+describe("situacaoDoMercado", () => {
+  it("quanto resta e como fica depois da lista", () => {
+    const s = situacaoDoMercado(800, 412.3, 144.69);
+    expect(s.restante).toBe(387.7);
+    expect(s.aposALista).toBe(243.01);
+    expect(s.pct).toBeCloseTo(51.5, 1);
+    expect(s.pctComLista).toBeCloseTo(69.6, 1);
+    expect(s.estourou).toBe(false);
+    expect(s.estouraComLista).toBe(false);
+  });
+
+  it("avisa quando a lista passa do orçamento (e quando já estourou)", () => {
+    const passa = situacaoDoMercado(500, 450, 100);
+    expect(passa.estourou).toBe(false);
+    expect(passa.estouraComLista).toBe(true);
+    expect(passa.aposALista).toBe(-50);
+    expect(passa.pctComLista).toBe(100);
+
+    const estourou = situacaoDoMercado(500, 520, 0);
+    expect(estourou.estourou).toBe(true);
+    expect(estourou.restante).toBe(-20);
+    expect(estourou.pct).toBe(100);
+  });
+
+  it("igualdade exata em centavos não conta como estouro (sem erro de ponto flutuante)", () => {
+    const s = situacaoDoMercado(0.3, 0.1, 0.2);
+    expect(s.estouraComLista).toBe(false);
+    expect(s.aposALista).toBe(0);
+  });
+
+  it("sem orçamento não há percentual nem estouro", () => {
+    const s = situacaoDoMercado(0, 300, 50);
+    expect(s).toMatchObject({ pct: 0, pctComLista: 0, estourou: false, estouraComLista: false });
+  });
+});
+
+describe("ultimaCompra", () => {
+  it("pega só os itens do arquivamento mais recente", () => {
+    const a = [
+      { n: "Leite", arquivado_em: "2026-10-16T10:00:00+00:00" },
+      { n: "Arroz", arquivado_em: "2026-10-23T11:05:00+00:00" },
+      { n: "Café", arquivado_em: "2026-10-23T11:05:00+00:00" },
+      { n: "Sal", arquivado_em: "2026-10-09T09:00:00+00:00" },
+    ];
+    expect(ultimaCompra(a).map((i) => i.n)).toEqual(["Arroz", "Café"]);
+  });
+
+  it("nada arquivado (ou lista vazia) → nenhuma compra", () => {
+    expect(ultimaCompra([])).toEqual([]);
+    expect(ultimaCompra([{ arquivado_em: null }])).toEqual([]);
   });
 });
 
