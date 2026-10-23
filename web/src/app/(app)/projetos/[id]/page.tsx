@@ -338,7 +338,7 @@ export default async function ProjetoPage({
                 {cotacoes.map((f) => (
                   <div
                     key={f.id}
-                    style={{ padding: "8px 0", borderTop: "1px solid rgba(124,117,160,0.12)" }}
+                    style={{ padding: "8px 0", borderTop: "1px solid rgba(110,98,94,0.12)" }}
                   >
                     <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
                       <div style={{ minWidth: 0 }}>
@@ -433,7 +433,7 @@ export default async function ProjetoPage({
                   justifyContent: "space-between",
                   gap: 10,
                   padding: "8px 0",
-                  borderBottom: "1px solid rgba(124,117,160,0.12)",
+                  borderBottom: "1px solid rgba(110,98,94,0.12)",
                   fontSize: 13,
                   color: "inherit",
                   textDecoration: "none",

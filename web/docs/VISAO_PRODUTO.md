@@ -1,4 +1,4 @@
-# Fundo! — Visão de produto e pesquisa
+# FundoAmado — Visão de produto e pesquisa
 
 > Documento vivo. Registra **a intenção do produto**, **o que a pesquisa encontrou** (com fonte) e **o que
 > vem a seguir**, para que nada disso dependa de memória de conversa. Criado em 08/10/2026 a partir do
@@ -9,7 +9,7 @@
 
 ## 1. Intenção
 
-O Fundo! nasceu como o ERP financeiro de um casal (Apps Script + Sheets). **Plano (decidido em 08/10/2026):**
+O FundoAmado nasceu como o ERP financeiro de um casal (Apps Script + Sheets). **Plano (decidido em 08/10/2026):**
 validar primeiro em uso real com o Afonso e a Mariana e, depois, **lançar no mercado** — por isso a
 privacidade/LGPD entra desde o início (§3.6), não no fim. Ele vira um app para **qualquer
 grupo de pessoas que compartilha vida e dinheiro** — casal, casal que está se casando, casais de qualquer
@@ -213,7 +213,7 @@ trisal/poliafetivo — **lacuna real**. Splitwise cobre N pessoas, mas não é o
 
 **Papéis e alcance.** A LGPD não se aplica a pessoa natural que trata dados para fins **exclusivamente
 particulares e não econômicos** (art. 4º, I) [F32]. O casal usando o app para a própria vida pode se
-enquadrar aí; **a empresa que opera o app, não** — presume-se que o Fundo! seja **controlador** dos dados
+enquadrar aí; **a empresa que opera o app, não** — presume-se que o FundoAmado seja **controlador** dos dados
 de conta/uso e responda pela segurança de tudo que armazena [F35]. Tratar sempre como se a lei se aplicasse.
 
 **Dado pessoal ≠ dado sensível.** Nomes, e-mails e finanças são dados pessoais; sensíveis (art. 5º, II) são
@@ -269,7 +269,7 @@ relatórios/analytics**. Dado financeiro não é "sensível" pela lei, mas é de
 ### 3.8 Apps de finanças: o que fazem e o que a pesquisa diz (pesquisa de 13/10/2026)
 
 > Como os apps mais relevantes fazem lançamento e planejamento, o que a pesquisa de comportamento diz sobre
-> o que funciona e onde o Fundo! pode fazer diferente: análise completa em `PESQUISA_APPS_FINANCAS.md`.
+> o que funciona e onde o FundoAmado pode fazer diferente: análise completa em `PESQUISA_APPS_FINANCAS.md`.
 > Fontes em §8 `[F58]`–`[F82]`. **Não há ranking verificável de usuários**; a escolha foi por relevância.
 
 | Tema | Achado resumido | Fonte | Força |

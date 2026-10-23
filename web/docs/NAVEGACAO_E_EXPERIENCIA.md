@@ -1,4 +1,4 @@
-# Fundo! — Navegação, telas e experiência
+# FundoAmado — Navegação, telas e experiência
 
 > **O que é:** a arquitetura de navegação do app inteiro (o menu como espinha), o inventário de telas
 > (o que cada uma contém e o que muda), as regras de comportamento e o sistema visual. Complementa
@@ -24,7 +24,7 @@ Cinco qualidades, em ordem de importância. Toda tela é julgada por elas.
 | Q4 | **O app trabalha por mim** | Fixos viram lançamentos sozinhos; categoria vem sugerida; lembretes chegam sem eu pedir |
 | Q5 | **Números em que confio** | Competência, parcelas, rateio e saldos conferem com o extrato real |
 
-**Onde o Fundo! pode ser melhor que os apps de finanças comuns** (diferenciais já decididos em
+**Onde o FundoAmado pode ser melhor que os apps de finanças comuns** (diferenciais já decididos em
 `VISAO_PRODUTO.md`): (1) serve **uma pessoa, um casal, um trisal ou um grupo**, com privacidade por item
 (o que é do grupo todos veem, o que é individual só o dono vê); (2) **projetos de vida** (casamento, reforma,
 imóvel, viagem) vivem **dentro** das finanças — orçamento, etapas, fornecedores, tarefas e lançamentos

@@ -5,14 +5,14 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "Fundo!",
-    short_name: "Fundo!",
+    name: "FundoAmado",
+    short_name: "FundoAmado",
     description: "Finanças da família e projetos de vida: casamento, reforma, imóvel, viagem.",
     lang: "pt-BR",
     start_url: "/dashboard",
     scope: "/",
     display: "standalone",
-    background_color: "#f4f5fa",
+    background_color: "#221E1F",
     theme_color: "#ffffff",
     icons: [
       { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },

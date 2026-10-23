@@ -1,4 +1,4 @@
-# Plano de profissionalização — app Fundo! (web)
+# Plano de profissionalização — app FundoAmado (web)
 
 > Documento de trabalho para o agente que edita o código (Claude no VS Code).
 > Origem: auditoria feita em 21/09/2026 navegando em `http://localhost:3000` e lendo `web/src`.

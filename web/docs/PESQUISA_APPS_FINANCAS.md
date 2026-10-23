@@ -1,7 +1,7 @@
-# Fundo! — Como os apps de finanças fazem, o que a pesquisa diz, e onde dá para fazer melhor
+# FundoAmado — Como os apps de finanças fazem, o que a pesquisa diz, e onde dá para fazer melhor
 
 > Pesquisa de **13/10/2026**, a pedido do Afonso: olhar os apps mais usados, ver como fazem o lançamento e o
-> planejamento, o que isso indica sobre o que funciona, e achar onde o Fundo! pode fazer diferente e
+> planejamento, o que isso indica sobre o que funciona, e achar onde o FundoAmado pode fazer diferente e
 > melhor. Complementa `MOTOR_E_PSICOLOGIA.md` (regras e princípios). Fontes em `VISAO_PRODUTO.md` §8
 > `[F58]`–`[F82]`. Regra de ouro: **fato tem fonte; inferência e proposta estão marcadas.**
 >
@@ -138,7 +138,7 @@ capturados caem numa **fila "para conferir"** com confiança e desfazer — o pa
 **O6. Casal e grupos, com projeto e histórico.** Honeydue é para **dois** e liga contas; Splitwise divide e
 simplifica dívidas, mas **não orça** [F70][F26]. Nas fontes pesquisadas, **não achei** produto que reúna
 **N pessoas + orçamento + projeto com ciclo de vida (casamento/reforma) + histórico imutável** — é onde o
-Fundo! já é diferente (`VISAO_PRODUTO.md` §1). A **visibilidade por item** do Honeydue (completa / só o
+FundoAmado já é diferente (`VISAO_PRODUTO.md` §1). A **visibilidade por item** do Honeydue (completa / só o
 valor / privada, e "esconder um presente") vale estudar para a **privacidade individual** [F70].
 
 **O7. Premissas à vista (confiança).** O PocketGuard "pode começar errado" e exigir ajuste [F61]. Quem vê

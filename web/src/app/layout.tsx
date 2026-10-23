@@ -8,11 +8,11 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Fundo!",
+  title: "FundoAmado",
   description: "Finanças da família e projetos de vida: casamento, reforma, imóvel, viagem.",
   icons: { icon: "/icon-192.png", apple: "/apple-touch-icon.png" },
   // iPhone: ao adicionar à tela de início, abre em tela cheia com o nome certo.
-  appleWebApp: { capable: true, title: "Fundo!", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "FundoAmado", statusBarStyle: "default" },
 };
 
 // viewportFit "cover" deixa a página ocupar a tela toda no iPhone (a barra de baixo e o

@@ -1,4 +1,4 @@
-# Fundo! — App Web (Fase 3: Planejamento)
+# FundoAmado — App Web (Fase 3: Planejamento)
 
 Novo app web (Next.js + Supabase) que vai substituir, módulo por módulo, o ERP atual em
 Google Apps Script (arquivos `.gs`/`.html` na raiz do repositório, que **continuam
@@ -214,6 +214,20 @@ Cada item abaixo diz se precisa de migration; as que faltam o app avisa na próp
   public.auditoria enable always trigger auditoria_sem_alterar;`. Isso apaga o histórico para sempre;
   guarde uma cópia antes se houver obrigação de retenção.
 
+## Identidade visual (FundoAmado)
+
+- **Logotipo e ícone** (recebidos do Afonso em 23/10): `public/marca/fundoamado.png` (rosé e grafite, fundo
+  transparente, recortado do arquivo original, para superfícies claras) e `public/marca/icone.svg` (o monograma
+  "FA" redesenhado em vetor: F rosé, A de duas pernas, uma rosé e uma branca). Os PNG de `public/` (`icon-192`,
+  `icon-512`, `apple-touch-icon`) saem do SVG. O componente é `components/Logo.tsx`; o nome do app, o manifesto e o
+  fundo de abertura do Android (`#221E1F`, o grafite do ícone) são "FundoAmado".
+- **Cores** (`:root` em `globals.css`), medidas do logotipo: rosé `#AB817C` (`--teal`), **rosé escuro `#8F5F5A`
+  (`--teal-dk`, a cor principal: botões, links, aba ativa; 5,3:1 com texto branco)**, grafite `#22211F` (texto) e
+  neutros quentes no lugar dos cinzas arroxeados. Os nomes `--teal` e `--teal-dk` vêm do índigo anterior.
+  Verde, âmbar, vermelho, o azul do Afonso e o rosa da Mariana são semânticos e não mudaram.
+- **Gráficos:** despesas em terracota `#B0645A` e receitas em azul `#2A78D6`. O par rosé escuro × verde **reprovou**
+  no `validate_palette.js` (deuteranopia confunde os dois e o rosé tem pouca saturação); terracota × azul passa.
+
 ## Privacidade (0003)
 
 O que é do **Casal** os dois membros veem; o que é de **um membro** só esse membro vê
@@ -370,7 +384,7 @@ no código). Falta publicá-lo. Passos que dependem de conta, na ordem:
 - **iPhone:** abrir no **Safari** → botão Compartilhar → **Adicionar à Tela de Início**.
 - **Android:** Chrome → menu → **Instalar app**.
 
-**Aceite da Fase 0:** a Mariana entra pelo celular; os dois veem os mesmos dados; o ícone "Fundo!" abre direto
+**Aceite da Fase 0:** a Mariana entra pelo celular; os dois veem os mesmos dados; o ícone "FundoAmado" abre direto
 no Início em tela cheia; lançar uma despesa no celular de um aparece no do outro.
 
 *Limites conhecidos:* sem modo offline (de propósito: são dados financeiros e devem vir sempre do servidor) e

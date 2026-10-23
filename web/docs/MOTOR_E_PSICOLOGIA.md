@@ -1,4 +1,4 @@
-# Fundo! — O motor, as regras e a psicologia de uso
+# FundoAmado — O motor, as regras e a psicologia de uso
 
 > Documento de **decisão de comportamento**. Responde: o que o app sabe, como ele calcula, que regras nunca
 > quebra e por que a tela é do jeito que é para a cabeça de quem usa. Criado em 12/10/2026 a pedido do

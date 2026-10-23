@@ -35,7 +35,7 @@ export default function CadastroPage() {
     <AuthCard action={formAction}>
       <div className="login-title">Criar conta</div>
       <div className="login-subtitle">
-        <Logo className="logo-mark--sm" />
+        <Logo className="logo-img--sm" />
       </div>
 
       <CampoEmail />

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>FundoAmado</title>
+  <defs>
+    <linearGradient id="rose" gradientUnits="userSpaceOnUse" x1="0" y1="163" x2="0" y2="349">
+      <stop offset="0" stop-color="#B78E88"/>
+      <stop offset="1" stop-color="#A47671"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="#221E1F"/>
+  <!-- F -->
+  <path fill="url(#rose)" d="M106 163.5H238V182.4H126.7V247H205V265.9H126.7V348.8H106Z"/>
+  <!-- A: perna esquerda (rosé) e perna direita (branca), sem travessão -->
+  <path fill="url(#rose)" d="M268 163.5H302.6L233.5 348.8H195.8Z"/>
+  <path fill="#FFFFFF" d="M303.8 163.5H344.6L406.2 348.8H362.2Z"/>
+</svg>

@@ -1,5 +1,7 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { exigirHousehold } from "@/lib/household";
+import { Logo } from "@/components/Logo";
 import { TabBar } from "@/components/TabBar";
 import { BotaoDoCabecalho } from "@/components/BotaoDoCabecalho";
 import { FixosSozinhos } from "@/components/FixosSozinhos";
@@ -15,8 +17,9 @@ async function Saudacao() {
 
   return (
     <>
-      <h1>{ctx.householdName}</h1>
-      <div className="period">Olá, {eu?.profiles?.display_name ?? "você"}</div>
+      <div className="period">
+        <strong>{ctx.householdName}</strong> · Olá, {eu?.profiles?.display_name ?? "você"}
+      </div>
       {/* Já com a sessão em mãos: lança os fixos que entraram na janela (uma vez por dia). */}
       <FixosSozinhos usuarioId={ctx.userId} />
     </>
@@ -28,14 +31,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     <div id="app">
       <div className="header">
         <div className="header-left">
-          <Suspense
-            fallback={
-              <>
-                <div className="skeleton" style={{ height: 18, width: 140 }} />
-                <div className="skeleton" style={{ height: 11, width: 90, marginTop: 8 }} />
-              </>
-            }
-          >
+          <Link href="/dashboard" className="header-logo" aria-label="FundoAmado: ir para o Início">
+            <Logo className="logo-img--header" />
+          </Link>
+          <Suspense fallback={<div className="skeleton" style={{ height: 12, width: 150, marginTop: 6 }} />}>
             <Saudacao />
           </Suspense>
         </div>
