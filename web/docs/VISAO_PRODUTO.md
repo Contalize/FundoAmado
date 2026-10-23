@@ -286,6 +286,38 @@ relatórios/analytics**. Dado financeiro não é "sensível" pela lei, mas é de
 | Manual × automático | **Sem estudo confiável** que isole os dois | [F82] | desconhecido |
 | Casal | Honeydue: visibilidade por conta (completa / só valor / privada) e por transação; Splitwise: divisão e simplificação | [F70][F26] | prática de mercado |
 
+### 3.9 O que o público quer no dia a dia — lista de mercado e o resto (pesquisa de 23/10/2026)
+
+> Pedido do Afonso (23/10): pesquisar o que o público quer e entregar **do simples ao complexo**, começando
+> pela lista de mercado. **Limite honesto:** não achei pesquisa independente de "o que usuários querem" para
+> nenhuma destas categorias; a maior parte do que há sobre apps de lista é conteúdo de fabricante ou de
+> afiliado. Os dados de comportamento (gasto, impulso, planejamento) são de institutos. Fontes em §8
+> `[F83]`–`[F91]`.
+
+| Tema | Achado resumido | Fonte | Força |
+|---|---|---|---|
+| Peso do mercado | Famílias com renda de até 2 salários mínimos gastam 22,0% com **alimentação**; as com mais de 25, 7,6% (rural 23,8%, urbano 16,9%). É alimentação inteira, não só supermercado | [F87] | oficial (IBGE, POF 2017–2018) |
+| Quem leva lista | 53% dos brasileiros definem os itens antes de comprar para abastecer a casa, contra 46% da média global | [F85] | pesquisa NielsenIQ via blog; original não lido |
+| Impulso | Entre ~47% e ~53% dos brasileiros admitem compra por impulso (70% se arrependem, segundo SPC/CNDL); 7 em cada 10 já fizeram compra não planejada (Serasa). Mais comprados por impulso: pão, leite, café, suco, biscoito; 84,5% desse tipo de compra é no supermercado | [F86] | institutos, via imprensa; números variam com o método |
+| Planos não seguidos | Só 4 em cada 10 seguem o plano financeiro do início do ano; 49% gastaram mais no 1º semestre de 2025; maiores obstáculos: custo de vida (29%) e dívida de cartão/empréstimo (21%). Metas mais citadas: pagar contas em dia (49%), controle mais rigoroso do orçamento (38%), poupar todo mês (29%) | [F84] | Serasa, n = 1.015, jun/2025 (as metas, só pelo resumo de busca) |
+| O que os apps de lista têm em comum | Sincronização entre os celulares, itens agrupados por **seção do mercado**, memória dos itens comprados com frequência, várias listas, compartilhar por convite ou link. Extras (receitas, planejador de refeições, sem anúncio) ficam atrás de assinatura | [F88] | **conteúdo de fabricante/afiliado**; sem pesquisa independente |
+| Casal usa o quê | No Honeydue, 60% de quem se cadastra cria ao menos um **lembrete de conta**; cerca de 60% das contas são compartilhadas em algum nível; **rachar conta é usado por ~5%**; categorização automática é "popular"; comentário em transação é usado "por um bom número" de casais | [F83] | dado do próprio fabricante, 2017 |
+| Reclamações do Splitwise | Limite diário de lançamentos no plano grátis, anúncios, recursos que viraram pagos; o "simplificar dívidas" fica escondido em configurações | [F89] | análise de avaliações e estudo de caso; direcional |
+| Carga mental | O trabalho doméstico inclui **antecipar, decidir e monitorar**, não só executar; é em boa parte invisível para os dois. Ferramenta que só "atribui tarefa" resolve parte do problema | [F90] | estudo acadêmico (70 entrevistas, 35 casais), citado por blog; original não lido |
+| Brasil, app compartilhado | Em amostra de estudantes, 85% usariam app de gestão com mais de uma pessoa; a dor citada é a atualização manual | [F91] | amostra pequena e específica |
+
+**O que isso muda no roteiro (proposta; o Afonso decidiu em 23/10 começar pela lista de mercado e subir em
+complexidade):**
+
+| Degrau | Função | Por que nessa ordem |
+|---|---|---|
+| K1 | **Lista de compras compartilhada** (itens, riscar, seção do mercado, itens frequentes, várias listas) | Mais simples, sem regra de dinheiro; é o que todo app da categoria tem; a lista pronta antes de sair é a defesa mais barata contra o impulso |
+| K2 | **Fechar a compra**: "quanto deu?" vira 1 lançamento na categoria Mercado; valor estimado opcional por item (estimado × real) | Liga a lista ao dinheiro sem exigir preço por item |
+| K3 | **Lembretes** (contas a vencer, "hora do mercado") | Lembrete de conta é o recurso mais adotado em app de casal [F83]; depende de e-mail/push (fase A1 de `NAVEGACAO_E_EXPERIENCIA.md`) |
+| K4 | **Preço por item**: último preço pago, histórico, onde foi mais barato | Exige dado por item; vale só depois de K1–K2 em uso |
+| K5 | **Plano de refeições → lista** | Mais complexo; é a camada paga dos concorrentes; só se K1–K2 pegarem |
+| fora por ora | **Rachar conta** (P4) | Uso baixo mesmo no app feito para casais [F83]; segue no roteiro para trisal/moradia |
+
 ---
 
 ## 4. Modelo de domínio proposto (**proposta — pendente de decisão**)
@@ -360,6 +392,7 @@ Cada fase só começa com a anterior em uso real. Numeração de migrations: ver
 | **L2 — Pré-lançamento público** | Registro de operações, RIPD, runbook de incidente, e-mail do encarregado, verificação de região/contratos (DPA), log de auditoria, revisão por advogado | Checklist de §3.6 100% — **bloqueia abrir o app para o público** |
 | **P5 — Automação** | Fixos detectados, resumo por e-mail, lembretes; (depois de validar) Open Finance | Mês fechado com ≤ 5 min de digitação |
 | **P6 — Experiência** | Ícones, rosca de categorias, relatório anual, calendário financeiro, onboarding por tipo de grupo | Teste de usabilidade com um casal novo |
+| **K1–K2 — Cotidiano** (decidido em 23/10) | K1 lista de compras compartilhada; K2 fechar a compra e gerar o lançamento em Mercado. Depois, K3 lembretes → K4 preço por item → K5 refeições (§3.9) | Os dois montam a lista no celular, riscam no mercado e fecham a compra em 1 toque, sem digitar o lançamento do zero |
 
 ### Decisões tomadas em 08/10/2026 (Afonso)
 
@@ -489,3 +522,15 @@ página oficial lida, está indicado.
 - [F80] Atalhos do iOS — automação "Transação" (valor, comerciante, cartão; relato de falha no iOS 18): [Apple Developer Forums](https://developer.apple.com/forums/thread/758053), [iDropNews](https://www.idropnews.com/ios-17/this-new-ios-17-shortcut-will-help-you-keep-track-of-your-spending/197589/); Apple Pay no Brasil: [Tecnoblog (Nubank)](https://tecnoblog.net/noticias/nubank-libera-pagamentos-via-apple-pay-veja-como-ativar-no-iphone/), [MacMagazine (Inter)](https://macmagazine.com.br/post/2021/03/01/banco-inter-ganhara-compatibilidade-com-o-apple-pay-amanha/) **[busca]**
 - [F81] Uso de apps de controle financeiro no Brasil (Serasa/Opinion Box: 17% no RJ; estudo acadêmico: uso baixo; GuiaBolso "4,5 milhões" e Mobills "300 mil avaliações" em fontes não primárias): [Monitor Mercantil](https://monitormercantil.com.br/morador-do-rio-e-o-que-mais-usa-apps-de-financas-pessoais/) **[busca]**
 - [F82] Zhang (2024), tese (UW-Madison) sobre rastreio de gastos como autorregulação: [PDF](https://asset.library.wisc.edu/1711.dl/63XZYPDLKMY638S/R/file-908a3.pdf) **[busca; achado não conferido]**
+
+Pesquisa de 23/10/2026 (§3.9):
+
+- [F83] TechCrunch (2017), Honeydue: [matéria](https://techcrunch.com/2017/08/07/honeydue-is-a-money-management-app-for-couples/) — 60% criam ao menos um lembrete de conta; ~60% das contas compartilhadas; rachar conta ~5% **[página lida; dados do fabricante]**
+- [F84] Serasa (jun/2025, n = 1.015) via [Forbes Brasil](https://forbes.com.br/forbes-money/2025/07/pesquisa-mostra-por-que-brasileiro-nao-consegue-cumprir-metas-financeiras/) — 4 em 10 seguem o plano, 49% gastaram mais, obstáculos 29%/21%/13% **[página lida]**; metas mais citadas (49/38/29%) vêm do resumo de busca, ver [meutudo](https://meutudo.com.br/blog/noticias/2025/11/13/82-comecaram-2025-sem-planejamento-financeiro-pessoal-o-que-isso-revela/) **[busca]**
+- [F85] NielsenIQ (43ª Convenção ABAD), 53% definem os itens antes vs 46% global: [Correio Braziliense, blog Capital S/A](https://blogs.correiobraziliense.com.br/capital-sa/2024/06/18/brasileiro-e-o-que-mais-leva-lista-de-compras-ao-supermercado/) **[busca; original não lido]**
+- [F86] Compras por impulso: [SPC Brasil/CNDL (release)](https://www.spcbrasil.org.br/uploads/st_imprensa/release_uso_do_credito_comportamento_v8.pdf), [Serasa via Diário do Nordeste](https://diariodonordeste.verdesmares.com.br/opiniao/colunistas/ana-alves/como-sair-das-dividas-veja-dicas-para-evitar-as-compras-por-impulso-1.3390648) **[busca; percentuais variam entre estudos]**
+- [F87] IBGE, POF 2017–2018, peso da alimentação por faixa de renda: [Agência IBGE](https://agenciadenoticias.ibge.gov.br/agencia-noticias/25606-familias-com-ate-dois-salarios-gastam-61-do-orcamento-com-alimentos-e-habitacao.html) **[busca; fonte oficial]**
+- [F88] Apps de lista (AnyList, OurGroceries, Bring!, Listonic): [Cupla](https://cupla.app/blog/the-top-grocery-list-apps-for-couples-families/), [Listonic vs OurGroceries](https://fpdev.listonic.com/best-grocery-list-apps/listonic-vs-our-groceries), [OurGroceries (App Store)](https://apps.apple.com/MX/app/id325851015), [meutudo](https://meutudo.com.br/blog/aplicativo-lista-de-compras/) **[busca; fabricante/afiliado, sem avaliação independente]**
+- [F89] Splitwise: [Kimola](https://kimola.com/reports/explore-why-splitwise-users-are-drifting-away-get-insights-now-app-store-in-155789), [estudo de caso](https://uxdesign.cc/splitwise-a-ux-case-study-dc2581971226) **[busca; direcional]**
+- [F90] Daminger (2019), "The Cognitive Dimension of Household Labor", *American Sociological Review* (70 entrevistas, 35 casais); resumo em [Relationships Victoria](https://www.relationshipsvictoria.org.au/news/managing-mental-load-blog-230216/) **[busca; artigo original não lido]**
+- [F91] Aplicativo compartilhado de gestão financeira no Brasil (85% de uma amostra de estudantes): [TECSI](https://www.tecsi.org/contecsi/index.php/contecsi/19CONTECSI/paper/download/7001/4599) **[busca; amostra pequena]**
