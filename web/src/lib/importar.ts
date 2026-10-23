@@ -199,7 +199,7 @@ function lerOfx(texto: string): ResultadoLeitura {
   const chaves = chavesUnicas(
     brutas.map((l, i) => (l.fitid ? `ofx:${conta}:${l.fitid}`.slice(0, 200) : `ofx-sem-id:${porConteudo[i]}`.slice(0, 200))),
   );
-  const linhas = brutas.map(({ fitid: _fitid, ...l }, i) => ({ ...l, chave: chaves[i] }));
+  const linhas = brutas.map((l, i) => ({ data: l.data, descricao: l.descricao, valor: l.valor, tipo: l.tipo, chave: chaves[i] }));
   return { formato: "ofx", linhas, avisos };
 }
 
