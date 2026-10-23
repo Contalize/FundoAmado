@@ -128,6 +128,18 @@ Cada item abaixo diz se precisa de migration; as que faltam o app avisa na próp
   o fixo não volta no mesmo mês e reaparece no seguinte. Fixo pulado aparece no card dos fixos e na aba Fixos
   do Orçamento com "Lançar mesmo assim" e não conta na sobra do mês. Regras em `src/lib/fixos.ts` (R5 do
   `docs/MOTOR_E_PSICOLOGIA.md`).
+- **Lista de compras compartilhada** (Projetos → Compras, `/compras`) — migration **0012** (aplicada; sem ela a
+  tela avisa que falta aplicá-la). Degrau K1 de `docs/VISAO_PRODUTO.md` §3.9: várias listas por família
+  (Mercado, Farmácia, Casa…), todos os membros veem e mexem na mesma lista. Digitar o item e dar Enter o adiciona;
+  a **seção do mercado** (Hortifruti, Padaria, Açougue…) é sugerida pelo nome (`src/lib/compras.ts`) ou escolhida
+  em "Quantidade e seção", e os itens aparecem na ordem do corredor. Tocar no item o leva ao **carrinho**
+  (responde na hora; desfaz sozinho se o servidor recusar). "Limpar comprados" os **arquiva** em vez de apagar,
+  e é dessa memória que vêm os **itens frequentes** (2 vezes ou mais) sugeridos com um toque. Não repete um item
+  que já está na lista. Sem auditoria de propósito (não é dado financeiro). **Fechar compra e lançar o gasto**
+  (K2): arquiva os itens do carrinho e abre o lançamento novo já com o nome da lista e a categoria de
+  supermercado (a que tem "supermercado" no nome, ou "mercado"); a pessoa só informa o valor. O Início mostra o
+  card "Lista de compras" com os itens a comprar (some sem itens). No computador as seções ficam em 2 colunas.
+  Próximos degraus: lembretes, preço por item e refeições (`docs/VISAO_PRODUTO.md` §3.9).
 - **Sobra do mês e Já comprometido** (Início) — sem migration. Do mês em curso para a frente, o Início mostra
   a **sobra projetada** = receita esperada − despesas do mês (pagas e a pagar) − fixos ainda não lançados −
   provisões pendentes, com a premissa à vista ("Como chegamos nesse número"). A receita esperada é a lançada
@@ -163,8 +175,8 @@ Cada item abaixo diz se precisa de migration; as que faltam o app avisa na próp
   0010; ela é o modelo). Para conferir, rode: `select c.relname from pg_class c join pg_namespace n on
   n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' and c.relrowsecurity and not exists
   (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = 'auditar');` — a lista esperada
-  hoje é `profiles`, `households`, `household_invites`, `auditoria` e `recorrentes_pulados` (esta sem o
-  gatilho de propósito: veja o cabeçalho da 0011).
+  hoje é `profiles`, `households`, `household_invites`, `auditoria`, `recorrentes_pulados` (sem o gatilho de
+  propósito: veja o cabeçalho da 0011), `listas_compras` e `itens_compra` (idem: cabeçalho da 0012).
 
   **Eliminar o registro de uma família** (pedido de exclusão de dados): é de propósito um passo manual do
   dono do banco, nunca do app. No SQL Editor, numa transação, desligue os dois gatilhos de imutabilidade,
@@ -204,6 +216,7 @@ e-mail — fases seguintes do roteiro.
        **em banco novo, aplique por último, depois de importar as planilhas e testar**: cada linha importada ou
        apagada num teste vira registro que não sai pelo caminho normal)
    11. `0011_fixos_pulados.sql` (exige a 0004; lembra o fixo pulado no mês — liga o lançamento automático dos fixos — e trava o responsável de fixos e provisões)
+   12. `0012_lista_compras.sql` (exige a 0001; listas e itens de compras, da família toda)
 
    Se o app responder "Could not find the table/function ... in the schema cache" depois
    de aplicar, rode `NOTIFY pgrst, 'reload schema';`. O código novo funciona antes de cada
@@ -248,7 +261,9 @@ select
              and policyname = 'comprovantes: enviar'
              and with_check like '%(jpg|png|webp|pdf)%')                       as "0009 formato do comprovante",
   to_regclass('public.auditoria') is not null                                  as "0010 auditoria",
-  to_regclass('public.recorrentes_pulados') is not null                        as "0011 fixos pulados";
+  to_regclass('public.recorrentes_pulados') is not null                        as "0011 fixos pulados",
+  to_regclass('public.listas_compras') is not null
+    and to_regclass('public.itens_compra') is not null                         as "0012 lista de compras";
 ```
 
 ## Aplicar uma migration nova (staging → banco real)
