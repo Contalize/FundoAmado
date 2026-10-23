@@ -18,7 +18,8 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
-import { carregarContas, unwrap } from "@/lib/consulta";
+import { carregarContas, todasAsLinhas, unwrap } from "@/lib/consulta";
+import { mesesDaSerie, serieMensal } from "@/lib/analises";
 import { nomeDoTipoConta, somarSaldos } from "@/lib/contas";
 import { rangeDoMes, periodoAtual, hojeSP, somarDias } from "@/lib/periodo";
 import {
@@ -39,6 +40,7 @@ import { estadoDoConvite } from "@/lib/convites";
 import { MonthSelector } from "@/components/MonthSelector";
 import { PageHead } from "@/components/PageHead";
 import { InviteCard } from "@/components/InviteCard";
+import { GraficoMeses } from "@/components/GraficoMeses";
 import { PagarEmLote } from "@/components/lancamentos/PagarEmLote";
 import { Progresso } from "@/components/projetos/Progresso";
 import { ActionButton } from "@/components/ActionButton";
@@ -92,6 +94,9 @@ export default async function DashboardPage({
   const fimComprometido = rangeDoMes(apos3.mes, apos3.ano).fimExclusivo;
   const antes3 = somarMeses(visto, -3);
   const inicioHistorico = rangeDoMes(antes3.mes, antes3.ano).inicio;
+  // Primeiro dia do mais antigo dos 6 meses do gráfico "Últimos 6 meses".
+  const primeiroDaSerie = mesesDaSerie(mes, ano, 6)[0];
+  const inicioDaSerie = rangeDoMes(primeiroDaSerie.mes, primeiroDaSerie.ano).inicio;
 
   const supabase = await createClient();
   const [
@@ -110,6 +115,7 @@ export default async function DashboardPage({
     resHistoricoReceitas,
     resPulados,
     resCompras,
+    linhasDaSerie,
   ] = await Promise.all([
     supabase
       .from("lancamentos")
@@ -228,6 +234,20 @@ export default async function DashboardPage({
       .eq("household_id", ctx.householdId)
       .is("comprado_em", null)
       .is("arquivado_em", null),
+    // Receitas e despesas dos 6 meses que terminam no mês visto (o gráfico "Últimos 6 meses"). Em páginas, porque
+    // seis meses podem passar do limite de 1000 linhas do banco. É um card auxiliar: qualquer falha o esconde.
+    todasAsLinhas<{ data: string; valor: number; tipo: string }>((de, ate) =>
+      supabase
+        .from("lancamentos")
+        .select("data, valor, tipo")
+        .eq("household_id", ctx.householdId)
+        .gte("data", inicioDaSerie)
+        .lt("data", fimExclusivo)
+        .order("data")
+        .order("id")
+        .range(de, ate)
+        .returns<{ data: string; valor: number; tipo: string }[]>(),
+    ).catch(() => null),
   ]);
 
   const categoriaPorId = new Map(unwrap(resCategorias).map((c) => [c.id, c]));
@@ -263,6 +283,7 @@ export default async function DashboardPage({
   const tarefasSemana = unwrap(resTarefasSemana);
   // Uma tabela auxiliar nunca derruba o Início: qualquer falha na leitura (ex.: antes da 0012) esconde o card.
   const itensAComprar = resCompras.error ? 0 : (resCompras.count ?? 0);
+  const serie6 = linhasDaSerie ? serieMensal(linhasDaSerie, mes, ano, 6) : null;
 
   const projetosAtivos = unwrap(resProjetosAtivos);
   const gastoPorProjeto = new Map<string, number>();
@@ -803,6 +824,16 @@ export default async function DashboardPage({
           })}
           <Link href="/orcamento?aba=metas" className="card-link">
             {metasAbertas.length > 3 ? `Ver as ${metasAbertas.length} metas` : "Ver metas"} <ArrowRight size={16} aria-hidden />
+          </Link>
+        </div>
+      )}
+
+      {/* Só com pelo menos 2 meses com movimento: um mês sozinho não é evolução. */}
+      {serie6 && serie6.filter((m) => m.despesa > 0 || m.receita > 0).length >= 2 && (
+        <div className="card">
+          <GraficoMeses serie={serie6} mes={mes} ano={ano} titulo="Últimos 6 meses" />
+          <Link href={`/lancamentos/analises?mes=${mes}&ano=${ano}`} className="card-link">
+            Ver análises <ArrowRight size={16} aria-hidden />
           </Link>
         </div>
       )}

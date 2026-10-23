@@ -26,21 +26,35 @@ export function mesesDaSerie(mes: number, ano: number, n = 6): MesAno[] {
 
 const chave = (m: MesAno) => `${m.ano}-${String(m.mes).padStart(2, "0")}`;
 
-// `ateDia`: quando o mês ainda está em andamento, comparar 9 dias com um mês inteiro enganaria ("92% a
-// menos"). Com ele, os DOIS meses só contam até esse dia, para a variação ser entre períodos iguais.
-export function analisar(lancamentos: LinhaAnalise[], mes: number, ano: number, ateDia?: number) {
-  const meses = mesesDaSerie(mes, ano, 6);
-  const totais = new Map(meses.map((m) => [chave(m), { despesa: 0, receita: 0 }]));
-  const ehDespesa = (l: LinhaAnalise) => l.tipo !== "Receita";
+export interface MesDaSerie extends MesAno {
+  despesa: number;
+  receita: number;
+}
 
+// Despesas e receitas de cada um dos n meses que terminam em (mes, ano), do mais antigo ao mais novo. O mês de
+// um lançamento é a data dele (competência) e "despesa" é tudo que não é receita.
+export function serieMensal(
+  lancamentos: { data: string; valor: number; tipo: string }[],
+  mes: number,
+  ano: number,
+  n = 6,
+): MesDaSerie[] {
+  const meses = mesesDaSerie(mes, ano, n);
+  const totais = new Map(meses.map((m) => [chave(m), { despesa: 0, receita: 0 }]));
   for (const l of lancamentos) {
     const t = totais.get(l.data.slice(0, 7));
     if (!t) continue;
-    if (ehDespesa(l)) t.despesa += l.valor;
+    if (l.tipo !== "Receita") t.despesa += l.valor;
     else t.receita += l.valor;
   }
+  return meses.map((m) => ({ ...m, ...totais.get(chave(m))! }));
+}
 
-  const serie = meses.map((m) => ({ ...m, ...totais.get(chave(m))! }));
+// `ateDia`: quando o mês ainda está em andamento, comparar 9 dias com um mês inteiro enganaria ("92% a
+// menos"). Com ele, os DOIS meses só contam até esse dia, para a variação ser entre períodos iguais.
+export function analisar(lancamentos: LinhaAnalise[], mes: number, ano: number, ateDia?: number) {
+  const ehDespesa = (l: LinhaAnalise) => l.tipo !== "Receita";
+  const serie = serieMensal(lancamentos, mes, ano, 6);
   const atual = serie[serie.length - 1];
   const anterior = serie[serie.length - 2];
 

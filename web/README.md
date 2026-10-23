@@ -152,6 +152,11 @@ Cada item abaixo diz se precisa de migration; as que faltam o app avisa na próp
   quantidade, seção, ou remover); e **atualização sozinha** entre os celulares (a cada 15 s com a aba à vista e
   ao voltar para ela; não atualiza com a pessoa digitando ou com a folha aberta).
   Próximos degraus: lembretes e refeições (`docs/VISAO_PRODUTO.md` §3.9).
+- **Últimos 6 meses** (Início e Extrato → Análises) — sem migration. Colunas de despesas e receitas dos 6 meses que
+  terminam no mês visto, com o mês atual em destaque, legenda e tabela para leitor de tela; componente único
+  (`components/GraficoMeses.tsx`) e conta única (`serieMensal` em `lib/analises.ts`). No Início só aparece com ao
+  menos 2 meses com movimento e some se a leitura falhar. A paleta índigo × verde foi validada com o
+  `validate_palette.js` do guia de visualização de dados (passa nas verificações de daltonismo e contraste).
 - **Sobra do mês e Já comprometido** (Início) — sem migration. Do mês em curso para a frente, o Início mostra
   a **sobra projetada** = receita esperada − despesas do mês (pagas e a pagar) − fixos ainda não lançados −
   provisões pendentes, com a premissa à vista ("Como chegamos nesse número"). A receita esperada é a lançada

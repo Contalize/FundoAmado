@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analisar, mesesDaSerie } from "./analises";
+import { analisar, mesesDaSerie, serieMensal } from "./analises";
 
 describe("mesesDaSerie", () => {
   it("devolve os n meses terminando no atual, do mais antigo ao mais novo", () => {
@@ -26,6 +26,39 @@ const L = (data: string, valor: number, categoria_id = "c1", tipo: "Despesa" | "
   categoria_id,
   tipo,
   descricao,
+});
+
+describe("serieMensal", () => {
+  const l = (data: string, valor: number, tipo = "Despesa") => ({ data, valor, tipo });
+
+  it("soma despesas e receitas por mês, do mais antigo ao mais novo", () => {
+    const s = serieMensal(
+      [l("2026-08-10", 100), l("2026-09-02", 50), l("2026-09-20", 25), l("2026-09-30", 3000, "Receita"), l("2026-10-01", 80)],
+      10,
+      2026,
+      3,
+    );
+    expect(s).toEqual([
+      { mes: 8, ano: 2026, despesa: 100, receita: 0 },
+      { mes: 9, ano: 2026, despesa: 75, receita: 3000 },
+      { mes: 10, ano: 2026, despesa: 80, receita: 0 },
+    ]);
+  });
+
+  it("ignora o que está fora da janela e tudo que não é receita conta como despesa", () => {
+    const s = serieMensal([l("2026-01-05", 999), l("2026-10-05", 10, "Investimento")], 10, 2026, 2);
+    expect(s).toEqual([
+      { mes: 9, ano: 2026, despesa: 0, receita: 0 },
+      { mes: 10, ano: 2026, despesa: 10, receita: 0 },
+    ]);
+  });
+
+  it("sem lançamentos devolve os meses zerados", () => {
+    expect(serieMensal([], 2, 2026, 2)).toEqual([
+      { mes: 1, ano: 2026, despesa: 0, receita: 0 },
+      { mes: 2, ano: 2026, despesa: 0, receita: 0 },
+    ]);
+  });
 });
 
 describe("analisar", () => {

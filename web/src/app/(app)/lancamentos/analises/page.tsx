@@ -4,8 +4,9 @@ import { exigirHousehold } from "@/lib/household";
 import { todasAsLinhas, unwrap } from "@/lib/consulta";
 import { analisar, mesesDaSerie } from "@/lib/analises";
 import { rangeDoMes, periodoAtual, hojeSP } from "@/lib/periodo";
-import { fmtBRL, fmtBRLCompacto, fmtDataBR, MONTH_NAMES, mesCurto } from "@/lib/format";
+import { fmtBRL, fmtDataBR, MONTH_NAMES } from "@/lib/format";
 import { AbasExtrato } from "@/components/AbasExtrato";
+import { GraficoMeses } from "@/components/GraficoMeses";
 import { MonthSelector } from "@/components/MonthSelector";
 import { PageHead } from "@/components/PageHead";
 import type { Categoria } from "@/lib/supabase/types";
@@ -70,8 +71,6 @@ export default async function AnalisesPage({
   const resto = r.porCategoria.slice(CATEGORIAS_VISIVEIS);
   const restoValor = resto.reduce((s, c) => s + c.valor, 0);
 
-  const maxSerie = Math.max(...r.serie.flatMap((s) => [s.despesa, s.receita]), 1);
-  const temReceitas = r.serie.some((s) => s.receita > 0);
   const semDados = linhas.length === 0;
 
   return (
@@ -110,50 +109,7 @@ export default async function AnalisesPage({
           </div>
 
           <div className="card">
-            <div className="card-title">Últimos 6 meses</div>
-            <div className="legenda">
-              <span className="legenda-item">
-                <span className="amostra despesa" /> Despesas
-              </span>
-              {temReceitas && (
-                <span className="legenda-item">
-                  <span className="amostra receita" /> Receitas
-                </span>
-              )}
-            </div>
-            <div className="grafico">
-              {r.serie.map((s) => (
-                <div key={`${s.ano}-${s.mes}`} className={`grafico-col${s.mes === mes && s.ano === ano ? " atual" : ""}`}>
-                  <div className="grafico-valor">{fmtBRLCompacto(s.despesa)}</div>
-                  <div className="grafico-barras" aria-hidden>
-                    <div className="barra despesa" style={{ height: `${(s.despesa / maxSerie) * 100}%` }} />
-                    {temReceitas && <div className="barra receita" style={{ height: `${(s.receita / maxSerie) * 100}%` }} />}
-                  </div>
-                  <div className="grafico-mes">{mesCurto(s.mes)}</div>
-                </div>
-              ))}
-            </div>
-            <table className="sr-only">
-              <caption>Despesas e receitas por mês</caption>
-              <thead>
-                <tr>
-                  <th>Mês</th>
-                  <th>Despesas</th>
-                  <th>Receitas</th>
-                </tr>
-              </thead>
-              <tbody>
-                {r.serie.map((s) => (
-                  <tr key={`${s.ano}-${s.mes}`}>
-                    <td>
-                      {MONTH_NAMES[s.mes - 1]} de {s.ano}
-                    </td>
-                    <td>{fmtBRL(s.despesa)}</td>
-                    <td>{fmtBRL(s.receita)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <GraficoMeses serie={r.serie} mes={mes} ano={ano} />
           </div>
 
           <div className="card">
