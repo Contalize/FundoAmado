@@ -516,10 +516,11 @@ export function LancamentoForm({
           )}
 
           <div className="form-group">
-            <label className="form-label">
+            <label className="form-label" htmlFor="conta">
               Cartão / banco <span>(opcional)</span>
             </label>
             <input
+              id="conta"
               name="conta"
               type="text"
               className="form-control"
@@ -536,10 +537,11 @@ export function LancamentoForm({
           </div>
 
           <div className="form-group">
-            <label className="form-label">
+            <label className="form-label" htmlFor="fornecedor">
               Fornecedor <span>(opcional)</span>
             </label>
             <input
+              id="fornecedor"
               name="fornecedor"
               type="text"
               className="form-control"
@@ -612,10 +614,10 @@ export function LancamentoForm({
           )}
 
           <div className="form-group">
-            <label className="form-label">
+            <label className="form-label" htmlFor="obs">
               Observação <span>(opcional)</span>
             </label>
-            <textarea name="obs" className="form-control" rows={2} defaultValue={lancamento?.obs ?? ""} />
+            <textarea id="obs" name="obs" className="form-control" rows={2} defaultValue={lancamento?.obs ?? ""} />
           </div>
         </div>
 
