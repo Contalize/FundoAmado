@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { TituloDaPagina } from "@/components/TituloDaPagina";
+import { PageHead } from "@/components/PageHead";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
@@ -8,7 +8,6 @@ import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { hojeSP } from "@/lib/periodo";
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
-import { AbasProjetos } from "@/components/projetos/AbasProjetos";
 import { EscopoField } from "@/components/projetos/EscopoField";
 import { Progresso } from "@/components/projetos/Progresso";
 import type { Lancamento, Projeto } from "@/lib/supabase/types";
@@ -99,8 +98,7 @@ export default async function ProjetosPage() {
 
   return (
     <>
-      <TituloDaPagina>Projetos</TituloDaPagina>
-      <AbasProjetos atual="projetos" />
+      <PageHead titulo="Projetos" />
 
       {lista.length === 0 ? (
         <div className="empty">

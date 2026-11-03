@@ -2,6 +2,7 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { HouseholdMember } from "@/lib/supabase/types";
+import { TODOS_OS_MODULOS, modulosEscolhidos, type ModuloId } from "@/lib/modulos";
 
 export interface HouseholdContext {
   userId: string;
@@ -12,6 +13,8 @@ export interface HouseholdContext {
   // Limite de pessoas da família (households.max_members, migration 0006; antes dela, 2).
   maxMembers: number;
   members: HouseholdMember[];
+  // Módulos que ESTA pessoa escolheu ver (metadados da conta); sem escolha ainda, todos.
+  modulos: ModuloId[];
 }
 
 // Household do usuário logado (se tiver). Um usuário pode em teoria
@@ -59,6 +62,7 @@ export const getHouseholdContext = cache(async (): Promise<HouseholdContext | nu
     householdName: membership.households?.name ?? "Minha família",
     maxMembers: membership.households?.max_members ?? 2,
     members: members ?? [],
+    modulos: modulosEscolhidos(data.claims.user_metadata) ?? TODOS_OS_MODULOS,
   };
 });
 

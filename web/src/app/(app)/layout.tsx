@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { exigirHousehold } from "@/lib/household";
+import { createClient } from "@/lib/supabase/server";
+import { TODOS_OS_MODULOS, modulosEscolhidos } from "@/lib/modulos";
 import { Logo } from "@/components/Logo";
 import { TabBar } from "@/components/TabBar";
 import { BotaoDoCabecalho } from "@/components/BotaoDoCabecalho";
@@ -27,6 +29,14 @@ async function Saudacao() {
   );
 }
 
+// O menu mostra os módulos que a pessoa escolheu. Eles vêm no token (getClaims confere localmente), então o menu
+// não espera as consultas da família.
+async function Menu() {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  return <TabBar modulos={modulosEscolhidos(data?.claims.user_metadata) ?? TODOS_OS_MODULOS} />;
+}
+
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div id="app">
@@ -49,9 +59,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
       <Avisos />
 
-      {/* useSearchParams (período) pede Suspense; nas rotas dinâmicas daqui ele nunca chega a suspender. */}
+      {/* useSearchParams (período) pede Suspense; aqui ele também espera a leitura (local) do token. */}
       <Suspense fallback={null}>
-        <TabBar />
+        <Menu />
       </Suspense>
     </div>
   );

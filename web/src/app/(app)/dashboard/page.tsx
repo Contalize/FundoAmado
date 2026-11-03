@@ -43,6 +43,7 @@ import { PageHead } from "@/components/PageHead";
 import { InviteCard } from "@/components/InviteCard";
 import { GraficoMeses } from "@/components/GraficoMeses";
 import { PagarEmLote } from "@/components/lancamentos/PagarEmLote";
+import type { ModuloId } from "@/lib/modulos";
 import { Progresso } from "@/components/projetos/Progresso";
 import { ActionButton } from "@/components/ActionButton";
 import { marcarComoPago } from "../lancamentos/actions";
@@ -295,12 +296,16 @@ export default async function DashboardPage({
 
   const recentes = lista.slice(0, 5);
 
-  const tarefasSemana = unwrap(resTarefasSemana);
+  // Módulo oculto pela pessoa (Mais → Escolher módulos): o card dele some do Início; os dados continuam.
+  const ver = (m: ModuloId) => ctx.modulos.includes(m);
+  const tarefasSemana = ver("tarefas") ? unwrap(resTarefasSemana) : [];
   // Uma tabela auxiliar nunca derruba o Início: qualquer falha na leitura (ex.: antes da 0012) esconde o card.
-  const itensAComprar = resCompras.error ? 0 : (resCompras.count ?? 0);
+  const itensAComprar = !ver("mercado") || resCompras.error ? 0 : (resCompras.count ?? 0);
   const serie6 = linhasDaSerie ? serieMensal(linhasDaSerie, mes, ano, 6) : null;
 
   const projetosAtivos = unwrap(resProjetosAtivos);
+  // O nome do projeto continua nos vencimentos (projetoPorId); só o card de projetos depende do módulo.
+  const projetosNoInicio = ver("projetos") ? projetosAtivos : [];
   const gastoPorProjeto = new Map<string, number>();
   for (const l of gastoProjetos) {
     if (l.projeto_id) gastoPorProjeto.set(l.projeto_id, (gastoPorProjeto.get(l.projeto_id) ?? 0) + l.valor);
@@ -351,7 +356,7 @@ export default async function DashboardPage({
   // Para o atalho "lançar a receita deste mês" (copia a última receita recebida).
   const ultimaReceita = historicoReceitas[0];
   // Metas ainda por bater, as de prazo mais próximo primeiro.
-  const metasAbertas = unwrap(resMetas).filter((m) => m.valor_atual < m.valor_alvo);
+  const metasAbertas = ver("planejar") ? unwrap(resMetas).filter((m) => m.valor_atual < m.valor_alvo) : [];
   const linhaVencimento = (l: LancamentoVencimento) => {
     const atrasada = (l.data_pagamento ?? hoje) < hoje;
     const fixoNovo = autoAtivo && !!l.recorrente_id && l.created_at >= novoDesde;
@@ -409,7 +414,7 @@ export default async function DashboardPage({
   const temVisaoGeral =
     resContas.disponivel ||
     totalComprometido > 0 ||
-    projetosAtivos.length > 0 ||
+    projetosNoInicio.length > 0 ||
     metasAbertas.length > 0 ||
     topCategorias.length > 1 ||
     porResponsavel.size > 1;
@@ -773,13 +778,13 @@ export default async function DashboardPage({
         </div>
       )}
 
-      {projetosAtivos.length > 0 && (
+      {projetosNoInicio.length > 0 && (
         <div className="card">
           <div className="card-title">
             <FolderKanban size={18} aria-hidden />
             Projetos ativos
           </div>
-          {projetosAtivos.map((p) => {
+          {projetosNoInicio.map((p) => {
             const gasto = gastoPorProjeto.get(p.id) ?? 0;
             const pct = p.orcamento_total > 0 ? Math.round((gasto / p.orcamento_total) * 100) : null;
             return (

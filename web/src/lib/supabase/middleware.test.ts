@@ -15,7 +15,7 @@ import { updateSession } from "./middleware";
 
 const pedido = (caminho: string, method = "GET") => new NextRequest(`http://localhost:3000${caminho}`, { method });
 const destino = (r: Response) => r.headers.get("location");
-const comAceite: Claims = { sub: "u1", user_metadata: { termos_versao: TERMOS_VERSAO } };
+const comAceite: Claims = { sub: "u1", user_metadata: { termos_versao: TERMOS_VERSAO, modulos: ["planejar"] } };
 
 beforeEach(() => {
   estado.user = null;
@@ -59,5 +59,20 @@ describe("updateSession", () => {
       expect(destino(await updateSession(pedido(livre))), livre).toBeNull();
     }
     expect(destino(await updateSession(pedido("/aceitar-termos", "POST")))).toBeNull();
+  });
+
+  it("aceitou mas ainda não escolheu os módulos: o app leva à escolha (o onboarding vem antes)", async () => {
+    estado.user = { sub: "u1", user_metadata: { termos_versao: TERMOS_VERSAO } };
+    expect(destino(await updateSession(pedido("/dashboard")))).toBe("http://localhost:3000/modulos");
+    expect(destino(await updateSession(pedido("/mais")))).toBe("http://localhost:3000/modulos");
+    for (const livre of ["/modulos", "/onboarding", "/termos"]) {
+      expect(destino(await updateSession(pedido(livre))), livre).toBeNull();
+    }
+    expect(destino(await updateSession(pedido("/dashboard", "POST")))).toBeNull();
+  });
+
+  it("escolher nenhum módulo também conta como escolha", async () => {
+    estado.user = { sub: "u1", user_metadata: { termos_versao: TERMOS_VERSAO, modulos: [] } };
+    expect(destino(await updateSession(pedido("/dashboard")))).toBeNull();
   });
 });

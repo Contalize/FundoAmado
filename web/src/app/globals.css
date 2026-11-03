@@ -262,6 +262,21 @@ body {
 /* Telas de fluxo (novo/editar lançamento) no celular: sem barra de baixo, para dar foco ao
    formulário e ao botão Salvar. No desktop a barra lateral continua. */
 @media (max-width: 1023.98px) {
+  /* Só o primeiro módulo ativo cabe na barra de baixo; os outros ficam no "Mais" (que se marca quando a pessoa está
+     num deles). No desktop a barra lateral mostra todos. */
+  .tab-item--desktop {
+    display: none;
+  }
+  .tab-item--mais-celular .tab-icon {
+    background: #f3e6e3;
+  }
+  .tab-item--mais-celular .icon,
+  .tab-item--mais-celular .label {
+    color: var(--teal-dk);
+  }
+  .tab-item--mais-celular .label {
+    font-weight: 700;
+  }
   .tab-bar[data-foco] {
     display: none;
   }
@@ -1658,6 +1673,97 @@ body {
 }
 .link-linha svg {
   color: var(--ink-3);
+}
+.link-linha-fim {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--grey);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* ── Módulos (Mais e Escolher módulos) ───────────────────────────── */
+.modulos-grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.modulo-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  min-height: 132px;
+  color: var(--ink);
+  text-decoration: none;
+  transition: transform 0.1s;
+}
+.modulo-card:active {
+  transform: scale(0.98);
+}
+.modulo-card-icone {
+  color: var(--teal-dk);
+}
+.modulo-card-nome {
+  font-size: 16px;
+  font-weight: 700;
+}
+.modulo-card-desc {
+  color: var(--grey);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.modulos-intro {
+  margin: 0 0 14px;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.modulos-opcoes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.modulo-opcao {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--card-bd);
+  border-radius: var(--radius-sm);
+  background: var(--card-bg);
+  cursor: pointer;
+}
+.modulo-opcao:has(input:checked) {
+  border-color: var(--teal);
+  background: #fbf6f5;
+}
+.modulo-opcao input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
+  accent-color: var(--teal-dk);
+}
+.modulo-opcao-icone {
+  flex: none;
+  color: var(--teal-dk);
+}
+.modulo-opcao-nome {
+  display: block;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+}
+.modulo-opcao-desc {
+  display: block;
+  margin-top: 2px;
+  color: var(--grey);
+  font-size: 13px;
+  line-height: 1.4;
 }
 .row-actions-inline {
   display: flex;

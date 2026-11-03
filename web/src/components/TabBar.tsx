@@ -3,34 +3,41 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { LayoutDashboard, Receipt, FolderKanban, Calendar, Plus, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, LayoutGrid, Receipt, Plus, type LucideIcon } from "lucide-react";
 import { ehTelaDeFluxo, periodoDaUrl } from "@/lib/navegacao";
+import { MODULOS, MODULOS_PATH, type ModuloId } from "@/lib/modulos";
+import { ICONE_DO_MODULO } from "@/components/modulos/icones";
 
-// Duas abas de cada lado do "+": o menu fica simétrico e cada aba tem ~70px num celular de 360px.
-// Tarefas e Compras não têm aba própria: vivem dentro de Projetos (ver AbasProjetos), por isso `tambem`.
+// Celular: Início e Extrato de um lado do "+", o primeiro módulo ativo e "Mais" do outro (simétrico, ~70px por aba
+// num celular de 360px). Os demais módulos ficam no "Mais"; no desktop a barra lateral mostra todos.
 // `periodo`: a tela filtra por mês/ano, então o link leva o mês que a pessoa estava vendo.
-type Aba = { href: string; label: string; icon: LucideIcon; tambem?: string[]; periodo?: boolean };
+type Aba = { href: string; label: string; icon: LucideIcon; periodo?: boolean };
 type Periodo = { mes: number; ano: number };
 
 const ESQUERDA: Aba[] = [
   { href: "/dashboard", label: "Início", icon: LayoutDashboard, periodo: true },
   { href: "/lancamentos", label: "Extrato", icon: Receipt, periodo: true },
 ];
+const MAIS: Aba = { href: "/mais", label: "Mais", icon: LayoutGrid };
 
-const DIREITA: Aba[] = [
-  { href: "/orcamento", label: "Planejar", icon: Calendar, periodo: true },
-  { href: "/projetos", label: "Projetos", icon: FolderKanban, tambem: ["/tarefas", "/compras"] },
-];
-
-function TabLink({ aba, pathname, periodo }: { aba: Aba; pathname: string; periodo: Periodo | null }) {
+function TabLink({
+  aba,
+  ativa,
+  periodo,
+  classe = "",
+}: {
+  aba: Aba;
+  ativa: boolean;
+  periodo: Periodo | null;
+  classe?: string;
+}) {
   const Icon = aba.icon;
-  const active = pathname.startsWith(aba.href) || !!aba.tambem?.some((p) => pathname.startsWith(p));
   const href = aba.periodo && periodo ? `${aba.href}?mes=${periodo.mes}&ano=${periodo.ano}` : aba.href;
   return (
     <Link
       href={href}
-      className={`tab-item${active ? " active" : ""}`}
-      aria-current={active ? "page" : undefined}
+      className={`tab-item${ativa ? " active" : ""}${classe}`}
+      aria-current={ativa ? "page" : undefined}
     >
       <span className="tab-icon">
         <Icon className="icon" size={22} aria-hidden />
@@ -40,7 +47,7 @@ function TabLink({ aba, pathname, periodo }: { aba: Aba; pathname: string; perio
   );
 }
 
-export function TabBar() {
+export function TabBar({ modulos }: { modulos: ModuloId[] }) {
   const pathname = usePathname();
   const params = useSearchParams();
 
@@ -51,10 +58,21 @@ export function TabBar() {
   if (daUrl && (daUrl.mes !== lembrado?.mes || daUrl.ano !== lembrado?.ano)) setLembrado(daUrl);
   const periodo = daUrl ?? lembrado;
 
+  const abasDosModulos = MODULOS.filter((m) => modulos.includes(m.id)).map((m) => ({
+    href: m.href,
+    label: m.label,
+    icon: ICONE_DO_MODULO[m.id],
+    periodo: m.periodo,
+  }));
+  const noMais = pathname.startsWith(MAIS.href) || pathname.startsWith(MODULOS_PATH);
+  // No celular, quem está num módulo que não cabe na barra vê o "Mais" marcado (só no celular: no desktop o próprio
+  // módulo aparece marcado na barra lateral).
+  const maisNoCelular = !noMais && abasDosModulos.slice(1).some((a) => pathname.startsWith(a.href));
+
   return (
     <nav className="tab-bar" aria-label="Principal" data-foco={ehTelaDeFluxo(pathname) || undefined}>
       {ESQUERDA.map((aba) => (
-        <TabLink key={aba.href} aba={aba} pathname={pathname} periodo={periodo} />
+        <TabLink key={aba.href} aba={aba} ativa={pathname.startsWith(aba.href)} periodo={periodo} />
       ))}
       <div className="tab-add-wrap">
         <Link href="/lancamentos/novo" className="tab-add">
@@ -62,9 +80,16 @@ export function TabBar() {
           <span className="tab-add-texto">Lançar</span>
         </Link>
       </div>
-      {DIREITA.map((aba) => (
-        <TabLink key={aba.href} aba={aba} pathname={pathname} periodo={periodo} />
+      {abasDosModulos.map((aba, i) => (
+        <TabLink
+          key={aba.href}
+          aba={aba}
+          ativa={pathname.startsWith(aba.href)}
+          periodo={periodo}
+          classe={i > 0 ? " tab-item--desktop" : ""}
+        />
       ))}
+      <TabLink aba={MAIS} ativa={noMais} periodo={periodo} classe={maisNoCelular ? " tab-item--mais-celular" : ""} />
     </nav>
   );
 }

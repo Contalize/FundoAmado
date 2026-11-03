@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { ACEITE_PATH, aceitouTermosVigentes } from "@/lib/termos";
+import { MODULOS_PATH, modulosEscolhidos } from "@/lib/modulos";
 
 // Acessíveis sem sessão (os textos legais também: o cadastro os linka antes de existir conta).
 const PUBLIC_PATHS = ["/login", "/cadastro", "/esqueci-senha", "/redefinir-senha", "/termos", "/privacidade"];
@@ -68,6 +69,21 @@ export async function updateSession(request: NextRequest) {
   ) {
     const url = request.nextUrl.clone();
     url.pathname = ACEITE_PATH;
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
+
+  // Primeiro acesso: a pessoa escolhe os módulos que quer ver (vale só para ela). O onboarding fica de fora, porque
+  // a família vem antes; depois de criá-la, a próxima página traz a pessoa para cá.
+  if (
+    user &&
+    request.method === "GET" &&
+    !PUBLIC_PATHS.includes(pathname) &&
+    ![ACEITE_PATH, MODULOS_PATH, "/onboarding"].includes(pathname) &&
+    modulosEscolhidos(user.user_metadata) === null
+  ) {
+    const url = request.nextUrl.clone();
+    url.pathname = MODULOS_PATH;
     url.search = "";
     return NextResponse.redirect(url);
   }

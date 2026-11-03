@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { TituloDaPagina } from "@/components/TituloDaPagina";
+import { PageHead } from "@/components/PageHead";
 import Link from "next/link";
 import { ShoppingCart, Wallet } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -20,7 +20,6 @@ import { ehUuid } from "@/lib/form";
 import { fmtBRL, MONTH_NAMES } from "@/lib/format";
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
-import { AbasProjetos } from "@/components/projetos/AbasProjetos";
 import { AdicionarItem } from "@/components/compras/AdicionarItem";
 import { AtualizarSozinha } from "@/components/compras/AtualizarSozinha";
 import { ItemDaLista } from "@/components/compras/ItemDaLista";
@@ -125,8 +124,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
   if (ausenteNoBanco(resListas.error)) {
     return (
       <>
-        <TituloDaPagina>Lista de compras</TituloDaPagina>
-        <AbasProjetos atual="compras" />
+        <PageHead titulo="Mercado" />
         <div className="card">
           <p style={{ fontWeight: 700 }}>A lista de compras ainda não está disponível.</p>
           <p style={{ marginTop: 6, fontSize: 14, color: "var(--ink-3)" }}>
@@ -143,8 +141,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
   if (!atual) {
     return (
       <>
-        <TituloDaPagina>Lista de compras</TituloDaPagina>
-        <AbasProjetos atual="compras" />
+        <PageHead titulo="Mercado" />
         <div className="card">
           <div className="card-title">
             <ShoppingCart size={18} aria-hidden /> Crie a primeira lista
@@ -235,8 +232,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <TituloDaPagina>Lista de compras</TituloDaPagina>
-      <AbasProjetos atual="compras" />
+      <PageHead titulo="Mercado" />
       <AtualizarSozinha />
 
       <div className="chips compra-listas" role="navigation" aria-label="Listas de compras">

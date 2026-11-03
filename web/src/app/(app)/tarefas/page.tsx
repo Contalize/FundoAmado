@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { TituloDaPagina } from "@/components/TituloDaPagina";
+import { PageHead } from "@/components/PageHead";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold, type HouseholdContext } from "@/lib/household";
 import { unwrap } from "@/lib/consulta";
@@ -13,7 +13,6 @@ import {
 } from "@/lib/tarefas";
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
-import { AbasProjetos } from "@/components/projetos/AbasProjetos";
 import { TarefaCampos } from "@/components/tarefas/TarefaCampos";
 import type { PrioridadeTarefa, Tarefa } from "@/lib/supabase/types";
 import { criarTarefa, editarTarefa, excluirTarefa, mudarStatus } from "./actions";
@@ -188,8 +187,7 @@ export default async function TarefasPage() {
 
   return (
     <>
-      <TituloDaPagina>Tarefas</TituloDaPagina>
-      <AbasProjetos atual="tarefas" />
+      <PageHead titulo="Tarefas" />
 
       <details className="card">
         <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Nova tarefa</summary>
