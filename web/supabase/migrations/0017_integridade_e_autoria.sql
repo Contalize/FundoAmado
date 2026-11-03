@@ -101,6 +101,22 @@ begin
 end
 $$;
 
+-- Autoteste: o `drop constraint if exists` acima é silencioso. Se o nome real de alguma chave simples fosse diferente
+-- do esperado, ela sobraria ao lado da composta e o PostgREST ficaria em dúvida (PGRST201) nas consultas com relação
+-- embutida (ex.: `.select("*, formas_pagamento(nome)")` dos fixos). Aqui a transação inteira volta atrás em vez disso.
+do $$
+begin
+  if exists (
+    select 1 from pg_constraint c
+     where c.contype = 'f'
+       and c.conrelid in ('public.lancamentos'::regclass, 'public.recorrentes'::regclass, 'public.provisoes'::regclass, 'public.orcamentos'::regclass)
+       and c.confrelid in ('public.categorias'::regclass, 'public.formas_pagamento'::regclass, 'public.recorrentes'::regclass)
+       and array_length(c.conkey, 1) = 1) then
+    raise exception 'Sobrou chave estrangeira simples para categorias, formas_pagamento ou recorrentes: o PostgREST ficaria ambíguo (PGRST201). Derrube-a pelo nome real e reaplique.';
+  end if;
+end
+$$;
+
 notify pgrst, 'reload schema';
 
 commit;
