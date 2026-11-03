@@ -458,11 +458,22 @@ Cada fase só começa com a anterior em uso real. Numeração de migrations: ver
   membro ou pedido real; o que o app antigo fazia com "equidade" está em `Código.gs:1400` (`getSaldoEquidade`).
 - **50 agentes** (10 por tarefa) para: ocultar a divisão e revisar o lote, verificar as migrações 0016–0018,
   tratar o app antigo (Apps Script), conferir os passos de painel (Vercel/Supabase) e preparar a próxima onda de código.
+- **Cadastro = mínimo da LGPD:** nome, e-mail, senha, aceite dos Termos e da Política (versão + data/hora do servidor)
+  e declaração de 18 anos ou mais. Nada de CPF, nascimento ou endereço sem finalidade. Feito (L1, parte 1):
+  `/termos`, `/privacidade`, `/aceitar-termos` para contas sem o aceite vigente; o aceite fica nos metadados da conta
+  (`src/lib/termos.ts`). Falta: controlador e e-mail de privacidade (em aberto, item 6), "baixar meus dados" completo
+  e "excluir minha conta" pelo app, revisão por advogado.
+- **Módulos: pergunta no 1º acesso, por pessoa** (fecha o item 2 de "Ainda em aberto"). Menu montado pelos módulos
+  ativos: no celular, Início, Extrato, +, o primeiro módulo e "Mais"; no desktop, todos. Feito com Planejar, Projetos,
+  Tarefas e Mercado (`src/lib/modulos.ts`). **Casamento** entra como módulo quando existir de verdade (P1: tipo de
+  projeto, data-âncora e template), não como página vazia.
+- **Sessão conferida localmente no proxy** (`getClaims`, chave ES256): uma ida a menos ao Supabase por troca de página;
+  sessão encerrada em outro aparelho ainda abre páginas até o token vencer (até 1 h).
 
 ### Ainda em aberto
 
 1. **Templates**: fixos no código (rápido) ou **editáveis por família**? *Sugestão:* fixos primeiro; editar é P1.5.
-2. **Módulos ocultos:** por **membro** (cada um escolhe) ou por **família**? *Sugestão:* por membro.
+2. ~~**Módulos ocultos:** por membro ou por família?~~ Decidido em 03/11/2026: por pessoa, perguntado no 1º acesso.
 3. **Cerimônias além da católica e da civil:** quais mapear primeiro (evangélica, judaica, matriz africana, laica)?
 4. **Pós-casamento** e **pós-compra do imóvel** (mudança, documentos): pesquisar agora ou depois?
 5. **Região do Supabase** e demais fornecedores: confirmar (L2).
