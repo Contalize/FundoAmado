@@ -6,11 +6,10 @@ interface Props {
   r: Recorrente;
   categorias: Categoria[];
   formas: FormaPagamento[];
-  primeiroNome: string;
 }
 
-// O responsável não é editável (exclua e recadastre); só a divisão, se for Casal.
-export function EditarRecorrente({ r, categorias, formas, primeiroNome }: Props) {
+// O responsável não é editável (exclua e recadastre). A divisão do casal não é perguntada: segue a que já estava gravada.
+export function EditarRecorrente({ r, categorias, formas }: Props) {
   const p = `rec-${r.id}`;
   return (
     <details style={{ marginTop: 12 }}>
@@ -103,23 +102,7 @@ export function EditarRecorrente({ r, categorias, formas, primeiroNome }: Props)
             ))}
           </select>
         </div>
-        {r.resp_type === "casal" && (
-          <div className="form-group">
-            <label className="form-label" htmlFor={`${p}-split`}>
-              % de {primeiroNome}
-            </label>
-            <input
-              id={`${p}-split`}
-              name="splitPct"
-              type="number"
-              min={0}
-              max={100}
-              step="0.01"
-              defaultValue={r.split_pct ?? 50}
-              className="form-control"
-            />
-          </div>
-        )}
+        {r.resp_type === "casal" && <input type="hidden" name="splitPct" value={r.split_pct ?? 50} />}
         <div className="form-group">
           <label className="form-label" htmlFor={`${p}-conta`}>
             Conta <span>(opcional)</span>

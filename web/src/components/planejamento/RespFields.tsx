@@ -1,5 +1,6 @@
 import type { HouseholdMember } from "@/lib/supabase/types";
 
+// A divisão do casal não é perguntada (nenhum número do app a usa): o gasto do casal entra 50/50.
 export function RespFields({
   members,
   meuMembroId,
@@ -7,7 +8,6 @@ export function RespFields({
   members: HouseholdMember[];
   meuMembroId: string;
 }) {
-  const primeiro = members[0]?.profiles?.display_name ?? "1º membro";
   return (
     <>
       <div className="form-group">
@@ -15,7 +15,7 @@ export function RespFields({
           Responsável
         </label>
         <select id="resp" name="resp" className="form-control" defaultValue="casal">
-          <option value="casal">Casal (dividido)</option>
+          <option value="casal">Casal</option>
           {members
             .filter((m) => m.id === meuMembroId)
             .map((m) => (
@@ -25,21 +25,7 @@ export function RespFields({
             ))}
         </select>
       </div>
-      <div className="form-group">
-        <label className="form-label" htmlFor="splitPct">
-          % de {primeiro} (só se for Casal)
-        </label>
-        <input
-          id="splitPct"
-          name="splitPct"
-          type="number"
-          min={0}
-          max={100}
-          step="0.01"
-          defaultValue={50}
-          className="form-control"
-        />
-      </div>
+      <input type="hidden" name="splitPct" value={50} />
     </>
   );
 }

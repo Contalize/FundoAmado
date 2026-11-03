@@ -213,7 +213,6 @@ async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) 
 
   const formas = unwrap(resFormas);
   const nomeCategoria = new Map(categorias.map((c) => [c.id, c.nome]));
-  const primeiroNome = ctx.members[0]?.profiles?.display_name ?? "1º membro";
   const lista = unwrap(resRecorrentes);
   const feitos = fixosJaCobertos(lista, unwrap(resJaLancados));
   const pulados = new Set((resPulados.data ?? []).map((l) => l.recorrente_id));
@@ -295,7 +294,6 @@ async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) 
                 r={r}
                 categorias={categorias}
                 formas={formas}
-                primeiroNome={primeiroNome}
               />
             </div>
           );
@@ -407,7 +405,6 @@ async function AbaProvisoes({ ctx, mes, ano }: { ctx: HouseholdContext } & Perio
   ]);
 
   const nomeCategoria = new Map(categorias.map((c) => [c.id, c.nome]));
-  const primeiroNome = ctx.members[0]?.profiles?.display_name ?? "1º membro";
   const lista = unwrap(resProvisoes);
   const pendentes = lista.filter((p) => p.status === "Pendente");
   const totalPendente = pendentes.reduce((s, p) => s + p.valor, 0);
@@ -470,7 +467,7 @@ async function AbaProvisoes({ ctx, mes, ano }: { ctx: HouseholdContext } & Perio
                 action={excluirProvisao.bind(null, p.id)}
               />
             </div>
-            <EditarProvisao p={p} categorias={categorias} primeiroNome={primeiroNome} />
+            <EditarProvisao p={p} categorias={categorias} />
           </div>
         ))
       )}

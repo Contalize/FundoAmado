@@ -449,6 +449,16 @@ Cada fase só começa com a anterior em uso real. Numeração de migrations: ver
 5. **Supabase:** os comandos (migrations, importação, testes) são executados por mim via MCP; o Afonso não
    precisa operar o painel.
 
+### Decisões tomadas em 03/11/2026 (Afonso)
+
+- **"Divisão do casal" escondida por enquanto.** Nenhum número do app a usa e não existe "quem pagou"; perguntar em
+  todo gasto do casal era trabalho sem retorno. O formulário não pergunta mais: gasto novo do casal grava 50/50
+  (100/0 se a pessoa estiver sozinha na família) e a edição preserva o que já estava gravado; os rótulos "Casal
+  (50/50)" das listas continuam. **Pagador, rateio por valor e acerto (P4)** voltam quando houver um terceiro
+  membro ou pedido real; o que o app antigo fazia com "equidade" está em `Código.gs:1400` (`getSaldoEquidade`).
+- **50 agentes** (10 por tarefa) para: ocultar a divisão e revisar o lote, verificar as migrações 0016–0018,
+  tratar o app antigo (Apps Script), conferir os passos de painel (Vercel/Supabase) e preparar a próxima onda de código.
+
 ### Ainda em aberto
 
 1. **Templates**: fixos no código (rápido) ou **editáveis por família**? *Sugestão:* fixos primeiro; editar é P1.5.

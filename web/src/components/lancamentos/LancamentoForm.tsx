@@ -100,8 +100,10 @@ export function LancamentoForm({
 
   const [tipo, setTipo] = useState<TipoLancamento>(base?.tipo ?? "Despesa");
   const [respType, setRespType] = useState<ResponsavelTipo>(base?.resp_type ?? "member");
-  // Sozinho na família, "Casal" é 100% de quem lança (não há com quem dividir).
-  const [splitPct, setSplitPct] = useState(base?.split_pct ?? (members.length > 1 ? 50 : 100));
+  // A divisão do casal não alimenta nenhum número do app (não existe "quem pagou"): não se pergunta. Ela segue no
+  // envio porque o banco a exige em todo gasto do casal: novo = 50/50 (100 se estiver sozinho na família); numa
+  // edição, o que já estava gravado.
+  const splitPct = base?.split_pct ?? (members.length > 1 ? 50 : 100);
   // Forma de pagamento nunca é "a primeira da lista": ou vem da edição, ou é a última que este
   // dispositivo usou num lançamento novo (destacada no campo, pra ninguém gravar sem perceber),
   // ou fica vazia e o usuário escolhe. useSyncExternalStore (e não useState com localStorage)
@@ -161,8 +163,6 @@ export function LancamentoForm({
   );
 
   const categoriaSelecionada = categorias.find((c) => c.id === categoriaId);
-  const membro1 = members[0];
-  const membro2 = members[1];
   const eu = members.find((m) => m.id === meuMembroId);
   // O projeto precisa ter o mesmo responsável do lançamento (Casal ↔ Casal, "eu" ↔ "eu").
   // Ao trocar o responsável a escolha some sozinha ("Sem projeto") e o vínculo é desfeito.
@@ -347,32 +347,7 @@ export function LancamentoForm({
           <input type="hidden" name="respType" value={respType} />
         </div>
 
-        {respType === "casal" && membro1 && membro2 && (
-          <div className="form-group">
-            <label className="form-label">Divisão do casal</label>
-            <div className="split-display">
-              <span className="split-pill af">
-                {membro1.profiles?.display_name} {splitPct}%
-              </span>
-              <span className="split-pill mr">
-                {membro2.profiles?.display_name} {100 - splitPct}%
-              </span>
-            </div>
-            <input
-              type="range"
-              name="splitPct"
-              min={0}
-              max={100}
-              step={5}
-              value={splitPct}
-              onChange={(ev) => setSplitPct(Number(ev.target.value))}
-            />
-          </div>
-        )}
-        {/* Sem o slider (só uma pessoa na família) o valor segue no envio, em vez de cair no padrão 50. */}
-        {respType === "casal" && !(membro1 && membro2) && (
-          <input type="hidden" name="splitPct" value={splitPct} />
-        )}
+        {respType === "casal" && <input type="hidden" name="splitPct" value={splitPct} />}
 
         {/* Obrigatória e fora do bloco recolhido (senão todo lançamento o abriria). Pode vir
             pré-selecionada com a última usada, mas sempre destacada e editável. */}

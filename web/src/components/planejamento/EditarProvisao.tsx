@@ -5,11 +5,10 @@ import type { Categoria, Provisao } from "@/lib/supabase/types";
 interface Props {
   p: Provisao;
   categorias: Categoria[];
-  primeiroNome: string;
 }
 
-// O responsável não é editável (exclua e recadastre); só a divisão, se for Casal.
-export function EditarProvisao({ p, categorias, primeiroNome }: Props) {
+// O responsável não é editável (exclua e recadastre). A divisão do casal não é perguntada: segue a que já estava gravada.
+export function EditarProvisao({ p, categorias }: Props) {
   const id = `prov-${p.id}`;
   return (
     <details style={{ marginTop: 12 }}>
@@ -79,23 +78,7 @@ export function EditarProvisao({ p, categorias, primeiroNome }: Props) {
               ))}
           </select>
         </div>
-        {p.resp_type === "casal" && (
-          <div className="form-group">
-            <label className="form-label" htmlFor={`${id}-split`}>
-              % de {primeiroNome}
-            </label>
-            <input
-              id={`${id}-split`}
-              name="splitPct"
-              type="number"
-              min={0}
-              max={100}
-              step="0.01"
-              defaultValue={p.split_pct ?? 50}
-              className="form-control"
-            />
-          </div>
-        )}
+        {p.resp_type === "casal" && <input type="hidden" name="splitPct" value={p.split_pct ?? 50} />}
         <div className="form-group">
           <label className="form-label" htmlFor={`${id}-obs`}>
             Observação <span>(opcional)</span>
