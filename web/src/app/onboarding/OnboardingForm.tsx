@@ -6,7 +6,7 @@ import { criarFamilia, entrarComConvite } from "./actions";
 
 const initialState: ActionResult = { error: null };
 
-export function OnboardingForm() {
+export function OnboardingForm({ nomeSugerido }: { nomeSugerido: string }) {
   const [modo, setModo] = useState<"criar" | "convite">("criar");
   const [criarState, criarAction, criarPending] = useActionState(criarFamilia, initialState);
   const [convidarState, convidarAction, convidarPending] = useActionState(
@@ -36,6 +36,7 @@ export function OnboardingForm() {
                 type="text"
                 className="form-control"
                 placeholder="Ex: Afonso"
+                defaultValue={nomeSugerido}
                 required
                 maxLength={60}
               />
@@ -78,6 +79,7 @@ export function OnboardingForm() {
                 type="text"
                 className="form-control"
                 placeholder="Ex: Mariana"
+                defaultValue={nomeSugerido}
                 required
                 maxLength={60}
               />

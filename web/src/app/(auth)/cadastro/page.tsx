@@ -8,6 +8,7 @@ import { AuthCard } from "@/components/auth/AuthCard";
 import { CampoEmail } from "@/components/auth/CampoEmail";
 import { MensagemErro } from "@/components/auth/MensagemErro";
 import { BotaoEnviar } from "@/components/auth/BotaoEnviar";
+import { CamposDeAceite } from "@/components/auth/CamposDeAceite";
 import { SENHA_MIN } from "@/lib/senha";
 import { cadastrar, type AuthState } from "../actions";
 
@@ -38,6 +39,21 @@ export default function CadastroPage() {
         <Logo className="logo-img--sm" />
       </div>
 
+      <div className="form-group">
+        <label className="form-label" htmlFor="displayName">
+          Seu nome
+        </label>
+        <input
+          id="displayName"
+          name="displayName"
+          type="text"
+          className="form-control"
+          autoComplete="given-name"
+          required
+          maxLength={60}
+        />
+      </div>
+
       <CampoEmail />
 
       <div className="form-group">
@@ -53,6 +69,8 @@ export default function CadastroPage() {
         </label>
         <PasswordInput id="confirmPassword" name="confirmPassword" autoComplete="new-password" required />
       </div>
+
+      <CamposDeAceite />
 
       <MensagemErro erro={state.error} />
 

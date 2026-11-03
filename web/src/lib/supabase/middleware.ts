@@ -1,8 +1,9 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { ACEITE_PATH, aceitouTermosVigentes } from "@/lib/termos";
 
-// Acessíveis sem sessão.
-const PUBLIC_PATHS = ["/login", "/cadastro", "/esqueci-senha", "/redefinir-senha"];
+// Acessíveis sem sessão (os textos legais também: o cadastro os linka antes de existir conta).
+const PUBLIC_PATHS = ["/login", "/cadastro", "/esqueci-senha", "/redefinir-senha", "/termos", "/privacidade"];
 // Dentre as públicas, essas mandam quem já está logado direto pro dashboard
 // (não faz sentido logado ver tela de login/cadastro/recuperação de senha).
 // "/redefinir-senha" fica de fora de propósito: o link de recuperação cria
@@ -53,6 +54,21 @@ export async function updateSession(request: NextRequest) {
   if (user && request.method === "GET" && REDIRECT_IF_AUTHENTICATED.includes(pathname)) {
     const url = request.nextUrl.clone();
     url.pathname = "/dashboard";
+    return NextResponse.redirect(url);
+  }
+
+  // Logado sem aceitar a versão vigente dos termos (conta antiga, criada pelo painel ou termos novos): antes de
+  // qualquer tela do app, o aceite. Só GET, pelo mesmo motivo do redirect acima.
+  if (
+    user &&
+    request.method === "GET" &&
+    !PUBLIC_PATHS.includes(pathname) &&
+    pathname !== ACEITE_PATH &&
+    !aceitouTermosVigentes(user.user_metadata)
+  ) {
+    const url = request.nextUrl.clone();
+    url.pathname = ACEITE_PATH;
+    url.search = "";
     return NextResponse.redirect(url);
   }
 

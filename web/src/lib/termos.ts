@@ -1,0 +1,31 @@
+// Termos de Uso e Política de Privacidade (LGPD art. 6º, VI e art. 9º): o aceite fica gravado nos metadados da conta
+// (`termos_versao` + `termos_aceitos_em`, hora do servidor) e viaja no token de login, então o proxy confere sem
+// consultar o banco. Mudou o texto de forma relevante → nova versão: quem aceitou a anterior é levado a
+// /aceitar-termos na próxima página que abrir.
+export const TERMOS_VERSAO = "2026-11-03";
+export const TERMOS_DATA = "3 de novembro de 2026";
+export const ACEITE_PATH = "/aceitar-termos";
+
+// Quem responde pelos dados (controlador) e o canal para pedidos do titular. Decisão do dono (VISAO_PRODUTO §6,
+// "em aberto" 6): até lá, as páginas mostram o marcador. Revisar os textos com advogado antes de abrir ao público.
+export const CONTROLADOR = "[A DEFINIR: nome ou razão social e CPF/CNPJ do responsável]";
+export const EMAIL_PRIVACIDADE = "[A DEFINIR: e-mail para assuntos de privacidade]";
+
+export function aceitouTermosVigentes(metadados: unknown): boolean {
+  return (
+    typeof metadados === "object" &&
+    metadados !== null &&
+    (metadados as Record<string, unknown>).termos_versao === TERMOS_VERSAO
+  );
+}
+
+// As duas caixas obrigatórias (cadastro e /aceitar-termos). Devolve a mensagem de erro, ou null se marcou as duas.
+export function erroDoAceite(formData: FormData): string | null {
+  if (formData.get("aceiteTermos") !== "on") return "Para continuar, aceite os Termos de Uso e a Política de Privacidade.";
+  if (formData.get("maioridade") !== "on") return "O FundoAmado é para pessoas com 18 anos ou mais.";
+  return null;
+}
+
+export function metadadosDoAceite(agora = new Date()) {
+  return { termos_versao: TERMOS_VERSAO, termos_aceitos_em: agora.toISOString() };
+}

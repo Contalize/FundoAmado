@@ -357,6 +357,97 @@ body {
   padding: 0;
 }
 
+/* Aceite dos termos (cadastro e /aceitar-termos): a caixa e o texto inteiros são clicáveis, com alvo de 44px. */
+.aceite {
+  text-align: left;
+  margin: 4px 0 14px;
+}
+.aceite-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.aceite-item input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  accent-color: var(--teal-dk);
+}
+.aceite-item a {
+  color: var(--teal-dk);
+  font-weight: 600;
+}
+
+/* Termos de Uso e Política de Privacidade: leitura longa, coluna estreita. */
+.legal {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: calc(24px + var(--safe-t)) 16px calc(48px + var(--safe-b));
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 1.65;
+}
+.legal-logo {
+  display: inline-block;
+  margin-bottom: 20px;
+}
+.legal h1 {
+  margin: 0 0 4px;
+  color: var(--ink);
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.4px;
+}
+.legal h2 {
+  margin: 28px 0 8px;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 700;
+}
+.legal ul {
+  padding-left: 20px;
+}
+.legal li {
+  margin-bottom: 6px;
+}
+.legal a {
+  color: var(--teal-dk);
+  font-weight: 600;
+}
+.legal-versao {
+  margin: 0 0 20px;
+  color: var(--grey);
+  font-size: 13px;
+}
+.legal-resumo {
+  padding: 14px 18px;
+  border: 1px solid var(--card-bd);
+  border-radius: var(--radius-sm);
+  background: var(--card-bg);
+}
+.legal-resumo p {
+  margin: 0 0 6px;
+}
+.legal-resumo ul {
+  margin: 0;
+}
+.legal-rodape {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-top: 40px;
+  padding-top: 16px;
+  border-top: 1px solid var(--card-bd);
+  font-size: 13px;
+}
+
 /* ── Form ────────────────────────────────────────────────────── */
 .form-group {
   margin-bottom: 16px;

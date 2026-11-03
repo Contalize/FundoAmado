@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { validarSenha } from "@/lib/senha";
 import { COOKIE_RECOVERY, RECOVERY_PATH, cookieRecuperacaoValido } from "@/lib/recovery-cookie";
+import { erroDoAceite, metadadosDoAceite } from "@/lib/termos";
 import type { ActionResult } from "@/lib/actions";
 
 export interface AuthState extends ActionResult {
@@ -40,17 +41,26 @@ export async function entrar(_prev: AuthState, formData: FormData): Promise<Auth
 }
 
 export async function cadastrar(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const displayName = String(formData.get("displayName") ?? "").trim();
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
   const confirmPassword = String(formData.get("confirmPassword") ?? "");
+  if (!displayName) return { error: "Informe seu nome." };
+  if (displayName.length > 60) return { error: "O nome pode ter até 60 caracteres." };
   const senhaError = validarSenha(password, confirmPassword);
   if (senhaError) return { error: senhaError };
+  const aceiteError = erroDoAceite(formData);
+  if (aceiteError) return { error: aceiteError };
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
-    options: { emailRedirectTo: `${await origem()}/onboarding` },
+    // O nome volta como sugestão no onboarding; o aceite (versão + hora do servidor) é o registro da LGPD.
+    options: {
+      emailRedirectTo: `${await origem()}/onboarding`,
+      data: { display_name: displayName, ...metadadosDoAceite() },
+    },
   });
 
   if (error) {
