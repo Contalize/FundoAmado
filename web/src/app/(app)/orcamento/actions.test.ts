@@ -50,8 +50,11 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import {
+  criarProvisao,
   criarRecorrente,
   desfazerFixoDoMes,
+  excluirProvisao,
+  excluirRecorrente,
   lancarFixosSozinhos,
   lancarTodosRecorrentes,
 } from "./actions";
@@ -265,5 +268,20 @@ describe("desfazerFixoDoMes", () => {
 
     expect((await desfazerFixoDoMes("não-é-uuid")).error).toMatch(/inválido/i);
     expect(estado.excluidos).toEqual([]);
+  });
+});
+
+describe("criarProvisao e validação de UUID em fixos/provisões", () => {
+  it("barra data prevista fora de 2000–2100 e id que não é uuid", async () => {
+    const f = new FormData();
+    f.set("descricao", "IPVA");
+    f.set("valor", "1200");
+    f.set("dataPrevista", "20260-01-15");
+    f.set("resp", "casal");
+    f.set("splitPct", "50");
+    expect((await criarProvisao(f)).error).toBe("Informe uma data entre os anos 2000 e 2100.");
+    expect((await excluirRecorrente("x")).error).toBe("Fixo inválido.");
+    expect((await excluirProvisao("x")).error).toBe("Provisão inválida.");
+    expect(estado.inserts).toEqual([]);
   });
 });

@@ -169,7 +169,7 @@ export interface LancamentoFormInput {
 // mesma ideia (validar antes de gravar), sem a parte de "existing" (aqui
 // o form já manda o objeto completo tanto pra criar quanto pra editar).
 // aaaa-mm-dd entre 2000 e 2100, como o check do banco (migration 0018): o <input type="date"> aceita ano de 6 dígitos.
-const dataNaFaixa = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= "2000-01-01" && d <= "2100-12-31";
+export const dataNaFaixa = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= "2000-01-01" && d <= "2100-12-31";
 
 export function validarLancamento(input: Partial<LancamentoFormInput>): string | null {
   if (!input.data) return "Informe a data.";

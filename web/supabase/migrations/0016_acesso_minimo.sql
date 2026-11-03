@@ -89,11 +89,11 @@ alter default privileges for role postgres revoke execute on functions from publ
 create unique index household_members_user_uk on public.household_members (user_id);
 
 alter table public.households
-  add constraint households_name_ck check (char_length(name) between 1 and 80) not valid;
+  add constraint households_name_ck check (btrim(name) <> '' and char_length(name) <= 80) not valid;
 alter table public.households validate constraint households_name_ck;
 
 alter table public.profiles
-  add constraint profiles_nome_ck check (char_length(display_name) between 1 and 60) not valid;
+  add constraint profiles_nome_ck check (btrim(display_name) <> '' and char_length(display_name) <= 60) not valid;
 alter table public.profiles validate constraint profiles_nome_ck;
 
 -- Autoteste: se qualquer função que o app usa tiver ficado sem EXECUTE para `authenticated` (por exemplo, se o

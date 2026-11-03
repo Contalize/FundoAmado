@@ -103,7 +103,7 @@ export function LancamentoForm({
   // A divisão do casal não alimenta nenhum número do app (não existe "quem pagou"): não se pergunta. Ela segue no
   // envio porque o banco a exige em todo gasto do casal: novo = 50/50 (100 se estiver sozinho na família); numa
   // edição, o que já estava gravado.
-  const splitPct = base?.split_pct ?? (members.length > 1 ? 50 : 100);
+  const splitPct = lancamento?.split_pct ?? (members.length > 1 ? 50 : 100);
   // Forma de pagamento nunca é "a primeira da lista": ou vem da edição, ou é a última que este
   // dispositivo usou num lançamento novo (destacada no campo, pra ninguém gravar sem perceber),
   // ou fica vazia e o usuário escolhe. useSyncExternalStore (e não useState com localStorage)

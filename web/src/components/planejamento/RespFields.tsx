@@ -25,7 +25,7 @@ export function RespFields({
             ))}
         </select>
       </div>
-      <input type="hidden" name="splitPct" value={50} />
+      <input type="hidden" name="splitPct" value={members.length > 1 ? 50 : 100} />
     </>
   );
 }

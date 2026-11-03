@@ -22,11 +22,12 @@ begin
   -- Se já houver linha cruzando famílias, as chaves novas não validam: aborta antes, sem mudar nada.
   if exists (select 1 from public.lancamentos l join public.categorias c on c.id = l.categoria_id where c.household_id <> l.household_id)
      or exists (select 1 from public.lancamentos l join public.formas_pagamento f on f.id = l.forma_pagamento_id where f.household_id <> l.household_id)
+     or exists (select 1 from public.lancamentos l join public.recorrentes r on r.id = l.recorrente_id where r.household_id <> l.household_id)
      or exists (select 1 from public.recorrentes r join public.categorias c on c.id = r.categoria_id where c.household_id <> r.household_id)
      or exists (select 1 from public.recorrentes r join public.formas_pagamento f on f.id = r.forma_pagamento_id where f.household_id <> r.household_id)
      or exists (select 1 from public.provisoes p join public.categorias c on c.id = p.categoria_id where c.household_id <> p.household_id)
      or exists (select 1 from public.orcamentos o join public.categorias c on c.id = o.categoria_id where c.household_id <> o.household_id) then
-    raise exception 'Há registro ligado a categoria ou forma de outra família. Corrija antes de aplicar a 0017.';
+    raise exception 'Há registro ligado a categoria, forma ou fixo de outra família. Corrija antes de aplicar a 0017.';
   end if;
 end
 $$;
@@ -35,8 +36,11 @@ $$;
 alter table public.categorias add constraint categorias_id_household_uk unique (id, household_id);
 alter table public.formas_pagamento add constraint formas_pagamento_id_household_uk unique (id, household_id);
 
--- ── chaves compostas (as simples de antes continuam; estas acrescentam a família) ──
+-- ── chaves compostas (substituem as simples para o PostgREST não ver duas FKs para a mesma tabela) ──
 alter table public.lancamentos
+  drop constraint if exists lancamentos_categoria_id_fkey,
+  drop constraint if exists lancamentos_forma_pagamento_id_fkey,
+  drop constraint if exists lancamentos_recorrente_id_fkey,
   add constraint lancamentos_categoria_familia_fk
     foreign key (categoria_id, household_id) references public.categorias (id, household_id),
   add constraint lancamentos_forma_familia_fk
@@ -47,16 +51,20 @@ alter table public.lancamentos
     on delete set null (recorrente_id);
 
 alter table public.recorrentes
+  drop constraint if exists recorrentes_categoria_id_fkey,
+  drop constraint if exists recorrentes_forma_pagamento_id_fkey,
   add constraint recorrentes_categoria_familia_fk
     foreign key (categoria_id, household_id) references public.categorias (id, household_id),
   add constraint recorrentes_forma_familia_fk
     foreign key (forma_pagamento_id, household_id) references public.formas_pagamento (id, household_id);
 
 alter table public.provisoes
+  drop constraint if exists provisoes_categoria_id_fkey,
   add constraint provisoes_categoria_familia_fk
     foreign key (categoria_id, household_id) references public.categorias (id, household_id);
 
 alter table public.orcamentos
+  drop constraint if exists orcamentos_categoria_id_fkey,
   add constraint orcamentos_categoria_familia_fk
     foreign key (categoria_id, household_id) references public.categorias (id, household_id) on delete cascade;
 

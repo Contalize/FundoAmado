@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
+import { ehUuid } from "@/lib/form";
 import { sugestoesDeCategoria, sugestoesDeTexto } from "@/lib/lancamentos";
 import { LancamentoForm, type ContaOpcao, type ProjetoOpcao } from "@/components/lancamentos/LancamentoForm";
 import { editarLancamento } from "../../actions";
@@ -15,6 +16,7 @@ export default async function EditarLancamentoPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  if (!ehUuid(id)) notFound();
   const ctx = await exigirHousehold();
 
   const supabase = await createClient();

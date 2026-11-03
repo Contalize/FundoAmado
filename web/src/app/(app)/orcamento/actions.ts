@@ -9,7 +9,7 @@ import { ausenteNoBanco } from "@/lib/consulta";
 import { ehUuid, numero, opcional, porcentagem, texto } from "@/lib/form";
 import { escolherFixosParaLancar, fixoEhDoUsuario, fixosJaCobertos } from "@/lib/fixos";
 import { hojeSP, rangeDoMes } from "@/lib/periodo";
-import { statusDaFixa } from "@/lib/lancamentos";
+import { dataNaFaixa, statusDaFixa } from "@/lib/lancamentos";
 import type { Recorrente } from "@/lib/supabase/types";
 import { excluirLancamento } from "../lancamentos/actions";
 
@@ -133,6 +133,7 @@ export async function criarRecorrente(formData: FormData): Promise<ActionResult>
 
 export async function editarRecorrente(id: string, formData: FormData): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(id)) return falha("Fixo inválido.");
     const split = lerSplitEdicao(formData);
     const valor = numero(formData, "valor");
     const dia = Math.floor(numero(formData, "dia"));
@@ -171,6 +172,7 @@ export async function editarRecorrente(id: string, formData: FormData): Promise<
 
 export async function excluirRecorrente(id: string): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(id)) return falha("Fixo inválido.");
     const { error } = await supabase
       .from("recorrentes")
       .delete()
@@ -184,6 +186,7 @@ export async function excluirRecorrente(id: string): Promise<ActionResult> {
 
 export async function alternarRecorrente(id: string, ativo: boolean): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(id)) return falha("Fixo inválido.");
     const { error } = await supabase
       .from("recorrentes")
       .update({ ativo })
@@ -418,6 +421,7 @@ export async function criarProvisao(formData: FormData): Promise<ActionResult> {
     const dataPrevista = texto(formData, "dataPrevista");
     if (!resp) return falha("Responsável inválido.");
     if (!descricao || !dataPrevista) return falha("Preencha todos os campos.");
+    if (!dataNaFaixa(dataPrevista)) return falha("Informe uma data entre os anos 2000 e 2100.");
     if (!(valor > 0)) return falha("Valor inválido.");
     if (descricao.length > 200) return falha("A descrição pode ter até 200 caracteres.");
     const categoriaId = opcional(formData, "categoriaId");
@@ -443,12 +447,14 @@ export async function criarProvisao(formData: FormData): Promise<ActionResult> {
 
 export async function editarProvisao(id: string, formData: FormData): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(id)) return falha("Provisão inválida.");
     const split = lerSplitEdicao(formData);
     const valor = numero(formData, "valor");
     const descricao = texto(formData, "descricao");
     const dataPrevista = texto(formData, "dataPrevista");
     if (!split) return falha("Divisão inválida.");
     if (!descricao || !dataPrevista) return falha("Preencha todos os campos.");
+    if (!dataNaFaixa(dataPrevista)) return falha("Informe uma data entre os anos 2000 e 2100.");
     if (!(valor > 0)) return falha("Valor inválido.");
     if (descricao.length > 200) return falha("A descrição pode ter até 200 caracteres.");
     const categoriaId = opcional(formData, "categoriaId");
@@ -477,6 +483,7 @@ export async function editarProvisao(id: string, formData: FormData): Promise<Ac
 
 export async function marcarProvisaoPaga(id: string): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(id)) return falha("Provisão inválida.");
     const { error } = await supabase
       .from("provisoes")
       .update({ status: "Pago" })
@@ -490,6 +497,7 @@ export async function marcarProvisaoPaga(id: string): Promise<ActionResult> {
 
 export async function excluirProvisao(id: string): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(id)) return falha("Provisão inválida.");
     const { error } = await supabase
       .from("provisoes")
       .delete()

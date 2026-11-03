@@ -125,6 +125,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
   if (ausenteNoBanco(resListas.error)) {
     return (
       <>
+        <TituloDaPagina>Lista de compras</TituloDaPagina>
         <AbasProjetos atual="compras" />
         <div className="card">
           <p style={{ fontWeight: 700 }}>A lista de compras ainda não está disponível.</p>
@@ -142,6 +143,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
   if (!atual) {
     return (
       <>
+        <TituloDaPagina>Lista de compras</TituloDaPagina>
         <AbasProjetos atual="compras" />
         <div className="card">
           <div className="card-title">
