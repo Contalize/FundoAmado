@@ -280,16 +280,23 @@ export async function excluirLancamento(
 export async function marcarVariosComoPagos(ids: string[]): Promise<ActionResult> {
   const ctx = await getHouseholdContext();
   if (!ctx) return falha("Sessão inválida.");
-  const validos = ids.filter(ehUuid).slice(0, 500);
+  // Um POST forjado pode mandar qualquer coisa no lugar da lista. E acima do teto avisa, em vez de pagar uma parte
+  // e dizer que deu certo.
+  if (!Array.isArray(ids)) return falha("Lançamentos inválidos.");
+  if (ids.length > 500) return falha("Marque até 500 de cada vez.");
+  const validos = ids.filter(ehUuid);
   if (validos.length === 0) return OK;
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("lancamentos")
-    .update({ status_pagamento: "Pago", data_pagamento: hojeSP() })
-    .in("id", validos)
-    .eq("household_id", ctx.householdId)
-    .eq("status_pagamento", "A Pagar");
-  if (error) return falha(msgErro(error, "Não foi possível marcar como pagas. Tente de novo."));
+  // Em lotes: os ids vão na URL da consulta, e 500 uuids (~18 KB) passam do limite do gateway.
+  for (let i = 0; i < validos.length; i += 100) {
+    const { error } = await supabase
+      .from("lancamentos")
+      .update({ status_pagamento: "Pago", data_pagamento: hojeSP() })
+      .in("id", validos.slice(i, i + 100))
+      .eq("household_id", ctx.householdId)
+      .eq("status_pagamento", "A Pagar");
+    if (error) return falha(msgErro(error, "Não foi possível marcar como pagas. Tente de novo."));
+  }
   revalidatePath("/dashboard");
   revalidatePath("/lancamentos");
   return OK;

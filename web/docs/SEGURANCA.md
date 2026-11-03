@@ -153,6 +153,16 @@ Apps Script**. Resultado no `web/`: **nenhum IDOR** (toda consulta e escrita lev
 | Baixa | Convite vale 7 dias e não é preso a e-mail; quem vir o código entra (adivinhar é inviável: 48 bits) | decisão do dono: encurtar a validade para 24–48 h? |
 | Baixa | Dois aparelhos abertos: um pode recriar o fixo que o outro acabou de desfazer | aceito (volta como "Fixo novo", dá para desfazer; não perde dinheiro) |
 
+**Terceira passada (03/11/2026, `revisor-seguranca` sobre o web/ até `2a67a94`):** nada crítico, alto ou médio; as
+actions não dependem de 0016–0018 para funcionar (compatíveis antes e depois).
+
+| Gravidade | Achado | Destino |
+|---|---|---|
+| Baixa | `marcarVariosComoPagos` cortava em 500 sem avisar, quebrava com argumento que não é lista e mandava até 500 uuids (~18 KB) na URL | corrigido: recusa explícita acima de 500, lotes de 100, `Array.isArray` (`pagamento-actions.test.ts`) |
+| Baixa | `getHouseholdContext` ignorava erro do banco e tratava como "sem família" (mandaria quem está logado ao onboarding e, com `members` vazio, gravaria casal com `split_pct` 100) | corrigido: lança e cai no `error.tsx` (`household.test.ts`) |
+| Baixa | Actions de projetos, etapas, cotações, metas e tarefas não validam UUID nem tamanho de texto no servidor (o banco barra com 22P02 e os `check` da 0004; a resposta é a mensagem genérica) | pendente, sem risco entre famílias: padronizar `ehUuid` e limites como em `compras/actions.ts` |
+| Baixa | `exigir_autor` (0017) não cobre `listas_compras`, `itens_compra` e `recorrentes_pulados`; nenhuma regra lê `created_by` delas | pendente: incluir na lista do gatilho em migração futura (a 0017 já foi revisada e testada) |
+
 ### App legado (Google Apps Script) — **não alterado**
 
 Continua exposto (`appsscript.json`: web app `ANYONE`, `executeAs: USER_DEPLOYING`, escopo `drive` completo). O

@@ -25,7 +25,9 @@ export const getHouseholdContext = cache(async (): Promise<HouseholdContext | nu
   if (!data) return null;
   const userId = data.claims.sub;
 
-  const { data: membership } = await supabase
+  // Erro do banco NÃO é "sem família": devolver null aqui mandaria quem está logado para o onboarding durante uma
+  // falha passageira. Lançar cai no error.tsx, com "tentar de novo".
+  const { data: membership, error: erroVinculo } = await supabase
     .from("household_members")
     // households(*) e não households(name, max_members): antes da 0006 a coluna não existe
     // e pedir por nome derrubaria a query (e mandaria todo mundo pro onboarding).
@@ -39,14 +41,16 @@ export const getHouseholdContext = cache(async (): Promise<HouseholdContext | nu
       households: { name: string; max_members?: number } | null;
     }>();
 
+  if (erroVinculo) throw new Error("Não foi possível ler a família.");
   if (!membership) return null;
 
-  const { data: members } = await supabase
+  const { data: members, error: erroMembros } = await supabase
     .from("household_members")
     .select("id, household_id, user_id, role, joined_at, profiles(id, display_name)")
     .eq("household_id", membership.household_id)
     .order("joined_at", { ascending: true })
     .returns<HouseholdMember[]>();
+  if (erroMembros) throw new Error("Não foi possível ler os membros da família.");
 
   return {
     userId,

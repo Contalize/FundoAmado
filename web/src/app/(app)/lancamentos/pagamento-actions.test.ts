@@ -114,10 +114,25 @@ describe("marcarVariosComoPagos", () => {
     expect(estado.revalidados).toEqual(["/dashboard", "/lancamentos"]);
   });
 
-  it("limita a 500 ids por chamada", async () => {
-    const muitos = Array.from({ length: 600 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
-    await marcarVariosComoPagos(muitos);
-    expect((estado.filtros[0][1] as string[]).length).toBe(500);
+  const uuids = (n: number) =>
+    Array.from({ length: n }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
+
+  it("acima de 500 ids: recusa com aviso, sem pagar uma parte em silêncio", async () => {
+    expect(await marcarVariosComoPagos(uuids(501))).toEqual({ error: "Marque até 500 de cada vez." });
+    expect(estado.consultas).toBe(0);
+  });
+
+  it("divide em lotes de 100 ids (a lista vai na URL da consulta)", async () => {
+    expect(await marcarVariosComoPagos(uuids(250))).toEqual({ error: null });
+    expect(estado.consultas).toBe(3);
+    const lotes = estado.filtros.filter(([coluna]) => coluna === "id").map(([, v]) => (v as string[]).length);
+    expect(lotes).toEqual([100, 100, 50]);
+    expect(estado.revalidados).toEqual(["/dashboard", "/lancamentos"]);
+  });
+
+  it("o que não é lista: recusa antes de consultar", async () => {
+    expect(await marcarVariosComoPagos("não é lista" as unknown as string[])).toEqual({ error: "Lançamentos inválidos." });
+    expect(estado.consultas).toBe(0);
   });
 
   it("nenhum id válido: não faz nada e não é erro", async () => {
