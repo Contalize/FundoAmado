@@ -280,6 +280,14 @@ describe("interpretarTextoLivre", () => {
     });
   });
 
+  it("com vários números, o valor é o que tem vírgula/R$; senão o último (o primeiro é a quantidade)", () => {
+    expect(interpretarTextoLivre("2 pães 12,50 pix", opcoes)).toMatchObject({ valor: 12.5, descricao: "2 pães", formaPagamentoId: "f-pix" });
+    expect(interpretarTextoLivre("3 cafés 15", opcoes)).toMatchObject({ valor: 15, descricao: "3 cafés" });
+    expect(interpretarTextoLivre("dia 5 aluguel 1200 boleto", opcoes)).toMatchObject({ valor: 1200, formaPagamentoId: "f-bol" });
+    expect(interpretarTextoLivre("uber 23", opcoes)).toMatchObject({ valor: 23, categoriaId: "c-transp" });
+    expect(interpretarTextoLivre("2 pães R$ 12", opcoes)).toMatchObject({ valor: 12, descricao: "2 pães" });
+  });
+
   it("interpreta 'padaria 24.90' sem forma e usando histórico porDescricao", () => {
     expect(interpretarTextoLivre("padaria 24.90", opcoes)).toEqual({
       descricao: "Padaria",

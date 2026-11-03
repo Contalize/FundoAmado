@@ -170,16 +170,22 @@ export function interpretarTextoLivre(
     tipo: TipoLancamento;
   },
 ): TextoLivreInterpretado {
+  // Vários números ("2 pães 12,50"): vale o que tem R$ ou casas decimais/milhar; sem isso, o ÚLTIMO (o primeiro
+  // costuma ser a quantidade: "3 cafés 15").
+  const candidatos = [...entrada.matchAll(/(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)/gi)].filter((m) => {
+    const n = parseValorTextoLivre(m[1]);
+    return Number.isFinite(n) && n > 0;
+  });
+  const escolhido =
+    candidatos.find((m) => /^r\$/i.test(m[0])) ??
+    candidatos.find((m) => /[.,]\d{1,2}$|\d\.\d{3}/.test(m[1])) ??
+    candidatos[candidatos.length - 1];
+
   let resto = entrada;
   let valor: number | null = null;
-
-  for (const m of entrada.matchAll(/(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)/gi)) {
-    const n = parseValorTextoLivre(m[1]);
-    if (Number.isFinite(n) && n > 0) {
-      valor = Number(n.toFixed(2));
-      resto = entrada.slice(0, m.index) + " " + entrada.slice((m.index ?? 0) + m[0].length);
-      break;
-    }
+  if (escolhido) {
+    valor = Number(parseValorTextoLivre(escolhido[1]).toFixed(2));
+    resto = entrada.slice(0, escolhido.index) + " " + entrada.slice((escolhido.index ?? 0) + escolhido[0].length);
   }
   resto = resto.replace(/\br\$/gi, " ");
 
