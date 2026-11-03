@@ -271,7 +271,10 @@ Cada módulo é uma aba dentro do projeto, habilitada conforme o `tipo`.
   chaves assimétricas; cai sozinho pro mesmo round-trip de rede que `getUser()` já fazia,
   senão (conferido lendo o código do `getClaims()` em `node_modules/@supabase/auth-js`, não
   só a doc). O único `getUser()` que sobrou no app é o do middleware, mantido de propósito
-  (é quem faz o refresh de token por requisição).
+  (é quem faz o refresh de token por requisição). **03/11/2026:** o middleware (`proxy.ts`) também passou a
+  `getClaims()`, que renova o token pelo `getSession()` e confere a assinatura ES256 com a chave pública em cache
+  no processo; custava de 170 a 770 ms por troca de página. Troca aceita pelo dono: sessão encerrada em outro
+  aparelho ainda abre páginas até o token vencer (até 1 h).
 - `onboarding/actions.ts`: as duas actions agora pegam `supabase`+claims **uma vez** e
   reaproveitam pro upsert do nome e pra RPC, em vez de criar o client duas vezes.
 - `LogoutButton` virou Server Component com `<form action={sair}>` (`src/lib/sessao.ts`) —

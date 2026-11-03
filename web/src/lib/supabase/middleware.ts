@@ -32,9 +32,12 @@ export async function updateSession(request: NextRequest) {
     },
   );
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims() renova o token vencido (grava os cookies acima) e confere a assinatura com a chave pública do
+  // projeto (ES256), guardada em cache no processo: sem ida ao Supabase a cada troca de página (getUser() custava
+  // de 170 a 770 ms daqui do Brasil). Troca aceita em 03/11/2026: sessão encerrada em outro aparelho ainda abre
+  // páginas até o token vencer (até 1 h), como a API de dados já aceitava.
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims ?? null;
 
   const pathname = request.nextUrl.pathname;
 

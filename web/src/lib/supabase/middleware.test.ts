@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const estado = vi.hoisted(() => ({ user: null as null | { id: string } }));
+const estado = vi.hoisted(() => ({ user: null as null | { sub: string } }));
 
 vi.mock("@supabase/ssr", () => ({
-  createServerClient: () => ({ auth: { getUser: async () => ({ data: { user: estado.user } }) } }),
+  createServerClient: () => ({
+    auth: { getClaims: async () => ({ data: estado.user ? { claims: estado.user } : null }) },
+  }),
 }));
 
 import { updateSession } from "./middleware";
@@ -24,14 +26,14 @@ describe("updateSession", () => {
   });
 
   it("com sessão: abrir o login ou o cadastro (GET) leva ao dashboard", async () => {
-    estado.user = { id: "u1" };
+    estado.user = { sub: "u1" };
     expect(destino(await updateSession(pedido("/login")))).toBe("http://localhost:3000/dashboard");
     expect(destino(await updateSession(pedido("/cadastro")))).toBe("http://localhost:3000/dashboard");
     expect(destino(await updateSession(pedido("/dashboard")))).toBeNull();
   });
 
   it("com sessão: o POST do formulário de login NÃO é redirecionado (o 307 refaria o POST em /dashboard)", async () => {
-    estado.user = { id: "u1" };
+    estado.user = { sub: "u1" };
     const resposta = await updateSession(pedido("/login", "POST"));
     expect(destino(resposta)).toBeNull();
     expect(resposta.status).toBe(200);
