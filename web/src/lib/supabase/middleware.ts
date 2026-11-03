@@ -44,7 +44,10 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  if (user && REDIRECT_IF_AUTHENTICATED.includes(pathname)) {
+  // Só navegação (GET). Um POST aqui é o envio do formulário (Server Action) de uma página aberta antes de a sessão
+  // valer: o 307 refaria o POST em /dashboard, que responde HTML, e o Next mostra "An unexpected response was
+  // received from the server". Passando, a action roda e faz o seu próprio redirect.
+  if (user && request.method === "GET" && REDIRECT_IF_AUTHENTICATED.includes(pathname)) {
     const url = request.nextUrl.clone();
     url.pathname = "/dashboard";
     return NextResponse.redirect(url);
