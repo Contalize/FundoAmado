@@ -224,12 +224,15 @@ export async function excluirLancamento(
   // se a exclusão falhar depois, sobra só um lembrete inofensivo e o lançamento continua lá.
   const { data: lanc, error: erroLeitura } = await supabase
     .from("lancamentos")
-    .select("recorrente_id, data")
+    .select("recorrente_id, data, status_pagamento")
     .eq("id", id)
     .eq("household_id", ctx.householdId)
-    .maybeSingle<{ recorrente_id: string | null; data: string }>();
+    .maybeSingle<{ recorrente_id: string | null; data: string; status_pagamento: string }>();
   if (erroLeitura) return falha("Não foi possível excluir: falha ao ler o lançamento.");
   if (!lanc) return falha("Lançamento não encontrado.");
+  if (opcoes?.soAPagar === true && lanc.status_pagamento && lanc.status_pagamento !== "A Pagar") {
+    return falha("O lançamento mudou antes de ser excluído (já foi pago?). Nada foi apagado.");
+  }
   if (lanc.recorrente_id) {
     const { error: erroPulo } = await supabase.from("recorrentes_pulados").insert({
       recorrente_id: lanc.recorrente_id,

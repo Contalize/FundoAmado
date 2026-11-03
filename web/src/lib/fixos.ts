@@ -87,3 +87,56 @@ export function escolherFixosParaLancar<T extends FixoParaLancar>(p: {
       }),
   );
 }
+
+export interface LancamentoParaDetectarFixo {
+  data: string;
+  descricao: string;
+  valor: number;
+  categoria_id: string;
+  forma_pagamento_id: string;
+  resp_type: "casal" | "member";
+  resp_member_id: string | null;
+  recorrente_id: string | null;
+}
+
+export interface FixoSugerido {
+  descricao: string;
+  valor: number;
+  diaVencimento: number;
+  categoria_id: string;
+  forma_pagamento_id: string;
+  resp_type: "casal" | "member";
+  resp_member_id: string | null;
+}
+
+// Sugere virar compromisso fixo o que apareceu à mão em 3+ meses distintos e ainda não é fixo.
+export function detectarFixosSugeridos(
+  lancamentos: LancamentoParaDetectarFixo[],
+  fixosAtuais: { descricao: string }[],
+): FixoSugerido[] {
+  const jaFixos = new Set(fixosAtuais.map((f) => normalizarDescricao(f.descricao)).filter(Boolean));
+  const ordenados = [...lancamentos].sort((a, b) => b.data.localeCompare(a.data));
+  const grupos = new Map<string, { recente: LancamentoParaDetectarFixo; meses: Set<string> }>();
+
+  for (const l of ordenados) {
+    if (l.recorrente_id) continue;
+    const chave = normalizarDescricao(l.descricao);
+    if (!chave || jaFixos.has(chave)) continue;
+    const mesAno = l.data.slice(0, 7);
+    const g = grupos.get(chave);
+    if (g) g.meses.add(mesAno);
+    else grupos.set(chave, { recente: l, meses: new Set([mesAno]) });
+  }
+
+  return [...grupos.values()]
+    .filter((g) => g.meses.size >= 3)
+    .map(({ recente }) => ({
+      descricao: recente.descricao.trim(),
+      valor: recente.valor,
+      diaVencimento: Math.min(31, Math.max(1, Number(recente.data.slice(8, 10)) || 1)),
+      categoria_id: recente.categoria_id,
+      forma_pagamento_id: recente.forma_pagamento_id,
+      resp_type: recente.resp_type,
+      resp_member_id: recente.resp_member_id,
+    }));
+}

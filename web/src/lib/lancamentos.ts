@@ -95,9 +95,9 @@ export function statusDaFixa(formaNome: string | undefined, vencimento: string, 
   return ehDebitoAutomatico(formaNome) && vencimento <= hoje ? "Pago" : "A Pagar";
 }
 
-// "Débito Automático" e variações: o banco debita sozinho, ninguém "paga".
+// "Débito Automático", "Pix Automático" e variações: o banco debita sozinho, ninguém "paga".
 export function ehDebitoAutomatico(formaNome: string | undefined): boolean {
-  return (formaNome ?? "").toLowerCase().includes("automático");
+  return normalizarDescricao(formaNome ?? "").includes("automatico");
 }
 
 // "3/4" para a 3ª de 4 parcelas; vazio se o lançamento não é parcelado.
@@ -145,6 +145,92 @@ export function categoriaSugerida(porDescricao: Record<string, string>, descrica
   const chave = normalizarDescricao(descricao);
   // hasOwn: "constructor" e afins existem em todo objeto e não são sugestões.
   return chave && Object.hasOwn(porDescricao, chave) ? porDescricao[chave] : null;
+}
+
+export interface TextoLivreInterpretado {
+  descricao: string;
+  valor: number | null;
+  formaPagamentoId: string | null;
+  categoriaId: string | null;
+}
+
+function parseValorTextoLivre(bruto: string): number {
+  if (bruto.includes(",")) return Number(bruto.replace(/\./g, "").replace(",", "."));
+  if (/^\d{1,3}(\.\d{3})+$/.test(bruto)) return Number(bruto.replace(/\./g, ""));
+  return Number(bruto);
+}
+
+// Interpreta atalho rápido como "mercado 87,50 pix" ou "R$ 1.250,00 aluguel boleto".
+export function interpretarTextoLivre(
+  entrada: string,
+  opcoes: {
+    formas: { id: string; nome: string }[];
+    categorias: { id: string; nome: string; nivel1: string }[];
+    porDescricao: Record<string, string>;
+    tipo: TipoLancamento;
+  },
+): TextoLivreInterpretado {
+  let resto = entrada;
+  let valor: number | null = null;
+
+  for (const m of entrada.matchAll(/(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)/gi)) {
+    const n = parseValorTextoLivre(m[1]);
+    if (Number.isFinite(n) && n > 0) {
+      valor = Number(n.toFixed(2));
+      resto = entrada.slice(0, m.index) + " " + entrada.slice((m.index ?? 0) + m[0].length);
+      break;
+    }
+  }
+  resto = resto.replace(/\br\$/gi, " ");
+
+  const palavras = resto
+    .trim()
+    .split(/\s+/)
+    .map((p) => p.replace(/^[.,;:-]+|[.,;:-]+$/g, ""))
+    .filter(Boolean);
+  const palavrasNorm = palavras.map(normalizarDescricao);
+
+  let formaPagamentoId: string | null = null;
+  const formasOrdenadas = opcoes.formas
+    .map((f) => ({ id: f.id, tokens: normalizarDescricao(f.nome).split(" ").filter(Boolean) }))
+    .filter((f) => f.tokens.length > 0)
+    .sort((a, b) => b.tokens.length - a.tokens.length);
+
+  buscaForma: for (const f of formasOrdenadas) {
+    for (let i = 0; i <= palavrasNorm.length - f.tokens.length; i++) {
+      if (f.tokens.every((t, k) => palavrasNorm[i + k] === t)) {
+        formaPagamentoId = f.id;
+        palavras.splice(i, f.tokens.length);
+        break buscaForma;
+      }
+    }
+  }
+
+  let descricao = palavras.join(" ").trim();
+  if (descricao && descricao === descricao.toLowerCase()) {
+    descricao = descricao.charAt(0).toUpperCase() + descricao.slice(1);
+  }
+
+  const validas = opcoes.categorias.filter((c) => categoriaServeTipo(c.nivel1, opcoes.tipo));
+  const doHistorico = categoriaSugerida(opcoes.porDescricao, descricao);
+  let categoriaId = doHistorico && validas.some((c) => c.id === doHistorico) ? doHistorico : null;
+
+  const descNorm = normalizarDescricao(descricao);
+  if (!categoriaId && descNorm) {
+    const palavrasDesc = descNorm.split(" ").filter((p) => p.length >= 3);
+    const achada =
+      validas.find((c) => {
+        const catNorm = normalizarDescricao(c.nome);
+        return catNorm.includes(descNorm) || (catNorm.length >= 3 && descNorm.includes(catNorm));
+      }) ??
+      validas.find((c) => {
+        const catNorm = normalizarDescricao(c.nome);
+        return palavrasDesc.some((p) => catNorm.includes(p));
+      });
+    categoriaId = achada?.id ?? null;
+  }
+
+  return { descricao, valor, formaPagamentoId, categoriaId };
 }
 
 export interface LancamentoFormInput {

@@ -320,6 +320,7 @@ async function lancarNoMes(
 }
 
 export async function lancarRecorrente(id: string, mes: number, ano: number) {
+  if (!ehUuid(id)) return falha("Fixo inválido.");
   return lancarNoMes(id, mes, ano);
 }
 

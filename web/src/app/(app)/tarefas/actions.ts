@@ -76,6 +76,7 @@ export async function criarTarefa(formData: FormData): Promise<ActionResult> {
     });
     if (error) return falha(msgErro(error, "Não foi possível criar a tarefa."));
     revalidatePath("/tarefas");
+    revalidatePath("/dashboard");
     return OK;
   });
 }
@@ -108,6 +109,7 @@ export async function editarTarefa(id: string, formData: FormData): Promise<Acti
     if (error) return falha(msgErro(error, "Não foi possível salvar a tarefa."));
     if (!data?.length) return falha("Tarefa não encontrada ou já concluída. Recarregue a página.");
     revalidatePath("/tarefas");
+    revalidatePath("/dashboard");
     return OK;
   });
 }
@@ -127,6 +129,7 @@ export async function mudarStatus(id: string, status: StatusTarefa): Promise<Act
       .eq("household_id", ctx.householdId);
     if (error) return falha(msgErro(error, "Não foi possível atualizar o status da tarefa."));
     revalidatePath("/tarefas");
+    revalidatePath("/dashboard");
     return OK;
   });
 }
@@ -140,6 +143,7 @@ export async function excluirTarefa(id: string): Promise<ActionResult> {
       .eq("household_id", ctx.householdId);
     if (error) return falha(msgErro(error, "Não foi possível excluir a tarefa."));
     revalidatePath("/tarefas");
+    revalidatePath("/dashboard");
     return OK;
   });
 }

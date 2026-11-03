@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ANTECEDENCIA_DIAS,
+  detectarFixosSugeridos,
   deveLancarSozinho,
   escolherFixosParaLancar,
   fixoEhDoUsuario,
@@ -37,14 +38,16 @@ describe("deveLancarSozinho — fixo comum", () => {
   });
 });
 
-describe("deveLancarSozinho — débito automático", () => {
-  const base = { formaNome: "Débito Automático", vencimento: "2026-10-20" };
-
-  it("só a partir do vencimento (entra como Pago), nunca antes", () => {
-    expect(deveLancarSozinho({ ...base, hoje: "2026-10-19" })).toBe(false);
-    expect(deveLancarSozinho({ ...base, hoje: "2026-10-20" })).toBe(true);
-    expect(deveLancarSozinho({ ...base, hoje: "2026-10-28" })).toBe(true);
-  });
+describe("deveLancarSozinho — débito automático e Pix Automático", () => {
+  it.each(["Débito Automático", "Pix Automático"])(
+    "%s: só a partir do vencimento (entra como Pago), nunca antes",
+    (formaNome) => {
+      const base = { formaNome, vencimento: "2026-10-20" };
+      expect(deveLancarSozinho({ ...base, hoje: "2026-10-19" })).toBe(false);
+      expect(deveLancarSozinho({ ...base, hoje: "2026-10-20" })).toBe(true);
+      expect(deveLancarSozinho({ ...base, hoje: "2026-10-28" })).toBe(true);
+    },
+  );
 });
 
 describe("fixoEhDoUsuario", () => {
@@ -131,5 +134,74 @@ describe("escolherFixosParaLancar", () => {
     expect(
       escolherFixosParaLancar({ fixos: [], jaLancados: new Set(), pulados: new Set(), hoje: "2026-10-13", memberId: "m1" }),
     ).toEqual([]);
+  });
+});
+
+describe("detectarFixosSugeridos", () => {
+  const lanc = (
+    data: string,
+    descricao: string,
+    valor: number,
+    recorrente_id: string | null = null,
+    resp_type: "casal" | "member" = "casal",
+    resp_member_id: string | null = null,
+  ) => ({
+    data,
+    descricao,
+    valor,
+    categoria_id: "c-assin",
+    forma_pagamento_id: "f-cred",
+    resp_type,
+    resp_member_id,
+    recorrente_id,
+  });
+
+  it("sugere despesa manual que se repetiu em 3+ meses distintos, com dados do mais recente", () => {
+    const historico = [
+      lanc("2026-08-14", "netflix", 44.9),
+      lanc("2026-09-15", "Netflix", 44.9),
+      lanc("2026-10-16", "Netflix", 55.9),
+      lanc("2026-08-05", "Spotify", 21.9, null, "member", "m1"),
+      lanc("2026-09-05", "Spotify", 21.9, null, "member", "m1"),
+      lanc("2026-10-05", "Spotify", 21.9, null, "member", "m1"),
+    ];
+    expect(detectarFixosSugeridos(historico, [])).toEqual([
+      {
+        descricao: "Netflix",
+        valor: 55.9,
+        diaVencimento: 16,
+        categoria_id: "c-assin",
+        forma_pagamento_id: "f-cred",
+        resp_type: "casal",
+        resp_member_id: null,
+      },
+      {
+        descricao: "Spotify",
+        valor: 21.9,
+        diaVencimento: 5,
+        categoria_id: "c-assin",
+        forma_pagamento_id: "f-cred",
+        resp_type: "member",
+        resp_member_id: "m1",
+      },
+    ]);
+  });
+
+  it("ignora o que já é fixo, o que tem recorrente_id e o que repetiu no mesmo mês sem fechar 3 meses", () => {
+    const historico = [
+      // 3 lançamentos, mas só em 2 meses (outubro e setembro)
+      lanc("2026-10-20", "Padaria", 30),
+      lanc("2026-10-10", "Padaria", 25),
+      lanc("2026-09-10", "Padaria", 28),
+      // 3 meses, mas já existe em fixosAtuais
+      lanc("2026-10-10", "Condomínio", 500),
+      lanc("2026-09-10", "Condominio", 500),
+      lanc("2026-08-10", "Condomínio", 500),
+      // 3 meses, mas veio de recorrente_id
+      lanc("2026-10-08", "Internet", 120, "rec-1"),
+      lanc("2026-09-08", "Internet", 120, "rec-1"),
+      lanc("2026-08-08", "Internet", 120, "rec-1"),
+    ];
+    expect(detectarFixosSugeridos(historico, [{ descricao: "condominio" }])).toEqual([]);
   });
 });

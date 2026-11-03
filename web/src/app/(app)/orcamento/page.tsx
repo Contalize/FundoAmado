@@ -7,7 +7,8 @@ import { periodoAtual, rangeDoMes, mesDaUrl, anoDaUrl } from "@/lib/periodo";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { MonthSelector } from "@/components/MonthSelector";
 import { PageHead } from "@/components/PageHead";
-import { fixosJaCobertos } from "@/lib/fixos";
+import { detectarFixosSugeridos, fixoEhDoUsuario, fixosJaCobertos, type LancamentoParaDetectarFixo } from "@/lib/fixos";
+import { somarMeses } from "@/lib/projecao";
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
 import { RespFields } from "@/components/planejamento/RespFields";
@@ -179,7 +180,9 @@ async function AbaOrcamento({ ctx, mes, ano }: { ctx: HouseholdContext } & Perio
 async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) {
   const supabase = await createClient();
   const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
-  const [categorias, resFormas, resRecorrentes, resJaLancados, resPulados] = await Promise.all([
+  const antes3 = somarMeses({ mes, ano }, -3);
+  const { inicio: inicioRecente } = rangeDoMes(antes3.mes, antes3.ano);
+  const [categorias, resFormas, resRecorrentes, resJaLancados, resPulados, historicoRecente] = await Promise.all([
     categoriasDoHousehold(ctx.householdId),
     supabase
       .from("formas_pagamento")
@@ -209,6 +212,19 @@ async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) 
       .eq("household_id", ctx.householdId)
       .eq("competencia", inicio)
       .returns<{ recorrente_id: string }[]>(),
+    todasAsLinhas<LancamentoParaDetectarFixo>((de, ate) =>
+      supabase
+        .from("lancamentos")
+        .select("data, descricao, valor, categoria_id, forma_pagamento_id, resp_type, resp_member_id, recorrente_id")
+        .eq("household_id", ctx.householdId)
+        .eq("tipo", "Despesa")
+        .gte("data", inicioRecente)
+        .lt("data", fimExclusivo)
+        .order("data", { ascending: false })
+        .order("id")
+        .range(de, ate)
+        .returns<LancamentoParaDetectarFixo[]>(),
+    ),
   ]);
 
   const formas = unwrap(resFormas);
@@ -218,9 +234,53 @@ async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) 
   const pulados = new Set((resPulados.data ?? []).map((l) => l.recorrente_id));
   // "Lançar pendentes" não lança o que foi pulado (o botão de cada fixo continua valendo).
   const pendentes = lista.filter((r) => r.ativo && !feitos.has(r.id) && !pulados.has(r.id));
+  const sugeridos = detectarFixosSugeridos(
+    historicoRecente.filter((l) => fixoEhDoUsuario(l, ctx.memberId)),
+    lista,
+  );
 
   return (
     <>
+      {sugeridos.length > 0 && (
+        <div className="card">
+          <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 8 }}>
+            Detectados nos últimos 3 meses
+          </div>
+          {sugeridos.map((s) => (
+            <div
+              key={s.descricao}
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: 10,
+                padding: "6px 0",
+              }}
+            >
+              <span style={{ fontSize: 13 }}>
+                {s.descricao} · {fmtBRL(s.valor)} · dia {s.diaVencimento}
+              </span>
+              <ActionForm action={criarRecorrente}>
+                <input type="hidden" name="descricao" value={s.descricao} />
+                <input type="hidden" name="valor" value={s.valor} />
+                <input type="hidden" name="dia" value={s.diaVencimento} />
+                <input type="hidden" name="categoriaId" value={s.categoria_id} />
+                <input type="hidden" name="formaPagamentoId" value={s.forma_pagamento_id} />
+                <input
+                  type="hidden"
+                  name="resp"
+                  value={s.resp_type === "casal" ? "casal" : (s.resp_member_id ?? ctx.memberId)}
+                />
+                <input type="hidden" name="splitPct" value={ctx.members.length > 1 ? 50 : 100} />
+                <button type="submit" className="row-action-btn pago">
+                  Tornar fixo
+                </button>
+              </ActionForm>
+            </div>
+          ))}
+        </div>
+      )}
+
       {pendentes.length > 0 && (
         <div className="card">
           <ActionButton

@@ -3,7 +3,9 @@ import {
   calcularRateio,
   categoriaServeTipo,
   categoriaSugerida,
+  ehDebitoAutomatico,
   gerarParcelas,
+  interpretarTextoLivre,
   normalizarDescricao,
   parcelaTexto,
   statusDaFixa,
@@ -227,17 +229,101 @@ describe("validarLancamento", () => {
 });
 
 describe("statusDaFixa", () => {
-  it("débito automático que já venceu entra como pago", () => {
+  it("débito automático e Pix Automático que já venceram entram como pago", () => {
+    expect(ehDebitoAutomatico("Débito Automático")).toBe(true);
+    expect(ehDebitoAutomatico("Pix Automático")).toBe(true);
+    expect(ehDebitoAutomatico("Pix")).toBe(false);
     expect(statusDaFixa("Débito Automático", "2026-10-05", "2026-10-09")).toBe("Pago");
+    expect(statusDaFixa("Pix Automático", "2026-10-05", "2026-10-09")).toBe("Pago");
   });
 
-  it("débito automático que ainda não venceu fica a pagar", () => {
+  it("débito automático e Pix Automático que ainda não venceram ficam a pagar", () => {
     expect(statusDaFixa("Débito Automático", "2026-10-20", "2026-10-09")).toBe("A Pagar");
+    expect(statusDaFixa("Pix Automático", "2026-10-20", "2026-10-09")).toBe("A Pagar");
   });
 
   it("o resto fica a pagar até alguém baixar, para nada ser dado como pago sem ser", () => {
     for (const forma of ["Boleto", "Pix", "Crédito", "Dinheiro", undefined]) {
       expect(statusDaFixa(forma, "2026-10-05", "2026-10-09")).toBe("A Pagar");
     }
+  });
+});
+
+describe("interpretarTextoLivre", () => {
+  const formas = [
+    { id: "f-pix", nome: "Pix" },
+    { id: "f-pix-auto", nome: "Pix Automático" },
+    { id: "f-cred", nome: "Crédito" },
+    { id: "f-deb", nome: "Débito" },
+    { id: "f-deb-auto", nome: "Débito Automático" },
+    { id: "f-bol", nome: "Boleto" },
+    { id: "f-din", nome: "Dinheiro" },
+  ];
+  const categorias = [
+    { id: "c-merc", nome: "Alimentação - Supermercado", nivel1: "Despesa Variável" },
+    { id: "c-alug", nome: "Moradia - Aluguel", nivel1: "Despesa Fixa" },
+    { id: "c-cond", nome: "Moradia - Condomínio", nivel1: "Despesa Fixa" },
+    { id: "c-luz", nome: "Moradia - Luz", nivel1: "Despesa Fixa" },
+    { id: "c-farm", nome: "Saúde - Farmácia", nivel1: "Despesa Variável" },
+    { id: "c-transp", nome: "Transporte", nivel1: "Despesa Variável" },
+    { id: "c-sal", nome: "Salário", nivel1: "Receita" },
+  ];
+  const porDescricao = { uber: "c-transp", padaria: "c-merc" };
+  const opcoes = { formas, categorias, porDescricao, tipo: "Despesa" as const };
+
+  it("interpreta 'mercado 87,50 pix' casando forma e categoria pelo nome", () => {
+    expect(interpretarTextoLivre("mercado 87,50 pix", opcoes)).toEqual({
+      descricao: "Mercado",
+      valor: 87.5,
+      formaPagamentoId: "f-pix",
+      categoriaId: "c-merc",
+    });
+  });
+
+  it("interpreta 'padaria 24.90' sem forma e usando histórico porDescricao", () => {
+    expect(interpretarTextoLivre("padaria 24.90", opcoes)).toEqual({
+      descricao: "Padaria",
+      valor: 24.9,
+      formaPagamentoId: null,
+      categoriaId: "c-merc",
+    });
+  });
+
+  it("interpreta 'R$ 1.250,00 aluguel boleto'", () => {
+    expect(interpretarTextoLivre("R$ 1.250,00 aluguel boleto", opcoes)).toEqual({
+      descricao: "Aluguel",
+      valor: 1250,
+      formaPagamentoId: "f-bol",
+      categoriaId: "c-alug",
+    });
+  });
+
+  it("interpreta 'uber 32,90 credito' ignorando acento na forma", () => {
+    expect(interpretarTextoLivre("uber 32,90 credito", opcoes)).toEqual({
+      descricao: "Uber",
+      valor: 32.9,
+      formaPagamentoId: "f-cred",
+      categoriaId: "c-transp",
+    });
+  });
+
+  it("prefere forma composta ('pix automatico' / 'debito automatico') à forma simples", () => {
+    expect(interpretarTextoLivre("luz 110,40 pix automatico", opcoes)).toEqual({
+      descricao: "Luz",
+      valor: 110.4,
+      formaPagamentoId: "f-pix-auto",
+      categoriaId: "c-luz",
+    });
+    expect(interpretarTextoLivre("condominio 450 debito automatico", opcoes)).toEqual({
+      descricao: "Condominio",
+      valor: 450,
+      formaPagamentoId: "f-deb-auto",
+      categoriaId: "c-cond",
+    });
+  });
+
+  it("respeita o tipo do lançamento ao sugerir categoria", () => {
+    expect(interpretarTextoLivre("salario 5000 pix", { ...opcoes, tipo: "Despesa" }).categoriaId).toBeNull();
+    expect(interpretarTextoLivre("salario 5000 pix", { ...opcoes, tipo: "Receita" }).categoriaId).toBe("c-sal");
   });
 });

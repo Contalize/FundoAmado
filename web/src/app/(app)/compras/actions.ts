@@ -17,7 +17,10 @@ import { msgErro } from "@/lib/erros";
 import { ehUuid, opcional, texto } from "@/lib/form";
 import type { createClient } from "@/lib/supabase/server";
 
-const revalidar = () => revalidatePath("/compras");
+const revalidar = () => {
+  revalidatePath("/compras");
+  revalidatePath("/dashboard");
+};
 
 const emCentavos = (n: number) => Math.round(n * 100) / 100;
 

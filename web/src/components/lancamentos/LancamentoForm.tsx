@@ -20,6 +20,7 @@ import {
   categoriaServeTipo,
   categoriaSugerida,
   gerarParcelas,
+  interpretarTextoLivre,
   type SugestoesCategoria,
 } from "@/lib/lancamentos";
 import type { ActionResult } from "@/lib/actions";
@@ -99,7 +100,7 @@ export function LancamentoForm({
   const [pending, startTransition] = useTransition();
 
   const [tipo, setTipo] = useState<TipoLancamento>(base?.tipo ?? "Despesa");
-  const [respType, setRespType] = useState<ResponsavelTipo>(base?.resp_type ?? "member");
+  const [respType, setRespType] = useState<ResponsavelTipo>(base?.resp_type ?? (inicial ? "casal" : "member"));
   // A divisão do casal não alimenta nenhum número do app (não existe "quem pagou"): não se pergunta. Ela segue no
   // envio porque o banco a exige em todo gasto do casal: novo = 50/50 (100 se estiver sozinho na família); numa
   // edição, o que já estava gravado.
@@ -120,8 +121,10 @@ export function LancamentoForm({
   const [statusPagamento, setStatusPagamento] = useState<StatusPagamento>(
     lancamento?.status_pagamento ?? "Pago",
   );
-  // Controlados só porque o preview das parcelas e o resumo de "Mais detalhes" precisam deles.
+  // Controlados só porque o preview das parcelas, o atalho rápido e o resumo de "Mais detalhes" precisam deles.
   const [valor, setValor] = useState(base ? base.valor.toFixed(2) : (inicial?.valor ?? ""));
+  const [descricao, setDescricao] = useState(base?.descricao ?? inicial?.descricao ?? "");
+  const [atalho, setAtalho] = useState("");
   const [data, setData] = useState(lancamento?.data ?? hojeSP());
   const [dataPagamento, setDataPagamento] = useState(lancamento?.data_pagamento ?? "");
   const [parcelas, setParcelas] = useState(1);
@@ -222,6 +225,28 @@ export function LancamentoForm({
     }
   }
 
+  function aplicarAtalho() {
+    if (!atalho.trim()) return;
+    const r = interpretarTextoLivre(atalho, {
+      formas: formasPagamento,
+      categorias,
+      porDescricao: sugestoesCategoria.porDescricao,
+      tipo,
+    });
+    if (r.valor !== null) setValor(r.valor.toFixed(2));
+    if (r.descricao) setDescricao(r.descricao);
+    if (r.formaPagamentoId) {
+      setFormaEscolhida(r.formaPagamentoId);
+      setSemForma(false);
+    }
+    if (r.categoriaId) {
+      setCategoriaId(r.categoriaId);
+      setCategoriaTocada(true);
+      setCategoriaDoHistorico(false);
+      setSemCategoria(false);
+    }
+  }
+
   return (
     <form
       className="form-estreito"
@@ -251,6 +276,33 @@ export function LancamentoForm({
         <h1 className="card-title" style={{ marginTop: 0, marginBottom: 14 }}>
           {titulo}
         </h1>
+
+        {!lancamento && !modelo && !inicial && (
+          <div className="form-group">
+            <label className="form-label" htmlFor="atalho-rapido">
+              Atalho rápido: ex. mercado 87,50 pix
+            </label>
+            <div style={{ display: "flex", gap: 8 }}>
+              <input
+                id="atalho-rapido"
+                type="text"
+                className="form-control"
+                placeholder="Atalho rápido: ex. mercado 87,50 pix"
+                value={atalho}
+                onChange={(ev) => setAtalho(ev.target.value)}
+                onKeyDown={(ev) => {
+                  if (ev.key === "Enter") {
+                    ev.preventDefault();
+                    aplicarAtalho();
+                  }
+                }}
+              />
+              <button type="button" className="row-action-btn pago" onClick={aplicarAtalho}>
+                Preencher
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="form-group">
           <div className="tipo-grid">
@@ -302,7 +354,8 @@ export function LancamentoForm({
             type="text"
             className="form-control"
             placeholder="Ex: Supermercado, aluguel..."
-            defaultValue={base?.descricao ?? inicial?.descricao}
+            value={descricao}
+            onChange={(ev) => setDescricao(ev.target.value)}
             onBlur={(ev) => sugerirCategoria(ev.target.value)}
             required
             maxLength={180}
