@@ -273,11 +273,11 @@ select defaclrole::regrole, defaclnamespace::regnamespace, defaclacl
 select conrelid::regclass, conname from pg_constraint where conname like '%familia_fk';
 select tgrelid::regclass, tgname, tgenabled::text from pg_trigger where tgname = 'exigir_autor' and not tgisinternal;
 
--- 0016 e 0018: 9 restrições de limite, todas validadas (convalidated = true)
+-- 0016 e 0018: 10 restrições de limite, todas validadas (convalidated = true)
 select conrelid::regclass, conname, convalidated from pg_constraint
  where conname in ('households_name_ck','profiles_nome_ck','lancamentos_textos_ck','lancamentos_datas_ck',
                    'lancamentos_parcelas_ck','categorias_nomes_ck','formas_pagamento_nome_ck',
-                   'recorrentes_textos_ck','provisoes_textos_ck');
+                   'recorrentes_textos_ck','provisoes_textos_ck','provisoes_datas_ck');
 ```
 
 Depois: rodar o *Security Advisor* do Supabase (Database → Advisors) e abrir o app com a conta real para conferir

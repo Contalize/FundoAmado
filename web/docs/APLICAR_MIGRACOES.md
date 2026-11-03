@@ -1,0 +1,196 @@
+# Roteiro de bolso: aplicar as migrações 0016, 0017 e 0018
+
+Para o Afonso. Preparado em 03/11/2026 sobre o commit `4d4372d` (as três migrações exatamente como estão hoje no repositório).
+Tempo: uns 45 minutos com calma. As migrações em si levam menos de 1 segundo cada (no teste local com 37 lançamentos: 19, 17 e 5 milissegundos).
+
+**Em duas frases.** Elas tiram permissões que o app nunca usa (0016), amarram categoria e forma de pagamento à mesma família e exigem o autor correto (0017), e põem limites de tamanho em textos e datas (0018). Nenhuma apaga ou altera um lançamento; cada arquivo roda numa transação, então ou entra inteiro ou não entra nada.
+
+**Arquivos de apoio (só leem o banco):** `web/supabase/verificacoes/` (`verificacao.sql`, `consulta_chave_sobrada.sql`, `consultas_banco_real.sql`).
+
+**Regras de ouro.** (1) Sempre na ordem 0016, 0017, 0018, um arquivo por vez. (2) Cole o arquivo inteiro, do `begin;` ao `commit;`. (3) Não edite o arquivo. (4) Se der erro, pare e leia a tabela do passo 3. (5) Nunca clique em Reset database, Pause project nem Delete.
+
+---
+
+## PASSO 0. Acordar o projeto (ele está pausado hoje)
+
+- [ ] Abra https://supabase.com/dashboard, entre, escolha a organização e o projeto **FundoAmado** (ref `rbgqwkzutixygbuwzcpa`).
+- [ ] Clique em **Restore project** e confirme. (A documentação atual chama o botão de *Resume project*.)
+- [ ] Espere o estado ficar ativo (`ACTIVE_HEALTHY`, em geral uns 3 minutos; a documentação não informa o tempo). Só continue quando estiver ativo.
+- [ ] Se o Table Editor mostrar "0 linhas" logo depois de restaurar, é só estimativa. Confira com a consulta de contagem do passo 1.2.
+
+Por que pausou: no plano gratuito, o projeto é pausado quando "não recebe atividade suficiente de banco na última semana"; poucas requisições por dia, durante a semana, costumam bastar para não pausar. Os dados e as configurações voltam como estavam, e a documentação atual diz que dá para restaurar por até 1 ano (uma cópia indexada da página diz 90 dias: não deixe para depois). Só o plano Pro não pausa. Um aviso por e-mail chega cerca de 1 semana antes (informação de um resultado de busca da página oficial, que não reconfirmei lendo a página).
+Fontes: https://supabase.com/docs/guides/platform/project-pausing e https://supabase.com/docs/guides/platform/free-project-pausing.md
+
+---
+
+## PASSO 1. Antes: anotar, copiar, conferir (uns 15 min)
+
+**1.1 Ninguém mais no app.** Se a Mariana ou qualquer outra pessoa estiver usando, peça para esperar uns 15 minutos.
+
+**1.2 Foto das contagens.** Painel → **SQL Editor** → **New query** → cole, **Run**, e anote os números:
+
+```sql
+select
+  (select count(*) from public.households)        as familias,
+  (select count(*) from public.household_members) as membros,
+  (select count(*) from public.lancamentos)       as lancamentos,
+  (select count(*) from public.tarefas)           as tarefas,
+  (select count(*) from public.orcamentos)        as orcamentos,
+  (select count(*) from public.projetos)          as projetos;
+```
+Últimos valores conhecidos: 1, 1, 37, 16, 23, 2. Se vier diferente, não é erro (você pode ter lançado mais), mas anote: no fim os números têm de ser os mesmos.
+
+**1.3 Cópias.** As migrações não mexem em dados, então isto é cinto e suspensório:
+- No app: **Conta → Histórico de alterações → Baixar uma cópia (CSV)**. Atenção: esse arquivo é o **histórico de quem criou/alterou/apagou** (tabela `auditoria`, com "antes" e "depois" de cada mudança), não uma foto completa dos lançamentos. Serve de rastro, não de backup.
+- Cópia dos dados: no SQL Editor rode `select * from public.lancamentos order by data;` e exporte o resultado em CSV (a documentação diz que resultados do SQL Editor podem ser exportados em CSV). Faça o mesmo com `public.recorrentes`.
+- Backups do Supabase: **Database → Backups**. A documentação cita backup diário só para Pro (7 dias), Team e Enterprise; para o plano gratuito ela só recomenda exportar os dados com regularidade (`supabase db dump`, que não está instalado aqui). Não conte com backup automático.
+
+**1.4 Rodar a verificação ANTES.** SQL Editor → New query → cole o arquivo `verificacao.sql` inteiro → Run. Olhe primeiro a **última linha (99 TOTAL)**.
+- As linhas **02.xx ("Dados")** têm de estar `ok`. Se alguma falhar, **pare**: a migração correspondente iria abortar (veja o passo 3) e o "obtido" mostra o que está errado.
+- É normal falharem as linhas 01.16 a 01.18, as dos grupos 03, 04 e 05 e a 06.04: é a lista do que falta. No teste local deu **29 de 51**.
+
+**1.5 Arquivos prontos.** Estão em `C:\Financas_Casal_Afonso_Mariana\web\supabase\migrations\`: `0016_acesso_minimo.sql`, `0017_integridade_e_autoria.sql`, `0018_limites_de_texto_e_datas.sql`. Abra no VS Code. Confira que o final da 0017 tem o bloco "Sobrou chave estrangeira simples" (autoteste do commit `4d4372d`).
+
+---
+
+## PASSO 2. Aplicar, uma de cada vez
+
+Para **cada** arquivo, na ordem:
+
+1. SQL Editor → **New query** (uma consulta nova para cada migração).
+2. No VS Code: abra o arquivo, `Ctrl+A`, `Ctrl+C`. No painel: `Ctrl+V`. Confira que a primeira linha de código é `begin;` e a última é `commit;`.
+3. **Run**.
+4. Resultado esperado: **`Success. No rows returned`**. Nada mais aparece.
+5. Nova consulta, cole `verificacao.sql`, Run, e confira as linhas do quadro abaixo.
+6. Faça o teste rápido indicado (detalhes no passo 5). Só então vá para a próxima.
+
+| Migração | O que faz | Linhas que passam a `ok` | Total esperado na linha 99 | Teste rápido depois |
+|---|---|---|---|---|
+| **0016** acesso mínimo | Tira do visitante (`anon`) e de "todo mundo" (`PUBLIC`) o que o Supabase dá por padrão; tira TRUNCATE e afins de quem está logado; fecha a escrita direta em famílias, membros e convites; uma família por pessoa; limite de nome | 01.16 e todo o grupo 03, mais 06.04 | **42 de 51** | Sair e entrar; Início; Extrato |
+| **0017** integridade e autoria | Categoria e forma de pagamento têm de ser da mesma família; troca as chaves simples pelas compostas; exige o autor certo em 6 tabelas | 01.17 e todo o grupo 04 | **49 de 51** | **Planejar → Fixos → Lançar** |
+| **0018** limites | Descrição até 200 caracteres, obs até 2000, datas entre 2000 e 2100, parcelas de 1 a 48, nomes com tamanho máximo | 01.18 e 05.01 | **51 de 51** | Lançar uma despesa |
+
+(Os totais vêm do teste local: 29 de 51 antes de tudo, 42 depois da 0016, 49 depois da 0017, 51 depois da 0018. Se o seu der um pouco diferente, olhe quais linhas falham.)
+
+Observações:
+- O SQL Editor pode abrir um aviso de "operação destrutiva" na 0017 por causa dos `drop constraint` (não verifiquei se aparece). Se aparecer, confira que o texto é o do arquivo e confirme.
+- O SQL Editor tem limite de cerca de 1 minuto por consulta (documentação de troubleshooting); aqui não chega perto.
+- O SQL Editor executa como o papel `postgres`, que é o dono das tabelas: não há problema de permissão para aplicar.
+
+---
+
+## PASSO 3. Se aparecer erro
+
+**Regra geral.** Nada do arquivo que falhou fica aplicado (testei os erros abaixo no Postgres 17.6 local: depois de cada um, o banco ficou como antes). Os arquivos anteriores, que já deram certo, continuam valendo, e o app funciona com eles. Copie a mensagem inteira e mande para o Claude. **Não rode o arquivo de novo antes de entender a mensagem.** Se a próxima consulta responder `current transaction is aborted, commands ignored until end of transaction block`, rode só `rollback;` e continue (no teste local a sessão ficou nesse estado depois do erro; não sei se o SQL Editor do Supabase também fica).
+
+| Mensagem (início) | Migração | O que significa | O que fazer |
+|---|---|---|---|
+| `Há usuário em mais de uma família: resolva antes de aplicar a 0016.` | 0016 | Alguém aparece em duas famílias; a regra nova é uma família por pessoa. | Parar. Rode `verificacao.sql` (linha 02.01 mostra o usuário). Mande para o Claude: decidir em qual família a pessoa fica é decisão sua. |
+| `A função public.… não existe: aplique as migrações anteriores antes da 0016.` | 0016 | Falta alguma migração antiga (0001 a 0015). | Rode `verificacao.sql` e veja qual linha 01.xx falha; aplique a que falta e depois a 0016. |
+| `A 0016 deixaria public.… sem EXECUTE para authenticated: conceda e reaplique.` | 0016 | O banco real difere das migrações antigas: o app só tinha acesso a essa função pela porta que a 0016 fecha. Se aplicasse, o app daria "permission denied". | Parar. Mande a mensagem ao Claude, que prepara o `grant` pontual. Não invente o comando. |
+| `A função public.… continua executável por anon.` | 0016 | Sobrou função aberta ao visitante depois dos ajustes. (Não consegui provocar este erro no teste local; está no arquivo.) | Parar e mandar ao Claude. |
+| `check constraint "households_name_ck" … is violated by some row` (ou `profiles_nome_ck`) | 0016 | Há nome de família ou de perfil vazio ou grande demais (limite 80 e 60). | `verificacao.sql` linha 02.03 diz a tabela. Corrija o nome no app e reaplique. |
+| `relation "household_members_user_uk" already exists` | 0016 | A 0016 já foi aplicada. Reaplicar é inofensivo (testado). | Nada. Rode `verificacao.sql`. |
+| `A 0017 exige a 0011 (recorrentes, com unique (id, household_id))…` | 0017 | Falta a migração 0011. | Aplique a 0011 e depois a 0017. |
+| `Há registro ligado a categoria, forma ou fixo de outra família. Corrija antes de aplicar a 0017.` | 0017 | Algum lançamento, fixo, provisão ou orçamento aponta para categoria de outra família. | `verificacao.sql` linha 02.02 diz de que tipo. Mande ao Claude: é dado que precisa ser conferido, não apagado às cegas. |
+| **`Sobrou chave estrangeira simples para categorias, formas_pagamento ou recorrentes: o PostgREST ficaria ambíguo (PGRST201). Derrube-a pelo nome real e reaplique.`** | 0017 | Existe uma chave antiga com nome diferente do esperado (o `drop constraint if exists` da 0017 não a achou), ou uma chave duplicada. Se fosse aplicada, a tela **Planejar → Fixos** quebraria. A 0017 desfez tudo sozinha. | Parar. Rode a consulta **"chave sobrada"** logo abaixo e mande o resultado ao Claude (nome real, tabela, destino). O conserto é derrubar essa chave pelo nome e rodar a 0017 de novo, mas deixe o Claude conferir antes. |
+| `relation "categorias_id_household_uk" already exists` | 0017 | A 0017 já foi aplicada. | Nada. Rode `verificacao.sql`. |
+| `check constraint "lancamentos_textos_ck" … is violated by some row` (ou `lancamentos_datas_ck`, `lancamentos_parcelas_ck`, `categorias_nomes_ck`, `formas_pagamento_nome_ck`, `recorrentes_textos_ck`, `provisoes_textos_ck`, `provisoes_datas_ck`) | 0018 | Há dado fora do limite; o nome da restrição diz qual. | `verificacao.sql` linha 02.03 mostra a tabela. Corrija o item no app (por exemplo, encurtar uma descrição) ou peça ajuda; depois reaplique. |
+| `constraint "lancamentos_textos_ck" for relation "lancamentos" already exists` | 0018 | A 0018 já foi aplicada. | Nada. |
+| `canceling statement due to statement timeout` | qualquer | A consulta passou do limite do editor, ou ficou esperando alguém usar a tabela. | Veja se o app está aberto em outro aparelho, feche, e rode de novo uma vez. Se repetir, peça ajuda. (Não reproduzi localmente.) |
+| `deadlock detected` | qualquer | Duas operações se travaram. | Rode de novo uma vez. Se repetir, peça ajuda. (Não reproduzi localmente.) |
+| `must be owner of …` ou `permission denied` ao aplicar | qualquer | Você não está executando como `postgres`. | Pare e peça ajuda. |
+
+**Consulta "chave sobrada"** (somente leitura; está também em `consulta_chave_sobrada.sql`). Antes da 0017, num banco normal, devolve 0 linhas; no teste local com uma chave renomeada devolveu exatamente ela:
+
+```sql
+select c.conname as nome_real, c.conrelid::regclass::text as tabela, c.confrelid::regclass::text as aponta_para
+  from pg_constraint c
+ where c.contype = 'f'
+   and c.conrelid in ('public.lancamentos'::regclass, 'public.recorrentes'::regclass, 'public.provisoes'::regclass, 'public.orcamentos'::regclass)
+   and c.confrelid in ('public.categorias'::regclass, 'public.formas_pagamento'::regclass, 'public.recorrentes'::regclass)
+   and array_length(c.conkey, 1) = 1
+   and c.conname not in ('lancamentos_categoria_id_fkey', 'lancamentos_forma_pagamento_id_fkey', 'lancamentos_recorrente_id_fkey',
+                         'recorrentes_categoria_id_fkey', 'recorrentes_forma_pagamento_id_fkey', 'provisoes_categoria_id_fkey',
+                         'orcamentos_categoria_id_fkey')
+ order by 2, 1;
+```
+Para ver todas as chaves do banco (e não só as sobradas), o Claude tem as consultas Q1 e Q2 em `web/supabase/verificacoes/consultas_banco_real.sql`. A Q2 só confere os nomes esperados (não mostra o nome real de uma chave renomeada); por isso a consulta acima é a que deve ser rodada primeiro.
+
+---
+
+## PASSO 4. Depois: conferir tudo
+
+- [ ] SQL Editor → `verificacao.sql` → Run. **Última linha: `99 TOTAL | 51 de 51 | 51 de 51 | ok`.** As duas linhas `info` (06.07 e 06.08) não entram na conta.
+- [ ] Rode a consulta de contagens do passo 1.2: tem de dar os mesmos números de antes.
+- [ ] Painel → **Database → Advisors** (Security Advisor): não podem ter surgido alertas novos (caminho citado em `web/docs/SEGURANCA.md` §8; não conferi na documentação).
+- [ ] Se alguma linha ainda falhar, olhe a tabela abaixo e peça ajuda.
+
+| Linha que falha | Em português | Gravidade |
+|---|---|---|
+| 03.14, 03.11, 03.12 | O app perdeu acesso a uma função ou tabela que usa: vai dar "permission denied". | **Urgente**: peça ajuda já. |
+| 04.03 ou 04.04 | Sobrou chave simples ou duplicada: **Planejar → Fixos → Lançar** vai falhar (PGRST201). | Alta |
+| 03.01 a 03.07, 03.09, 03.10, 03.15 | Ainda existe permissão que a 0016 devia ter tirado. | Média (o RLS ainda protege as linhas) |
+| 03.08 | Há uma função fora das 10 do app executável por quem está logado. Aviso: pode ser uma função que você criou à mão. | Baixa |
+| 06.01, 06.02 | Tabela sem RLS ou sem policy. | Alta |
+| 06.04 | Função sem `search_path` fixo. | Baixa |
+
+---
+
+## PASSO 5. Teste manual no app (uns 15 min)
+
+Use o app **de verdade** (o endereço em que você o usa hoje), com a sua conta. O teste local de banco **não cobre** o PostgREST (a ponte entre o app e o banco): estes passos cobrem.
+
+1. [ ] **Login.** Conta → Sair, e entre de novo com e-mail e senha. Esperado: abre o Início. Sintoma ruim: tela de erro ou "permission denied".
+2. [ ] **Início.** Os números do mês aparecem; troque o mês e volte. O Início também lança sozinho os fixos pendentes do mês (no máximo uma vez por dia por aparelho): se aparecerem lançamentos novos de fixos, é o comportamento normal do app.
+3. [ ] **Extrato.** A lista aparece; mude de mês.
+4. [ ] **Lançar uma despesa.** Botão **+** (no meio da barra de baixo): valor R$ 1,00, descrição `teste migração`, categoria e forma de pagamento quaisquer → Salvar. Ela aparece no Extrato. Deixe para excluir depois do teste do comprovante. (Fica registrado no Histórico de alterações: é normal, ele não pode ser apagado pelo app.)
+5. [ ] **Planejar → Fixos → lançar um fixo (o teste mais importante da 0017).** Abra **Planejar**, aba **Fixos**, e toque em **Lançar** num fixo (ou em "Lançar N pendente(s)"). Esperado: o fixo vira lançamento do mês e aparece no Extrato. Só abrir a aba não prova nada: a consulta com relação embutida (`.select("*, formas_pagamento(nome)")`) só roda quando você lança. Se não houver fixo pendente neste mês, mude para o mês seguinte no seletor, lance um e depois exclua esse lançamento no Extrato.
+   Sintoma ruim: a mensagem **"Não foi possível carregar os fixos."** (o app esconde o código técnico; por baixo é o `more than one relationship was found`, PGRST201). Se aparecer, rode `verificacao.sql`, olhe as linhas 04.03 e 04.04 e peça ajuda.
+6. [ ] **Comprovante.** No Extrato, no lançamento `teste migração`: **⋯ (Mais ações) → Anexar comprovante** → uma foto pequena. Depois **Ver comprovante** (abre a imagem) e **Remover comprovante**.
+7. [ ] **Excluir o teste.** Mesmo menu **⋯ → Excluir** no lançamento `teste migração` (e no lançamento de fixo de teste, se criou um).
+8. [ ] **Lista de compras.** **Projetos → Compras**: adicione o item `teste`, marque como comprado (se quiser, ponha um preço), depois remova ou arquive.
+9. [ ] **Convite.** **Conta → Família e convites → Gerar convite**: aparece um código de 12 caracteres. Depois toque em **Revogar**. (Só existe 1 membro hoje; aceitar um convite de verdade fica para quando a Mariana entrar. A função de aceitar foi conferida pela linha 03.14.)
+
+Todos os passos funcionaram: a migração está concluída. Peça ao Claude para atualizar os textos "preparado" para "aplicado" em `web/docs/SEGURANCA.md` e `web/README.md`.
+
+---
+
+## Alternativa: o Claude aplica pelo MCP do Supabase
+
+Só com autorização sua, explícita. O que é preciso:
+1. O projeto precisa estar restaurado (passo 0): pausado, o MCP responde que o banco está inacessível.
+2. Você diz na conversa algo como: "Autorizo aplicar a 0016 no projeto `rbgqwkzutixygbuwzcpa` pelo MCP. Pare e mostre o resultado antes da 0017." Uma autorização por migração.
+3. Pode ser que o classificador de permissões negue mesmo assim: já negou o `apply_migration` da 0016, e nesta sessão negou até uma consulta de leitura (`execute_sql`, motivo "Production Reads"). O Claude não deve contornar a negação. Para liberar, é você quem decide acrescentar uma regra de permissão em `.claude/settings.local.json` (`mcp__supabase__apply_migration` e `mcp__supabase__execute_sql`); o Claude não mexe nas permissões por conta própria. Se a configuração recomendada em `web/docs/SEGURANCA.md` §7 (`read_only=true`) já estiver valendo, a escrita fica bloqueada de propósito.
+4. O Claude cola o mesmo arquivo, confere "Success", roda `verificacao.sql` e pede para você fazer o teste manual do passo 5 (ele não enxerga o app logado).
+5. Diferença: o `apply_migration` registra a migração no histórico do Supabase (`list_migrations`, com versão por data e hora), e o SQL Editor não registra. É inofensivo, mas o histórico do painel passa a ter essas entradas (plausível, não verificado).
+
+O caminho mais previsível continua sendo colar no SQL Editor (é como as 0001 a 0015 foram aplicadas).
+
+---
+
+## Quando pedir ajuda
+
+- Qualquer mensagem de erro que não esteja na tabela do passo 3, ou qualquer erro que se repita.
+- `verificacao.sql` com linha 02.xx falhando **antes** de aplicar.
+- Depois de aplicar: linhas 03.14, 03.11, 03.12, 04.03, 04.04, 06.01 ou 06.02 falhando; ou o app mostrando `permission denied`, tela de erro, ou "Não foi possível carregar os fixos".
+- Os números da contagem (passo 1.2) mudaram de forma que você não explica.
+- Dúvida se pode seguir: pare e pergunte. Como as migrações são transacionais, parar no meio entre uma e outra é seguro.
+
+---
+
+## Fontes
+
+- Pausa e restauração de projeto (regra da semana de inatividade, botão Resume project, janela de 1 ano): https://supabase.com/docs/guides/platform/project-pausing e https://supabase.com/docs/guides/platform/free-project-pausing.md
+- SQL Editor → New Query: https://supabase.com/docs/guides/database/functions (passo a passo "Go to the SQL Editor section. Click New Query.")
+- O SQL Editor executa como o papel `postgres`: https://supabase.com/docs/guides/troubleshooting/tracking-postgres-role-activity-to-specific-dashboard-users-8d3715
+- Limite de cerca de 1 minuto por consulta no SQL Editor: https://supabase.com/docs/guides/troubleshooting/avoiding-timeouts-in-long-running-queries-6nmbdN
+- Backups (Database → Backups; diário só em Pro/Team/Enterprise; plano gratuito: exportar com `db dump`): https://supabase.com/docs/guides/platform/backups
+- Exportar resultado do SQL Editor em CSV: https://supabase.com/docs/guides/auth/managing-user-data (trecho sobre consultar `auth.users` no SQL Editor e exportar o resultado)
+- Do próprio repositório: `web/docs/SEGURANCA.md` §6 a §8 e `web/README.md` (seção "Rodar a migração do banco" e "Saber quais migrations já rodaram").
+
+## Notas técnicas (para quem revisa)
+
+- Arquivos testados (SHA-256, primeiros 16 caracteres; HEAD `4d4372d`): 0016 `bbb19ca11c0dbb5e`, 0017 `628499a03dc3318d`, 0018 `8df2520fe0f352f3`. Se alguma migração mudar depois deste commit, este roteiro e o `verificacao.sql` precisam ser retestados.
+- Testado em Postgres 17.6 local (mesmo número do real) com o Supabase imitado: `verificacao.sql` dá 29 de 51 antes e 51 de 51 depois; 53 testes de mutação passaram (estragar uma coisa de cada vez e ver a linha certa falhar); também roda no PG 16.2.
+- **Não** foi rodado no banco real (projeto pausado e o classificador negou a leitura pelo MCP), nem no SQL Editor do Supabase, nem contra o PostgREST. A primeira execução real de `verificacao.sql` será a sua, no passo 1.4; ela só lê.

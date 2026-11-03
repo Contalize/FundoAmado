@@ -270,8 +270,9 @@ e-mail — fases seguintes do roteiro.
    17. `0017_integridade_e_autoria.sql` (exige a 0011; categoria e forma de pagamento têm de ser da mesma família do registro; `created_by` passa a ser exigido)
    18. `0018_limites_de_texto_e_datas.sql` (limites de tamanho de texto, datas de 2000 a 2100 e parcelas de 1 a 48; aborta sozinha se algum dado existente violar)
 
-   As três últimas são de **segurança** (`docs/SEGURANCA.md`): aplique na ordem, uma por vez, e confira com as
-   consultas do §8 desse arquivo.
+   As três últimas são de **segurança** (`docs/SEGURANCA.md`): aplique na ordem, uma por vez. Passo a passo para quem
+   não é DBA em [`docs/APLICAR_MIGRACOES.md`](docs/APLICAR_MIGRACOES.md); confira antes e depois com
+   `supabase/verificacoes/verificacao.sql` (só lê; 51 verificações).
 
    Se o app responder "Could not find the table/function ... in the schema cache" depois
    de aplicar, rode `NOTIFY pgrst, 'reload schema';`. O código novo funciona antes de cada
