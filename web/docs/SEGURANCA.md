@@ -163,6 +163,16 @@ actions não dependem de 0016–0018 para funcionar (compatíveis antes e depois
 | Baixa | Actions de projetos, etapas, cotações, metas e tarefas não validam UUID nem tamanho de texto no servidor (o banco barra com 22P02 e os `check` da 0004; a resposta é a mensagem genérica) | pendente, sem risco entre famílias: padronizar `ehUuid` e limites como em `compras/actions.ts` |
 | Baixa | `exigir_autor` (0017) não cobre `listas_compras`, `itens_compra` e `recorrentes_pulados`; nenhuma regra lê `created_by` delas | pendente: incluir na lista do gatilho em migração futura (a 0017 já foi revisada e testada) |
 
+**Quarta passada (03/11/2026, `revisor-seguranca` sobre `getClaims` no proxy e o aceite LGPD, `c5b6b93` e `5bfef6b`):**
+nada crítico ou alto.
+
+| Gravidade | Achado | Destino |
+|---|---|---|
+| Média | O aceite dos termos fica em `user_metadata`, que o próprio usuário reescreve pela API de login (`PUT /auth/v1/user`): dá para pular a tela, apagar ou antedatar o "aceite" (só da própria conta) | corrigido no código + **0019 não aplicada**: a prova vai para `termos_aceites` (sem escrita direta; `registrar_aceite` grava a hora do banco, uma vez por versão), chamada em `/aceitar-termos` e no onboarding; os metadados viram só atalho do proxy. Testado no Postgres local (11 casos). Quem pular a tela pela API fica sem linha na tabela, o que se vê |
+| Baixa | Redirect do proxy logo depois de o `getClaims()` renovar o token saía sem os `Set-Cookie` novos (refresh token já trocado; fora da janela de reuso, a sessão cai) | corrigido: todo redirect copia os cookies (`middleware.test.ts`) |
+| Baixa | A Política dizia que o app "nunca vê" a senha; ela passa pelo servidor a caminho do login | corrigido o texto |
+| Info | Sessão revogada: com `getClaims` no proxy, páginas **e server actions** seguem aceitando o token até ele vencer (até 1 h; padrão do painel); chave revogada no painel fica até 10 min no cache do JWKS | aceito pelo dono em 03/11 |
+
 ### App legado (Google Apps Script) — **não alterado**
 
 Continua exposto (`appsscript.json`: web app `ANYONE`, `executeAs: USER_DEPLOYING`, escopo `drive` completo). O

@@ -119,6 +119,7 @@ ruins(id, quem) as (
   union all select '03.08', f.assinatura from fns f
     where not f.gatilho and has_function_privilege('authenticated', f.oid, 'EXECUTE')
       and f.oid not in (select a.fn::oid from app a where a.fn is not null)
+      and f.oid is distinct from to_regprocedure('public.registrar_aceite(text)')  -- 0019, chamada pelo app
   union all select '03.09', case d.defaclobjtype when 'r' then 'tabelas' when 'S' then 'sequências' else 'funções' end
     from pg_default_acl d, aclexplode(d.defaclacl) a
    where d.defaclrole = 'postgres'::regrole and d.defaclobjtype in ('r', 'S', 'f')

@@ -7,6 +7,7 @@ import { salvarNomeExibicao } from "@/lib/perfil";
 import { texto } from "@/lib/form";
 import { getHouseholdContext } from "@/lib/household";
 import { falha, type ActionResult } from "@/lib/actions";
+import { registrarAceite } from "@/lib/termos";
 
 export async function criarFamilia(
   _prevState: ActionResult,
@@ -23,6 +24,9 @@ export async function criarFamilia(
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   if (!data) return falha("Não autenticado.");
+  // Quem aceitou os termos no cadastro ainda não tinha sessão: a prova do aceite é gravada aqui, no 1º acesso.
+  const aceiteErro = await registrarAceite(supabase);
+  if (aceiteErro) return falha(aceiteErro);
 
   const nomeErro = await salvarNomeExibicao(supabase, data.claims.sub, displayName);
   if (nomeErro) return falha(nomeErro);
@@ -45,6 +49,9 @@ export async function entrarComConvite(
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   if (!data) return falha("Não autenticado.");
+  // Quem aceitou os termos no cadastro ainda não tinha sessão: a prova do aceite é gravada aqui, no 1º acesso.
+  const aceiteErro = await registrarAceite(supabase);
+  if (aceiteErro) return falha(aceiteErro);
 
   const nomeErro = await salvarNomeExibicao(supabase, data.claims.sub, displayName);
   if (nomeErro) return falha(nomeErro);

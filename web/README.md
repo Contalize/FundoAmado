@@ -269,10 +269,11 @@ e-mail — fases seguintes do roteiro.
    16. `0016_acesso_minimo.sql` (aborta se alguém estiver em duas famílias; tira de `anon` e de `PUBLIC` o que o Supabase concede por padrão, tira TRUNCATE e afins de `authenticated`, fecha a escrita direta em famílias, membros e convites e deixa um usuário por família)
    17. `0017_integridade_e_autoria.sql` (exige a 0011; categoria e forma de pagamento têm de ser da mesma família do registro; `created_by` passa a ser exigido)
    18. `0018_limites_de_texto_e_datas.sql` (limites de tamanho de texto, datas de 2000 a 2100 e parcelas de 1 a 48; aborta sozinha se algum dado existente violar)
+   19. `0019_aceite_dos_termos.sql` (exige a 0018; prova do aceite dos Termos e da Política: tabela `termos_aceites` sem escrita direta, gravada só pela função `registrar_aceite` com a hora do banco. O app funciona antes dela, só sem a prova)
 
-   As três últimas são de **segurança** (`docs/SEGURANCA.md`): aplique na ordem, uma por vez. Passo a passo para quem
+   As 0016 a 0018 são de **segurança** (`docs/SEGURANCA.md`): aplique na ordem, uma por vez. Passo a passo para quem
    não é DBA em [`docs/APLICAR_MIGRACOES.md`](docs/APLICAR_MIGRACOES.md); confira antes e depois com
-   `supabase/verificacoes/verificacao.sql` (só lê; 51 verificações).
+   `supabase/verificacoes/verificacao.sql` (só lê; 51 verificações). A 0019 vem logo depois, do mesmo jeito.
 
    Se o app responder "Could not find the table/function ... in the schema cache" depois
    de aplicar, rode `NOTIFY pgrst, 'reload schema';`. O código novo funciona antes de cada

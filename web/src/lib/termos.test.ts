@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { TERMOS_VERSAO, aceitouTermosVigentes, erroDoAceite, metadadosDoAceite } from "./termos";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { TERMOS_VERSAO, aceitouTermosVigentes, erroDoAceite, metadadosDoAceite, registrarAceite } from "./termos";
 
 const formulario = (campos: Record<string, string>) => {
   const fd = new FormData();
@@ -35,5 +36,34 @@ describe("metadadosDoAceite", () => {
       termos_versao: TERMOS_VERSAO,
       termos_aceitos_em: "2026-11-03T12:00:00.000Z",
     });
+  });
+});
+
+describe("registrarAceite", () => {
+  const cliente = (error: { code: string; message: string } | null) => {
+    const chamadas: [string, unknown][] = [];
+    const supabase = {
+      rpc: async (nome: string, args: unknown) => {
+        chamadas.push([nome, args]);
+        return { error };
+      },
+    } as unknown as SupabaseClient;
+    return { supabase, chamadas };
+  };
+
+  it("grava a versão vigente pela função do banco", async () => {
+    const { supabase, chamadas } = cliente(null);
+    expect(await registrarAceite(supabase)).toBeNull();
+    expect(chamadas).toEqual([["registrar_aceite", { p_versao: TERMOS_VERSAO }]]);
+  });
+
+  it("antes da 0019 (função ausente) não trava ninguém", async () => {
+    expect(await registrarAceite(cliente({ code: "PGRST202", message: "not found" }).supabase)).toBeNull();
+  });
+
+  it("outro erro do banco vira mensagem genérica", async () => {
+    const erro = await registrarAceite(cliente({ code: "57014", message: "timeout interno" }).supabase);
+    expect(erro).toMatch(/Não foi possível registrar/);
+    expect(erro).not.toMatch(/timeout/);
   });
 });

@@ -117,6 +117,8 @@ select c.conname as nome_real, c.conrelid::regclass::text as tabela, c.confrelid
 ```
 Para ver todas as chaves do banco (e não só as sobradas), o Claude tem as consultas Q1 e Q2 em `web/supabase/verificacoes/consultas_banco_real.sql`. A Q2 só confere os nomes esperados (não mostra o nome real de uma chave renomeada); por isso a consulta acima é a que deve ser rodada primeiro.
 
+**Depois da 0018: a 0019** (`0019_aceite_dos_termos.sql`, de 03/11). Mesmo jeito: arquivo inteiro, Run, "Success. No rows returned". Ela cria a tabela onde fica a prova do aceite dos Termos de Uso e da Política de Privacidade. Se pular a 0018, ela para com *"A 0019 vem depois da 0016, 0017 e 0018"*. Se terminar com erro do autoteste (*"registrar_aceite ficou…"* ou *"termos_aceites ficou…"*), nada foi criado: pare e chame o Claude. O `verificacao.sql` continua dando **51 de 51** depois dela (testado no Postgres local).
+
 ---
 
 ## PASSO 4. Depois: conferir tudo
