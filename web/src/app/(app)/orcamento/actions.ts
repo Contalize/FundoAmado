@@ -63,6 +63,19 @@ export async function salvarOrcamento(formData: FormData): Promise<ActionResult>
       }
     }
 
+    // As chaves "orc_<id>" vêm do formulário: todas têm que ser categorias desta família.
+    const ids = [...new Set([...definir.map((d) => d.categoria_id), ...remover])];
+    if (ids.some((id) => !ehUuid(id))) return falha("Categoria inválida.");
+    if (ids.length) {
+      const { data: daFamilia, error: erroCategorias } = await supabase
+        .from("categorias")
+        .select("id")
+        .eq("household_id", ctx.householdId)
+        .in("id", ids);
+      if (erroCategorias) return falha(msgErro(erroCategorias, "Não foi possível salvar o orçamento."));
+      if ((daFamilia?.length ?? 0) !== ids.length) return falha("Categoria inválida.");
+    }
+
     if (definir.length) {
       const { error } = await supabase
         .from("orcamentos")
@@ -91,8 +104,12 @@ export async function criarRecorrente(formData: FormData): Promise<ActionResult>
     const descricao = texto(formData, "descricao");
     const categoriaId = texto(formData, "categoriaId");
     const formaPagamentoId = texto(formData, "formaPagamentoId");
+    const conta = opcional(formData, "conta");
     if (!resp) return falha("Responsável inválido.");
     if (!descricao || !categoriaId || !formaPagamentoId) return falha("Preencha todos os campos.");
+    // Os mesmos limites do banco (migration 0018).
+    if (descricao.length > 200) return falha("A descrição pode ter até 200 caracteres.");
+    if ((conta?.length ?? 0) > 200) return falha('O campo "Cartão / banco" pode ter até 200 caracteres.');
     if (!(valor > 0)) return falha("Valor inválido.");
     if (!Number.isInteger(dia) || dia < 1 || dia > 31) return falha("Dia de vencimento inválido.");
     const refErro = await conferirReferenciasDoFixo(supabase, ctx.householdId, categoriaId, formaPagamentoId);
@@ -105,7 +122,7 @@ export async function criarRecorrente(formData: FormData): Promise<ActionResult>
       forma_pagamento_id: formaPagamentoId,
       valor,
       dia_vencimento: dia,
-      conta: opcional(formData, "conta"),
+      conta,
       ...resp,
     });
     if (error) return falha(msgErro(error, "Não foi possível criar o fixo."));
@@ -122,8 +139,12 @@ export async function editarRecorrente(id: string, formData: FormData): Promise<
     const descricao = texto(formData, "descricao");
     const categoriaId = texto(formData, "categoriaId");
     const formaPagamentoId = texto(formData, "formaPagamentoId");
+    const conta = opcional(formData, "conta");
     if (!split) return falha("Divisão inválida.");
     if (!descricao || !categoriaId || !formaPagamentoId) return falha("Preencha todos os campos.");
+    // Os mesmos limites do banco (migration 0018).
+    if (descricao.length > 200) return falha("A descrição pode ter até 200 caracteres.");
+    if ((conta?.length ?? 0) > 200) return falha('O campo "Cartão / banco" pode ter até 200 caracteres.');
     if (!(valor > 0)) return falha("Valor inválido.");
     if (!Number.isInteger(dia) || dia < 1 || dia > 31) return falha("Dia de vencimento inválido.");
     const refErro = await conferirReferenciasDoFixo(supabase, ctx.householdId, categoriaId, formaPagamentoId);
@@ -137,7 +158,7 @@ export async function editarRecorrente(id: string, formData: FormData): Promise<
         forma_pagamento_id: formaPagamentoId,
         valor,
         dia_vencimento: dia,
-        conta: opcional(formData, "conta"),
+        conta,
         ...split,
       })
       .eq("id", id)
@@ -172,6 +193,18 @@ export async function alternarRecorrente(id: string, ativo: boolean): Promise<Ac
     revalidarPlanejamento();
     return OK;
   });
+}
+
+// Categoria opcional de uma provisão: se veio, tem que ser da família (a chave estrangeira aceitaria o uuid de outra).
+async function categoriaOpcionalDaFamilia(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  householdId: string,
+  categoriaId: string | null,
+): Promise<string | null> {
+  if (!categoriaId) return null;
+  if (!ehUuid(categoriaId)) return "Categoria inválida.";
+  const { data } = await supabase.from("categorias").select("id").eq("id", categoriaId).eq("household_id", householdId).maybeSingle();
+  return data ? null : "Categoria inválida.";
 }
 
 // O fixo vira lançamento todo mês: categoria e forma têm que ser da família (a chave estrangeira aceitaria
@@ -386,14 +419,20 @@ export async function criarProvisao(formData: FormData): Promise<ActionResult> {
     if (!resp) return falha("Responsável inválido.");
     if (!descricao || !dataPrevista) return falha("Preencha todos os campos.");
     if (!(valor > 0)) return falha("Valor inválido.");
+    if (descricao.length > 200) return falha("A descrição pode ter até 200 caracteres.");
+    const categoriaId = opcional(formData, "categoriaId");
+    const obs = opcional(formData, "obs");
+    if ((obs?.length ?? 0) > 2000) return falha("A observação pode ter até 2000 caracteres.");
+    const categoriaErro = await categoriaOpcionalDaFamilia(supabase, ctx.householdId, categoriaId);
+    if (categoriaErro) return falha(categoriaErro);
 
     const { error } = await supabase.from("provisoes").insert({
       household_id: ctx.householdId,
       descricao,
       valor,
       data_prevista: dataPrevista,
-      categoria_id: opcional(formData, "categoriaId"),
-      obs: opcional(formData, "obs"),
+      categoria_id: categoriaId,
+      obs,
       ...resp,
     });
     if (error) return falha(msgErro(error, "Não foi possível criar a provisão."));
@@ -411,6 +450,12 @@ export async function editarProvisao(id: string, formData: FormData): Promise<Ac
     if (!split) return falha("Divisão inválida.");
     if (!descricao || !dataPrevista) return falha("Preencha todos os campos.");
     if (!(valor > 0)) return falha("Valor inválido.");
+    if (descricao.length > 200) return falha("A descrição pode ter até 200 caracteres.");
+    const categoriaId = opcional(formData, "categoriaId");
+    const obs = opcional(formData, "obs");
+    if ((obs?.length ?? 0) > 2000) return falha("A observação pode ter até 2000 caracteres.");
+    const categoriaErro = await categoriaOpcionalDaFamilia(supabase, ctx.householdId, categoriaId);
+    if (categoriaErro) return falha(categoriaErro);
 
     const { error } = await supabase
       .from("provisoes")
@@ -418,8 +463,8 @@ export async function editarProvisao(id: string, formData: FormData): Promise<Ac
         descricao,
         valor,
         data_prevista: dataPrevista,
-        categoria_id: opcional(formData, "categoriaId"),
-        obs: opcional(formData, "obs"),
+        categoria_id: categoriaId,
+        obs,
         ...split,
       })
       .eq("id", id)

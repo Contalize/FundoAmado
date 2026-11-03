@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hojeSP, periodoAtual, rangeDoMes, somarDias } from "./periodo";
+import { anoDaUrl, hojeSP, mesDaUrl, periodoAtual, rangeDoMes, somarDias } from "./periodo";
 
 describe("rangeDoMes", () => {
   it("mês comum: fim exclusivo é o dia 1 do mês seguinte", () => {
@@ -39,5 +39,22 @@ describe("somarDias", () => {
 
   it("vira o ano em dezembro", () => {
     expect(somarDias("2026-12-28", 7)).toBe("2027-01-04");
+  });
+});
+
+describe("mesDaUrl e anoDaUrl", () => {
+  it("aceitam valores plausíveis", () => {
+    expect(mesDaUrl("9", 1)).toBe(9);
+    expect(mesDaUrl("12", 1)).toBe(12);
+    expect(anoDaUrl("2026", 2000)).toBe(2026);
+  });
+
+  it("fora da faixa, ausentes ou lixo caem no padrão (nunca uma data impossível)", () => {
+    for (const ruim of ["0", "13", "99", "-1", "1.5", "abc", "", undefined]) {
+      expect(mesDaUrl(ruim, 10), String(ruim)).toBe(10);
+    }
+    for (const ruim of ["1999", "2101", "20260", "abc", "", undefined]) {
+      expect(anoDaUrl(ruim, 2026), String(ruim)).toBe(2026);
+    }
   });
 });

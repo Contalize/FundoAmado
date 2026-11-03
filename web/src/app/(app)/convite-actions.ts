@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getHouseholdContext } from "@/lib/household";
 import { msgErro } from "@/lib/erros";
+import { ehUuid } from "@/lib/form";
 
 export async function gerarConvite(): Promise<{ code?: string; error?: string }> {
   const ctx = await getHouseholdContext();
@@ -23,6 +24,7 @@ export async function gerarConvite(): Promise<{ code?: string; error?: string }>
 export async function revogarConvite(inviteId: string): Promise<{ error: string | null }> {
   const ctx = await getHouseholdContext();
   if (!ctx) return { error: "Sessão inválida." };
+  if (!ehUuid(inviteId)) return { error: "Convite inválido." };
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("revoke_invite", {

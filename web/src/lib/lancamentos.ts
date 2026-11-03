@@ -168,9 +168,21 @@ export interface LancamentoFormInput {
 // Port simplificado de normalizeLancamentoInput_ (Código.gs:420-475):
 // mesma ideia (validar antes de gravar), sem a parte de "existing" (aqui
 // o form já manda o objeto completo tanto pra criar quanto pra editar).
+// aaaa-mm-dd entre 2000 e 2100, como o check do banco (migration 0018): o <input type="date"> aceita ano de 6 dígitos.
+const dataNaFaixa = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= "2000-01-01" && d <= "2100-12-31";
+
 export function validarLancamento(input: Partial<LancamentoFormInput>): string | null {
   if (!input.data) return "Informe a data.";
+  if (!dataNaFaixa(input.data)) return "Informe uma data entre os anos 2000 e 2100.";
+  if (input.dataPagamento && !dataNaFaixa(input.dataPagamento)) {
+    return "Informe uma data de pagamento entre os anos 2000 e 2100.";
+  }
   if (!input.descricao?.trim()) return "Informe a descrição.";
+  // Os mesmos limites do banco (migration 0018).
+  if (input.descricao.length > 200) return "A descrição pode ter até 200 caracteres.";
+  if ((input.obs?.length ?? 0) > 2000) return "A observação pode ter até 2000 caracteres.";
+  if ((input.fornecedor?.length ?? 0) > 200) return "O fornecedor pode ter até 200 caracteres.";
+  if ((input.conta?.length ?? 0) > 200) return 'O campo "Cartão / banco" pode ter até 200 caracteres.';
   if (!input.categoriaId) return "Selecione uma categoria.";
   if (!input.formaPagamentoId) return "Selecione a forma de pagamento.";
   if (!input.valor || input.valor <= 0) return "Informe um valor maior que zero.";

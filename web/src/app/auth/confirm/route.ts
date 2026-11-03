@@ -1,7 +1,13 @@
 import { type EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { COOKIE_RECOVERY, RECOVERY_MAX_AGE } from "@/lib/recovery-cookie";
+import {
+  COOKIE_RECOVERY,
+  RECOVERY_MAX_AGE,
+  RECOVERY_PATH,
+  criarCookieRecuperacao,
+  segredoRecuperacao,
+} from "@/lib/recovery-cookie";
 
 // Handler dos links de confirmação de cadastro e de recuperação de senha
 // enviados por e-mail pelo Supabase Auth. Requer que os templates de e-mail
@@ -15,18 +21,21 @@ export async function GET(request: NextRequest) {
   const next = nextParam.startsWith("/") ? nextParam : "/dashboard";
 
   if (token_hash && type) {
+    // Erro de configuração (sem o segredo) tem de aparecer ANTES do verifyOtp: ele consome o link de uso único.
+    if (type === "recovery") segredoRecuperacao();
     const supabase = await createClient();
-    const { error } = await supabase.auth.verifyOtp({ type, token_hash });
+    const { data, error } = await supabase.auth.verifyOtp({ type, token_hash });
     if (!error) {
       const response = NextResponse.redirect(`${origin}${next}`);
-      // Só esse link recém-verificado autoriza /redefinir-senha a trocar a senha sem pedir
-      // a atual (ver src/lib/recovery-cookie.ts) — sem isso, qualquer sessão logada poderia.
-      if (type === "recovery") {
-        response.cookies.set(COOKIE_RECOVERY, "1", {
+      // Só esse link recém-verificado autoriza a tela /redefinir-senha a trocar a senha sem pedir
+      // a atual (ver src/lib/recovery-cookie.ts, que também diz o que o cookie NÃO protege).
+      // O valor é assinado e preso ao usuário que acabou de entrar pelo link.
+      if (type === "recovery" && data.user?.id) {
+        response.cookies.set(COOKIE_RECOVERY, criarCookieRecuperacao(data.user.id), {
           httpOnly: true,
           secure: process.env.NODE_ENV !== "development",
           sameSite: "lax",
-          path: "/redefinir-senha",
+          path: RECOVERY_PATH,
           maxAge: RECOVERY_MAX_AGE,
         });
       }

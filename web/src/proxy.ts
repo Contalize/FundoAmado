@@ -9,6 +9,8 @@ export const config = {
   matcher: [
     // manifest.webmanifest: o navegador o busca sem cookie de sessão; se fosse redirecionado para
     // o login, o app não instalaria. É público e sem dado nenhum (nome, ícones, cores).
-    "/((?!_next/static|_next/image|favicon.ico|manifest\\.webmanifest$|auth/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    // Imagem de public/ passa sem sessão (a tela de login mostra o logo): só arquivo de UM segmento, na raiz ou
+    // em /marca/. Terminar em ".png" não basta: "/projetos/x.png" é a rota dinâmica [id] e tem de passar pelo proxy.
+    "/((?!_next/static|_next/image|favicon.ico|manifest\\.webmanifest$|auth/|(?:marca/)?[^/]+\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

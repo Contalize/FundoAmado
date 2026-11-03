@@ -178,6 +178,29 @@ describe("validarLancamento", () => {
     expect(validarLancamento(base)).toBeNull();
   });
 
+  it("aplica os mesmos limites de texto do banco (0018)", () => {
+    expect(validarLancamento({ ...base, descricao: "x".repeat(200) })).toBeNull();
+    expect(validarLancamento({ ...base, descricao: "x".repeat(201) })).toBe("A descrição pode ter até 200 caracteres.");
+    expect(validarLancamento({ ...base, obs: "x".repeat(2001) })).toBe("A observação pode ter até 2000 caracteres.");
+    expect(validarLancamento({ ...base, fornecedor: "x".repeat(201) })).toBe("O fornecedor pode ter até 200 caracteres.");
+    expect(validarLancamento({ ...base, conta: "x".repeat(201) })).toMatch(/até 200 caracteres/);
+  });
+
+  it("barra data fora de 2000–2100 ou mal formada, com mensagem clara (0018)", () => {
+    const msg = "Informe uma data entre os anos 2000 e 2100.";
+    expect(validarLancamento({ ...base, data: "2000-01-01" })).toBeNull();
+    expect(validarLancamento({ ...base, data: "2100-12-31" })).toBeNull();
+    expect(validarLancamento({ ...base, data: "1999-12-31" })).toBe(msg);
+    expect(validarLancamento({ ...base, data: "2101-01-01" })).toBe(msg);
+    expect(validarLancamento({ ...base, data: "20266-10-27" })).toBe(msg);
+    expect(validarLancamento({ ...base, data: "27/10/2026" })).toBe(msg);
+    expect(validarLancamento({ ...base, dataPagamento: "2101-01-01" })).toBe(
+      "Informe uma data de pagamento entre os anos 2000 e 2100.",
+    );
+    expect(validarLancamento({ ...base, dataPagamento: "" })).toBeNull();
+    expect(validarLancamento({ ...base, dataPagamento: "2026-10-30" })).toBeNull();
+  });
+
   it("exige data, descrição, categoria, forma de pagamento e valor > 0", () => {
     expect(validarLancamento({ ...base, data: "" })).toBe("Informe a data.");
     expect(validarLancamento({ ...base, descricao: "  " })).toBe("Informe a descrição.");

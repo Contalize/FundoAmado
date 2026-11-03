@@ -4,7 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { validarSenha } from "@/lib/senha";
-import { COOKIE_RECOVERY } from "@/lib/recovery-cookie";
+import { COOKIE_RECOVERY, RECOVERY_PATH, cookieRecuperacaoValido } from "@/lib/recovery-cookie";
 import type { ActionResult } from "@/lib/actions";
 
 export interface AuthState extends ActionResult {
@@ -18,10 +18,11 @@ export interface AuthState extends ActionResult {
 // SITE_URL, se definida, tem prioridade sobre o cabeçalho Host da requisição — em produção
 // atrás de um proxy que repasse Host de terceiros sem validar, o header sozinho deixaria
 // alguém pedir recuperação de senha com um Host forjado e receber o token de outra pessoa
-// (o link do e-mail apontaria pro domínio forjado). Sem a env var, cai no header, o que já
-// cobre o `npm run dev` local sem configuração extra.
+// (o link do e-mail apontaria pro domínio forjado). Sem a env var, só o `npm run dev` local cai
+// no header; em produção a falta dela é erro de configuração, não um fallback silencioso.
 async function origem(): Promise<string> {
   if (process.env.SITE_URL) return process.env.SITE_URL;
+  if (process.env.NODE_ENV === "production") throw new Error("SITE_URL ausente em produção.");
   const h = await headers();
   const proto = h.get("x-forwarded-proto") ?? (process.env.NODE_ENV === "development" ? "http" : "https");
   return `${proto}://${h.get("host")}`;
@@ -81,9 +82,11 @@ export async function pedirRecuperacao(_prev: AuthState, formData: FormData): Pr
 
 export async function redefinirSenha(_prev: AuthState, formData: FormData): Promise<AuthState> {
   const cookieStore = await cookies();
-  // Sem o cookie do link de recuperação, qualquer sessão logada trocaria a senha sem
-  // digitar a atual (ver src/app/auth/confirm/route.ts e src/lib/recovery-cookie.ts).
-  if (cookieStore.get(COOKIE_RECOVERY)?.value !== "1") {
+  const supabase = await createClient();
+  // Sem o cookie (assinado e preso a este usuário) do link de recuperação, qualquer sessão logada trocaria a
+  // senha sem digitar a atual (ver src/app/auth/confirm/route.ts e src/lib/recovery-cookie.ts).
+  const { data: claims } = await supabase.auth.getClaims();
+  if (!cookieRecuperacaoValido(cookieStore.get(COOKIE_RECOVERY)?.value, claims?.claims.sub)) {
     return { error: 'Esse link não é mais válido. Peça um novo em "Esqueci minha senha".' };
   }
 
@@ -92,12 +95,14 @@ export async function redefinirSenha(_prev: AuthState, formData: FormData): Prom
   const senhaError = validarSenha(password, confirmPassword);
   if (senhaError) return { error: senhaError };
 
-  const supabase = await createClient();
   const { error } = await supabase.auth.updateUser({ password });
   if (error) {
     return { error: 'Não foi possível redefinir a senha. Peça um novo link em "Esqueci minha senha".' };
   }
 
-  cookieStore.delete(COOKIE_RECOVERY);
+  // Quem redefiniu a senha costuma ter perdido o controle de algum aparelho: encerra as OUTRAS sessões.
+  await supabase.auth.signOut({ scope: "others" });
+  // Mesmo caminho da gravação: sem ele o navegador guarda o cookie antigo por mais 10 minutos.
+  cookieStore.delete({ name: COOKIE_RECOVERY, path: RECOVERY_PATH });
   redirect("/dashboard");
 }

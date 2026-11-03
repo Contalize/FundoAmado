@@ -49,5 +49,7 @@ export async function trocarSenha(_prev: ContaState, formData: FormData): Promis
   const { error } = await supabase.auth.updateUser({ password: novaSenha });
   if (error) return { error: "Não foi possível trocar a senha. Tente novamente." };
 
+  // Senha nova = os outros aparelhos precisam entrar de novo (celular perdido, sessão esquecida aberta).
+  await supabase.auth.signOut({ scope: "others" });
   return { error: null, ok: true };
 }

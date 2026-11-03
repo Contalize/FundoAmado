@@ -26,3 +26,15 @@ export function somarDias(dataIso: string, dias: number): string {
   const d = new Date(ano, mes - 1, dia + dias);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
+
+// Mês e ano vindos da URL (?mes=9&ano=2026). Fora da faixa ou ausente, vale o padrão: "?mes=99" gerava uma data
+// impossível, o banco recusava e a página inteira caía no tratamento de erro.
+export function mesDaUrl(bruto: string | undefined, padrao: number): number {
+  const n = Number(bruto);
+  return Number.isInteger(n) && n >= 1 && n <= 12 ? n : padrao;
+}
+
+export function anoDaUrl(bruto: string | undefined, padrao: number): number {
+  const n = Number(bruto);
+  return Number.isInteger(n) && n >= 2000 && n <= 2100 ? n : padrao;
+}

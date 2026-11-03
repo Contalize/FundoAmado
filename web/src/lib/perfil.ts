@@ -8,6 +8,7 @@ export async function salvarNomeExibicao(
   userId: string,
   displayName: string,
 ): Promise<string | null> {
+  if (displayName.length > 60) return "O nome pode ter até 60 caracteres.";
   const { error } = await supabase.from("profiles").upsert({ id: userId, display_name: displayName });
   return error ? msgErro(error, "Não foi possível salvar seu nome.") : null;
 }
