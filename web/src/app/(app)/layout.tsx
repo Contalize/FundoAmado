@@ -45,7 +45,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
       </div>
 
-      <div className="content">{children}</div>
+      <main className="content">{children}</main>
 
       <Avisos />
 

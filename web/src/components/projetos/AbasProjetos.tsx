@@ -10,18 +10,17 @@ const ABAS = [
 // de compras é a lista da casa.
 export function AbasProjetos({ atual }: { atual: (typeof ABAS)[number]["id"] }) {
   return (
-    <div className="plan-pill-bar" role="tablist">
+    <nav className="plan-pill-bar" aria-label="Projetos, tarefas e compras">
       {ABAS.map((a) => (
         <Link
           key={a.id}
-          role="tab"
-          aria-selected={a.id === atual}
+          aria-current={a.id === atual ? "page" : undefined}
           href={a.href}
           className={`plan-pill${a.id === atual ? " active" : ""}`}
         >
           {a.label}
         </Link>
       ))}
-    </div>
+    </nav>
   );
 }

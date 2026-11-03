@@ -52,7 +52,7 @@ export function TabBar() {
   const periodo = daUrl ?? lembrado;
 
   return (
-    <div className="tab-bar" data-foco={ehTelaDeFluxo(pathname) || undefined}>
+    <nav className="tab-bar" aria-label="Principal" data-foco={ehTelaDeFluxo(pathname) || undefined}>
       {ESQUERDA.map((aba) => (
         <TabLink key={aba.href} aba={aba} pathname={pathname} periodo={periodo} />
       ))}
@@ -65,6 +65,6 @@ export function TabBar() {
       {DIREITA.map((aba) => (
         <TabLink key={aba.href} aba={aba} pathname={pathname} periodo={periodo} />
       ))}
-    </div>
+    </nav>
   );
 }

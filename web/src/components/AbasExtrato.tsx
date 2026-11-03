@@ -10,18 +10,17 @@ const ABAS = [
 // troca de aba.
 export function AbasExtrato({ atual, mes, ano }: { atual: (typeof ABAS)[number]["id"]; mes: number; ano: number }) {
   return (
-    <div className="plan-pill-bar" role="tablist">
+    <nav className="plan-pill-bar" aria-label="Visões do Extrato">
       {ABAS.map((a) => (
         <Link
           key={a.id}
-          role="tab"
-          aria-selected={a.id === atual}
+          aria-current={a.id === atual ? "page" : undefined}
           href={`${a.href}?mes=${mes}&ano=${ano}`}
           className={`plan-pill${a.id === atual ? " active" : ""}`}
         >
           {a.label}
         </Link>
       ))}
-    </div>
+    </nav>
   );
 }

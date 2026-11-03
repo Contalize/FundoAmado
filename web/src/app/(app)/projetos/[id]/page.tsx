@@ -230,19 +230,18 @@ export default async function ProjetoPage({
         </details>
       </div>
 
-      <div className="plan-pill-bar" role="tablist">
+      <nav className="plan-pill-bar" aria-label="Seções do projeto">
         {ABAS.map((a) => (
           <Link
             key={a.id}
-            role="tab"
-            aria-selected={a.id === aba}
+            aria-current={a.id === aba ? "page" : undefined}
             href={`/projetos/${id}?aba=${a.id}`}
             className={`plan-pill${a.id === aba ? " active" : ""}`}
           >
             {a.label}
           </Link>
         ))}
-      </div>
+      </nav>
 
       {aba === "etapas" && (
         <>

@@ -614,19 +614,18 @@ export default async function PlanejamentoPage({
         <MonthSelector mes={mes} ano={ano} />
       </PageHead>
 
-      <div className="plan-pill-bar" role="tablist">
+      <nav className="plan-pill-bar" aria-label="Seções do Planejar">
         {ABAS.map((a) => (
           <Link
             key={a.id}
-            role="tab"
-            aria-selected={a.id === aba}
+            aria-current={a.id === aba ? "page" : undefined}
             href={`/orcamento?aba=${a.id}&mes=${mes}&ano=${ano}`}
             className={`plan-pill${a.id === aba ? " active" : ""}`}
           >
             {a.label}
           </Link>
         ))}
-      </div>
+      </nav>
 
       {aba === "fixos" && <AbaFixos ctx={ctx} mes={mes} ano={ano} />}
       {aba === "orcamento" && <AbaOrcamento ctx={ctx} mes={mes} ano={ano} />}
