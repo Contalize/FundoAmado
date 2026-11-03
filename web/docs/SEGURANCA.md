@@ -42,7 +42,7 @@ Agente de IA / MCP ────────────────────�
 | Permissão por coluna onde só parte da linha muda (ex.: item da lista de compras) | 0013, 0014 | em vigor |
 | Chave de importação única por família e por quem importou | 0015 | em vigor |
 | **Acesso mínimo:** `anon` sem nada em `public`; `PUBLIC` e `anon` sem EXECUTE nas funções; `authenticated` sem TRUNCATE/REFERENCES/TRIGGER/MAINTAIN; sem escrita direta em `households`, `household_members`, `household_invites`; privilégios padrão futuros fechados; um usuário em uma família só (`unique (user_id)`); limite de nome; funções NOVAS também nascem sem `PUBLIC`/`anon`. Termina com um **autoteste** que desfaz a transação se alguma função do app perder o EXECUTE de `authenticated` ou se sobrar uma executável por `anon` | **0016** | **preparado** |
-| **Integridade entre famílias:** categoria e forma de pagamento de um registro têm de ser da mesma família (chaves compostas `(id, household_id)`); `created_by` exigido no INSERT e congelado no UPDATE em 6 tabelas | **0017** | **preparado** |
+| **Integridade entre famílias:** categoria e forma de pagamento de um registro têm de ser da mesma família (chaves compostas `(id, household_id)` que **substituem** as simples: duas chaves para a mesma tabela deixam o PostgREST em dúvida em `.select("*, formas_pagamento(nome)")`, que o app usa nos fixos); `created_by` exigido no INSERT e congelado no UPDATE em 6 tabelas | **0017** | **preparado** |
 | **Limites de texto e de datas** (descrição ≤ 200, obs ≤ 2000, datas 2000–2100, parcelas 1–48) | **0018** | **preparado** |
 
 ### Aplicação (Next.js)
@@ -283,6 +283,12 @@ select conrelid::regclass, conname, convalidated from pg_constraint
 Depois: rodar o *Security Advisor* do Supabase (Database → Advisors) e abrir o app com a conta real para conferir
 login, Início, Extrato, lançar uma despesa, a lista de compras e um convite de teste. Se algo quebrar por permissão,
 o erro aparece como "permission denied for ..." e aponta a função ou a tabela a devolver.
+
+**O teste local de Postgres NÃO roda PostgREST**, então não prova que as consultas com relação embutida funcionam.
+Depois de aplicar a 0017, abra **Planejar → Fixos** e lance um fixo (usa `.select("*, formas_pagamento(nome)")` em
+`orcamento/actions.ts`): se aparecer "more than one relationship was found" (PGRST201), sobrou uma chave simples e
+duplicada. A primeira versão da 0017 as mantinha junto das compostas e teria quebrado exatamente isso; a revisão de
+03/11 (commit `a90e286`) as faz sair na mesma migração.
 
 ## 9. Se uma chave vazar
 
