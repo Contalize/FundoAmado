@@ -4,6 +4,7 @@ import { useTransition } from "react";
 import { CheckCheck } from "lucide-react";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { marcarVariosComoPagos } from "@/app/(app)/lancamentos/actions";
+import { avisar } from "@/lib/avisos";
 import { fmtBRL } from "@/lib/format";
 
 interface Props {
@@ -21,7 +22,8 @@ export function PagarEmLote({ ids, total, rotulo }: Props) {
       message={`Marcar ${ids.length} contas, ${fmtBRL(total)}, como pagas hoje?`}
       onConfirm={() =>
         startTransition(async () => {
-          await marcarVariosComoPagos(ids);
+          const { error } = await marcarVariosComoPagos(ids);
+          if (error) avisar(error);
         })
       }
       className="row-action-btn pago"

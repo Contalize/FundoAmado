@@ -1,9 +1,10 @@
+import type { Metadata } from "next";
 import { TrendingDown, TrendingUp } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
 import { todasAsLinhas, unwrap } from "@/lib/consulta";
 import { analisar, mesesDaSerie } from "@/lib/analises";
-import { rangeDoMes, periodoAtual, hojeSP } from "@/lib/periodo";
+import { rangeDoMes, periodoAtual, hojeSP, mesDaUrl, anoDaUrl } from "@/lib/periodo";
 import { fmtBRL, fmtDataBR, MONTH_NAMES } from "@/lib/format";
 import { AbasExtrato } from "@/components/AbasExtrato";
 import { GraficoMeses } from "@/components/GraficoMeses";
@@ -21,6 +22,8 @@ interface Linha {
   descricao: string;
 }
 
+export const metadata: Metadata = { title: "Análises" };
+
 export default async function AnalisesPage({
   searchParams,
 }: {
@@ -29,8 +32,8 @@ export default async function AnalisesPage({
   const ctx = await exigirHousehold();
   const sp = await searchParams;
   const atualPeriodo = periodoAtual();
-  const mes = Number(sp.mes) || atualPeriodo.mes;
-  const ano = Number(sp.ano) || atualPeriodo.ano;
+  const mes = mesDaUrl(sp.mes, atualPeriodo.mes);
+  const ano = anoDaUrl(sp.ano, atualPeriodo.ano);
 
   // 6 meses terminando no escolhido: do 1º dia do mais antigo até o fim do escolhido.
   const primeiro = mesesDaSerie(mes, ano, 6)[0];

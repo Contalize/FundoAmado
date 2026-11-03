@@ -1,22 +1,25 @@
 "use client";
 
-import { useTransition } from "react";
+import { useTransition, type ReactNode } from "react";
 import { ConfirmButton } from "@/components/ConfirmButton";
+import { avisar } from "@/lib/avisos";
 
 interface Props {
   action: () => Promise<{ error: string | null }>;
-  label: string;
+  label: ReactNode;
+  // Quando o rótulo visível não diz o que o botão faz (ex.: "Marcar pago" em várias linhas).
+  ariaLabel?: string;
   confirmMsg?: string;
   className?: string;
 }
 
-export function ActionButton({ action, label, confirmMsg, className = "row-action-btn" }: Props) {
+export function ActionButton({ action, label, ariaLabel, confirmMsg, className = "row-action-btn" }: Props) {
   const [isPending, startTransition] = useTransition();
 
   function run() {
     startTransition(async () => {
       const { error } = await action();
-      if (error) alert(error);
+      if (error) avisar(error);
     });
   }
 
@@ -29,7 +32,7 @@ export function ActionButton({ action, label, confirmMsg, className = "row-actio
   }
 
   return (
-    <button type="button" className={className} onClick={run} disabled={isPending}>
+    <button type="button" className={className} onClick={run} disabled={isPending} aria-label={ariaLabel}>
       {label}
     </button>
   );

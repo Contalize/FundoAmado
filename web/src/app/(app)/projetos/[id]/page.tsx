@@ -1,10 +1,13 @@
+import type { Metadata } from "next";
+import { TituloDaPagina } from "@/components/TituloDaPagina";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
-import { unwrap } from "@/lib/consulta";
+import { todasAsLinhas, unwrap } from "@/lib/consulta";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { hojeSP } from "@/lib/periodo";
+import { ehUuid } from "@/lib/form";
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
 import { Progresso } from "@/components/projetos/Progresso";
@@ -45,6 +48,8 @@ const COR_COTACAO = {
   Pendente: "var(--amber)",
 } as const;
 
+export const metadata: Metadata = { title: "Projeto" };
+
 export default async function ProjetoPage({
   params,
   searchParams,
@@ -53,12 +58,13 @@ export default async function ProjetoPage({
   searchParams: Promise<{ aba?: string }>;
 }) {
   const { id } = await params;
+  if (!ehUuid(id)) notFound();
   const sp = await searchParams;
   const ctx = await exigirHousehold();
   const aba: Aba = ABAS.some((a) => a.id === sp.aba) ? (sp.aba as Aba) : "etapas";
 
   const supabase = await createClient();
-  const [resProjeto, resEtapas, resFornecedores, resLancamentos] = await Promise.all([
+  const [resProjeto, resEtapas, resFornecedores, linhas] = await Promise.all([
     supabase
       .from("projetos")
       .select("*")
@@ -79,13 +85,18 @@ export default async function ProjetoPage({
       .eq("household_id", ctx.householdId)
       .order("valor")
       .returns<ProjetoFornecedor[]>(),
-    supabase
-      .from("lancamentos")
-      .select("id, data, descricao, valor, tipo")
-      .eq("projeto_id", id)
-      .eq("household_id", ctx.householdId)
-      .order("data", { ascending: false })
-      .returns<LancamentoLinha[]>(),
+    // Em páginas: o gasto do projeto soma todos os lançamentos ligados, e o banco corta em ~1000 sem avisar.
+    todasAsLinhas<LancamentoLinha>((de, ate) =>
+      supabase
+        .from("lancamentos")
+        .select("id, data, descricao, valor, tipo")
+        .eq("projeto_id", id)
+        .eq("household_id", ctx.householdId)
+        .order("data", { ascending: false })
+        .order("id")
+        .range(de, ate)
+        .returns<LancamentoLinha[]>(),
+    ),
   ]);
 
   // maybeSingle: null é "não existe/não é seu" de verdade (não erro de leitura) -> 404, não boundary.
@@ -94,7 +105,6 @@ export default async function ProjetoPage({
 
   const etapas = unwrap(resEtapas);
   const fornecedores = unwrap(resFornecedores);
-  const linhas = unwrap(resLancamentos);
   const gasto = linhas.filter((l) => l.tipo === "Despesa").reduce((s, l) => s + l.valor, 0);
   const restante = projeto.orcamento_total - gasto;
 
@@ -107,6 +117,7 @@ export default async function ProjetoPage({
 
   return (
     <>
+      <TituloDaPagina>{projeto.nome}</TituloDaPagina>
       <div className="card">
         <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
           <div style={{ minWidth: 0 }}>

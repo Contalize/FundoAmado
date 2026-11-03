@@ -311,6 +311,7 @@ body {
   font-weight: 800;
   letter-spacing: -0.4px;
   color: var(--ink);
+  margin-top: 0; /* é um <h1>: sem a margem de cima do navegador */
   margin-bottom: 4px;
 }
 .login-subtitle {
@@ -2174,4 +2175,55 @@ input[type="range"]::-webkit-slider-thumb {
 }
 .importar-categoria {
   margin-top: 8px;
+}
+
+/* ── Aviso na tela (substitui o alert; src/components/Avisos.tsx) ─ */
+.aviso-area {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--tab-h) + var(--safe-b) + 12px);
+  z-index: 60;
+  display: flex;
+  justify-content: center;
+  padding: 0 16px;
+  pointer-events: none; /* a área vazia não pode bloquear toques na página */
+}
+.aviso {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 440px;
+  padding: 12px 6px 12px 16px;
+  background: var(--ink);
+  color: #fff;
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  line-height: 1.4;
+  box-shadow: 0 6px 24px rgba(34, 33, 31, 0.28);
+}
+.aviso span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.aviso-fechar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: -10px 0;
+  background: none;
+  border: none;
+  border-radius: 10px;
+  color: inherit;
+  cursor: pointer;
+}
+@media (min-width: 1024px) {
+  .aviso-area {
+    bottom: 24px;
+  }
 }

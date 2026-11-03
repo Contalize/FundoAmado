@@ -274,31 +274,39 @@ export async function excluirLancamento(
 
 // Várias contas de uma vez (as atrasadas do Início, ou as listadas no Extrato). Só mexe no que é da
 // família E está "A Pagar": um id inventado no POST, ou já pago, simplesmente não faz nada.
-export async function marcarVariosComoPagos(ids: string[]) {
+export async function marcarVariosComoPagos(ids: string[]): Promise<ActionResult> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return;
+  if (!ctx) return falha("Sessão inválida.");
   const validos = ids.filter(ehUuid).slice(0, 500);
-  if (validos.length === 0) return;
+  if (validos.length === 0) return OK;
   const supabase = await createClient();
-  await supabase
+  const { error } = await supabase
     .from("lancamentos")
     .update({ status_pagamento: "Pago", data_pagamento: hojeSP() })
     .in("id", validos)
     .eq("household_id", ctx.householdId)
     .eq("status_pagamento", "A Pagar");
+  if (error) return falha(msgErro(error, "Não foi possível marcar como pagas. Tente de novo."));
   revalidatePath("/dashboard");
   revalidatePath("/lancamentos");
+  return OK;
 }
 
-export async function marcarComoPago(id: string) {
+export async function marcarComoPago(id: string): Promise<ActionResult> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return;
+  if (!ctx) return falha("Sessão inválida.");
+  if (!ehUuid(id)) return falha("Lançamento inválido.");
   const supabase = await createClient();
-  await supabase
+  // Só o que está "A Pagar": um segundo toque (ou o parceiro) não regrava a data de um pagamento já feito.
+  // Já estar pago não é erro (zero linhas): o resultado que a pessoa queria já existe.
+  const { error } = await supabase
     .from("lancamentos")
     .update({ status_pagamento: "Pago", data_pagamento: hojeSP() })
     .eq("id", id)
-    .eq("household_id", ctx.householdId);
+    .eq("household_id", ctx.householdId)
+    .eq("status_pagamento", "A Pagar");
+  if (error) return falha(msgErro(error, "Não foi possível marcar como pago. Tente de novo."));
   revalidatePath("/dashboard");
   revalidatePath("/lancamentos");
+  return OK;
 }

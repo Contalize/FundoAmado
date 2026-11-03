@@ -1,9 +1,10 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeftRight, ArrowRight, Check, Clock, Paperclip } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
-import { ausenteNoBanco, carregarContas, unwrap } from "@/lib/consulta";
-import { rangeDoMes, periodoAtual } from "@/lib/periodo";
+import { ausenteNoBanco, carregarContas, todasAsLinhas, unwrap } from "@/lib/consulta";
+import { rangeDoMes, periodoAtual, mesDaUrl, anoDaUrl } from "@/lib/periodo";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { parcelaTexto } from "@/lib/lancamentos";
 import { ActionButton } from "@/components/ActionButton";
@@ -14,6 +15,8 @@ import { LancamentoActions } from "@/components/lancamentos/LancamentoActions";
 import { PagarEmLote } from "@/components/lancamentos/PagarEmLote";
 import { excluirTransferencia } from "./transferencia-actions";
 import type { Categoria, FormaPagamento, Lancamento, Projeto, Transferencia } from "@/lib/supabase/types";
+
+export const metadata: Metadata = { title: "Extrato" };
 
 export default async function LancamentosPage({
   searchParams,
@@ -31,21 +34,26 @@ export default async function LancamentosPage({
 
   const sp = await searchParams;
   const atual = periodoAtual();
-  const mes = Number(sp.mes) || atual.mes;
-  const ano = Number(sp.ano) || atual.ano;
+  const mes = mesDaUrl(sp.mes, atual.mes);
+  const ano = anoDaUrl(sp.ano, atual.ano);
   const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
 
   const supabase = await createClient();
-  const [resLancamentos, resCategorias, resFormasPagamento, resProjetos, resTransferencias, resContas] =
+  const [todos, resCategorias, resFormasPagamento, resProjetos, resTransferencias, resContas] =
     await Promise.all([
-      supabase
-        .from("lancamentos")
-        .select("*")
-        .eq("household_id", ctx.householdId)
-        .gte("data", inicio)
-        .lt("data", fimExclusivo)
-        .order("data", { ascending: false })
-        .returns<Lancamento[]>(),
+      // Em páginas: o banco corta em ~1000 linhas sem avisar. O `id` desempata a mesma data entre páginas.
+      todasAsLinhas<Lancamento>((de, ate) =>
+        supabase
+          .from("lancamentos")
+          .select("*")
+          .eq("household_id", ctx.householdId)
+          .gte("data", inicio)
+          .lt("data", fimExclusivo)
+          .order("data", { ascending: false })
+          .order("id")
+          .range(de, ate)
+          .returns<Lancamento[]>(),
+      ),
       supabase
         .from("categorias")
         .select("id, household_id, nome, nivel1, nivel2")
@@ -87,7 +95,6 @@ export default async function LancamentosPage({
     return membro?.profiles?.display_name ?? "—";
   }
 
-  const todos = unwrap(resLancamentos);
 
   // Filtra em memória: o mês já veio inteiro do banco, então não há consulta nova nem texto do
   // usuário indo para o PostgREST. Categoria e responsável só valem se existirem na família

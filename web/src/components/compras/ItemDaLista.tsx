@@ -3,6 +3,7 @@
 import { useOptimistic, useTransition, type FocusEvent, type KeyboardEvent } from "react";
 import { Check } from "lucide-react";
 import { alternarItem, definirPreco, excluirItem } from "@/app/(app)/compras/actions";
+import { avisar } from "@/lib/avisos";
 import type { ItemCompra } from "@/lib/supabase/types";
 import { EditarItem } from "./EditarItem";
 
@@ -17,7 +18,7 @@ export function ItemDaLista({ item }: { item: ItemCompra }) {
     startTransition(async () => {
       setComprado(!comprado);
       const { error } = await alternarItem(item.id, !comprado);
-      if (error) alert(error);
+      if (error) avisar(error);
     });
   }
 
@@ -25,7 +26,7 @@ export function ItemDaLista({ item }: { item: ItemCompra }) {
     startTransition(async () => {
       setRemovido(true);
       const { error } = await excluirItem(item.id);
-      if (error) alert(error);
+      if (error) avisar(error);
     });
   }
 
@@ -38,7 +39,7 @@ export function ItemDaLista({ item }: { item: ItemCompra }) {
     if (novo === (item.preco ?? null)) return;
     startTransition(async () => {
       const { error } = await definirPreco(item.id, novo);
-      if (error) alert(error);
+      if (error) avisar(error);
     });
   }
 

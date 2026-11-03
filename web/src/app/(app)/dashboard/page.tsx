@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -21,7 +22,7 @@ import { exigirHousehold } from "@/lib/household";
 import { carregarContas, todasAsLinhas, unwrap } from "@/lib/consulta";
 import { mesesDaSerie, serieMensal } from "@/lib/analises";
 import { nomeDoTipoConta, somarSaldos } from "@/lib/contas";
-import { rangeDoMes, periodoAtual, hojeSP, somarDias } from "@/lib/periodo";
+import { rangeDoMes, periodoAtual, hojeSP, somarDias, mesDaUrl, anoDaUrl } from "@/lib/periodo";
 import {
   compararMes,
   comprometidoProximosMeses,
@@ -74,6 +75,8 @@ type TarefaResumo = Pick<Tarefa, "id" | "titulo" | "prazo">;
 
 const VENCIMENTOS_VISIVEIS = 3;
 
+export const metadata: Metadata = { title: "Início" };
+
 export default async function DashboardPage({
   searchParams,
 }: {
@@ -83,8 +86,8 @@ export default async function DashboardPage({
 
   const sp = await searchParams;
   const atual = periodoAtual();
-  const mes = Number(sp.mes) || atual.mes;
-  const ano = Number(sp.ano) || atual.ano;
+  const mes = mesDaUrl(sp.mes, atual.mes);
+  const ano = anoDaUrl(sp.ano, atual.ano);
   const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
   const hoje = hojeSP();
   const em7Dias = somarDias(hoje, 7);
@@ -100,11 +103,11 @@ export default async function DashboardPage({
 
   const supabase = await createClient();
   const [
-    resLancamentos,
+    lista,
     resCategorias,
-    resVencimentos,
+    vencimentos,
     resProjetosAtivos,
-    resGastoProjetos,
+    gastoProjetos,
     resTarefasSemana,
     resConvites,
     resRecorrentes,
@@ -117,14 +120,20 @@ export default async function DashboardPage({
     resCompras,
     linhasDaSerie,
   ] = await Promise.all([
-    supabase
-      .from("lancamentos")
-      .select("*")
-      .eq("household_id", ctx.householdId)
-      .gte("data", inicio)
-      .lt("data", fimExclusivo)
-      .order("data", { ascending: false })
-      .returns<Lancamento[]>(),
+    // Em páginas (aqui e nas duas consultas de lançamentos abaixo): o banco corta em ~1000 linhas sem avisar, e
+    // somar só parte do mês seria mentir. O `id` desempata linhas com a mesma data entre uma página e outra.
+    todasAsLinhas<Lancamento>((de, ate) =>
+      supabase
+        .from("lancamentos")
+        .select("*")
+        .eq("household_id", ctx.householdId)
+        .gte("data", inicio)
+        .lt("data", fimExclusivo)
+        .order("data", { ascending: false })
+        .order("id")
+        .range(de, ate)
+        .returns<Lancamento[]>(),
+    ),
     supabase
       .from("categorias")
       .select("id, household_id, nome, nivel1, nivel2")
@@ -132,17 +141,21 @@ export default async function DashboardPage({
       .returns<Categoria[]>(),
     // Vencimentos: atrasadas (antes de hoje) + próximos 7 dias. Ancorado em hoje, não no mês
     // navegado pelo MonthSelector. O lte já deixa de fora quem não tem data_pagamento.
-    supabase
-      .from("lancamentos")
-      .select(
-        "id, data_pagamento, descricao, valor, parcela_num, parcela_total, categoria_id, projeto_id, recorrente_id, created_at",
-      )
-      .eq("household_id", ctx.householdId)
-      .eq("tipo", "Despesa")
-      .eq("status_pagamento", "A Pagar")
-      .lte("data_pagamento", em7Dias)
-      .order("data_pagamento")
-      .returns<LancamentoVencimento[]>(),
+    todasAsLinhas<LancamentoVencimento>((de, ate) =>
+      supabase
+        .from("lancamentos")
+        .select(
+          "id, data_pagamento, descricao, valor, parcela_num, parcela_total, categoria_id, projeto_id, recorrente_id, created_at",
+        )
+        .eq("household_id", ctx.householdId)
+        .eq("tipo", "Despesa")
+        .eq("status_pagamento", "A Pagar")
+        .lte("data_pagamento", em7Dias)
+        .order("data_pagamento")
+        .order("id")
+        .range(de, ate)
+        .returns<LancamentoVencimento[]>(),
+    ),
     supabase
       .from("projetos")
       .select("*")
@@ -152,21 +165,25 @@ export default async function DashboardPage({
       .returns<Projeto[]>(),
     // Gasto do projeto = soma das despesas ligadas, sempre (não só do mês navegado) — mesmo
     // cálculo de src/app/(app)/projetos/page.tsx.
-    supabase
-      .from("lancamentos")
-      .select("projeto_id, valor")
-      .eq("household_id", ctx.householdId)
-      .eq("tipo", "Despesa")
-      .not("projeto_id", "is", null)
-      .returns<Pick<Lancamento, "projeto_id" | "valor">[]>(),
+    todasAsLinhas<Pick<Lancamento, "projeto_id" | "valor">>((de, ate) =>
+      supabase
+        .from("lancamentos")
+        .select("projeto_id, valor")
+        .eq("household_id", ctx.householdId)
+        .eq("tipo", "Despesa")
+        .not("projeto_id", "is", null)
+        .order("id")
+        .range(de, ate)
+        .returns<Pick<Lancamento, "projeto_id" | "valor">[]>(),
+    ),
     supabase
       .from("tarefas")
       .select("id, titulo, prazo")
       .eq("household_id", ctx.householdId)
       .neq("status", "Concluída")
-      .gte("prazo", hoje)
       .lte("prazo", em7Dias)
       .order("prazo")
+      .limit(10)
       .returns<TarefaResumo[]>(),
     supabase
       .from("household_invites")
@@ -251,7 +268,6 @@ export default async function DashboardPage({
   ]);
 
   const categoriaPorId = new Map(unwrap(resCategorias).map((c) => [c.id, c]));
-  const lista = unwrap(resLancamentos);
 
   const receitas = lista.filter((l) => l.tipo === "Receita");
   const receitaTotal = receitas.reduce((s, l) => s + l.valor, 0);
@@ -279,7 +295,6 @@ export default async function DashboardPage({
 
   const recentes = lista.slice(0, 5);
 
-  const vencimentos = unwrap(resVencimentos);
   const tarefasSemana = unwrap(resTarefasSemana);
   // Uma tabela auxiliar nunca derruba o Início: qualquer falha na leitura (ex.: antes da 0012) esconde o card.
   const itensAComprar = resCompras.error ? 0 : (resCompras.count ?? 0);
@@ -287,7 +302,7 @@ export default async function DashboardPage({
 
   const projetosAtivos = unwrap(resProjetosAtivos);
   const gastoPorProjeto = new Map<string, number>();
-  for (const l of unwrap(resGastoProjetos)) {
+  for (const l of gastoProjetos) {
     if (l.projeto_id) gastoPorProjeto.set(l.projeto_id, (gastoPorProjeto.get(l.projeto_id) ?? 0) + l.valor);
   }
 
@@ -352,15 +367,16 @@ export default async function DashboardPage({
         </div>
         <div className="list-side">
           <span className={`list-amount${atrasada ? " atrasada" : ""}`}>{fmtBRL(l.valor)}</span>
-          <form action={marcarComoPago.bind(null, l.id)}>
-            <button
-              type="submit"
-              className="row-action-btn pago"
-              aria-label={`Marcar ${l.descricao} como paga`}
-            >
-              <Check size={16} aria-hidden /> Marcar pago
-            </button>
-          </form>
+          <ActionButton
+            className="row-action-btn pago"
+            ariaLabel={`Marcar ${l.descricao} como paga`}
+            label={
+              <>
+                <Check size={16} aria-hidden /> Marcar pago
+              </>
+            }
+            action={marcarComoPago.bind(null, l.id)}
+          />
           {fixoNovo && (
             <ActionButton
               label="Desfazer"
@@ -417,7 +433,7 @@ export default async function DashboardPage({
           <div className="card-title">Vamos começar</div>
           <ol className="passos">
             <li>
-              <Link href="/lancamentos/novo">Cadastre suas contas fixas</Link>
+              <Link href="/orcamento?aba=fixos">Cadastre suas contas fixas</Link>
             </li>
             <li>
               <Link href="/projetos">Crie um projeto</Link> (viagem, casamento, reforma...)
@@ -662,12 +678,15 @@ export default async function DashboardPage({
         <div className="card">
           <div className="card-title">
             <ListChecks size={18} aria-hidden />
-            Tarefas da semana
+            Tarefas a fazer
           </div>
           {tarefasSemana.map((t) => (
             <div key={t.id} className="list-row">
               <div className="list-title list-main">{t.titulo}</div>
-              <span className="list-meta">{t.prazo === hoje ? "Hoje" : fmtDataBR(t.prazo ?? "")}</span>
+              <span className="list-meta">
+                {(t.prazo ?? hoje) < hoje && <span className="tag-atrasada">Atrasada</span>}
+                {t.prazo === hoje ? "Hoje" : fmtDataBR(t.prazo ?? "")}
+              </span>
             </div>
           ))}
           <Link href="/tarefas" className="card-link">

@@ -5,6 +5,7 @@ import { Logo } from "@/components/Logo";
 import { TabBar } from "@/components/TabBar";
 import { BotaoDoCabecalho } from "@/components/BotaoDoCabecalho";
 import { FixosSozinhos } from "@/components/FixosSozinhos";
+import { Avisos } from "@/components/Avisos";
 
 // Nome da família e saudação precisam da sessão, então ficam num Suspense próprio: o resto da
 // casca (abas, links, esqueleto da página) aparece sem esperar o banco. Sem isso, o layout
@@ -45,6 +46,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </div>
 
       <div className="content">{children}</div>
+
+      <Avisos />
 
       {/* useSearchParams (período) pede Suspense; nas rotas dinâmicas daqui ele nunca chega a suspender. */}
       <Suspense fallback={null}>

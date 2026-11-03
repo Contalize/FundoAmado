@@ -1,8 +1,9 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold, type HouseholdContext } from "@/lib/household";
-import { unwrap } from "@/lib/consulta";
-import { periodoAtual, rangeDoMes } from "@/lib/periodo";
+import { todasAsLinhas, unwrap } from "@/lib/consulta";
+import { periodoAtual, rangeDoMes, mesDaUrl, anoDaUrl } from "@/lib/periodo";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { MonthSelector } from "@/components/MonthSelector";
 import { PageHead } from "@/components/PageHead";
@@ -73,26 +74,31 @@ async function categoriasDoHousehold(householdId: string) {
 async function AbaOrcamento({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) {
   const supabase = await createClient();
   const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
-  const [categorias, resOrcamentos, resDespesas] = await Promise.all([
+  const [categorias, resOrcamentos, despesasDoMes] = await Promise.all([
     categoriasDoHousehold(ctx.householdId),
     supabase
       .from("orcamentos")
       .select("id, household_id, categoria_id, valor")
       .eq("household_id", ctx.householdId)
       .returns<Orcamento[]>(),
-    supabase
-      .from("lancamentos")
-      .select("categoria_id, valor")
-      .eq("household_id", ctx.householdId)
-      .eq("tipo", "Despesa")
-      .gte("data", inicio)
-      .lt("data", fimExclusivo)
-      .returns<Pick<Lancamento, "categoria_id" | "valor">[]>(),
+    // Em páginas: o realizado por categoria não pode somar só as primeiras ~1000 linhas do mês.
+    todasAsLinhas<Pick<Lancamento, "categoria_id" | "valor">>((de, ate) =>
+      supabase
+        .from("lancamentos")
+        .select("categoria_id, valor")
+        .eq("household_id", ctx.householdId)
+        .eq("tipo", "Despesa")
+        .gte("data", inicio)
+        .lt("data", fimExclusivo)
+        .order("id")
+        .range(de, ate)
+        .returns<Pick<Lancamento, "categoria_id" | "valor">[]>(),
+    ),
   ]);
 
   const orcado = new Map(unwrap(resOrcamentos).map((o) => [o.categoria_id, o.valor]));
   const realizado = new Map<string, number>();
-  for (const d of unwrap(resDespesas)) {
+  for (const d of despesasDoMes) {
     realizado.set(d.categoria_id, (realizado.get(d.categoria_id) ?? 0) + d.valor);
   }
 
@@ -530,6 +536,8 @@ async function AbaProvisoes({ ctx, mes, ano }: { ctx: HouseholdContext } & Perio
   );
 }
 
+export const metadata: Metadata = { title: "Planejar" };
+
 export default async function PlanejamentoPage({
   searchParams,
 }: {
@@ -539,8 +547,8 @@ export default async function PlanejamentoPage({
 
   const sp = await searchParams;
   const atual = periodoAtual();
-  const mes = Number(sp.mes) || atual.mes;
-  const ano = Number(sp.ano) || atual.ano;
+  const mes = mesDaUrl(sp.mes, atual.mes);
+  const ano = anoDaUrl(sp.ano, atual.ano);
   const aba: Aba = ABAS.some((a) => a.id === sp.aba) ? (sp.aba as Aba) : "fixos";
 
   return (

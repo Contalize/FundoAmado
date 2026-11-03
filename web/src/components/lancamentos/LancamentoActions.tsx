@@ -32,8 +32,10 @@ export function LancamentoActions({ id, statusPagamento, householdId, temAnexo }
   };
 
   function handleMarcarPago() {
+    setErro(null);
     startTransition(async () => {
-      await marcarComoPago(id);
+      const resultado = await marcarComoPago(id);
+      if (resultado.error) setErro(resultado.error);
     });
   }
 

@@ -1,7 +1,9 @@
+import type { Metadata } from "next";
+import { TituloDaPagina } from "@/components/TituloDaPagina";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
-import { unwrap } from "@/lib/consulta";
+import { todasAsLinhas, unwrap } from "@/lib/consulta";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { hojeSP } from "@/lib/periodo";
 import { ActionButton } from "@/components/ActionButton";
@@ -14,11 +16,13 @@ import { criarProjeto, excluirProjeto } from "./actions";
 
 const escopoLabel = (r: { resp_type: string }) => (r.resp_type === "casal" ? "Casal" : "Só eu");
 
+export const metadata: Metadata = { title: "Projetos" };
+
 export default async function ProjetosPage() {
   const ctx = await exigirHousehold();
 
   const supabase = await createClient();
-  const [resProjetos, resLigados] = await Promise.all([
+  const [resProjetos, ligados] = await Promise.all([
     supabase
       .from("projetos")
       .select("*")
@@ -26,18 +30,23 @@ export default async function ProjetosPage() {
       .order("created_at")
       .returns<Projeto[]>(),
     // Gasto do projeto = soma das despesas ligadas (calculado, nunca gravado).
-    supabase
-      .from("lancamentos")
-      .select("projeto_id, valor")
-      .eq("household_id", ctx.householdId)
-      .eq("tipo", "Despesa")
-      .not("projeto_id", "is", null)
-      .returns<Pick<Lancamento, "projeto_id" | "valor">[]>(),
+    // Em páginas: o banco corta em ~1000 linhas sem avisar e o gasto de um projeto não pode somar só parte.
+    todasAsLinhas<Pick<Lancamento, "projeto_id" | "valor">>((de, ate) =>
+      supabase
+        .from("lancamentos")
+        .select("projeto_id, valor")
+        .eq("household_id", ctx.householdId)
+        .eq("tipo", "Despesa")
+        .not("projeto_id", "is", null)
+        .order("id")
+        .range(de, ate)
+        .returns<Pick<Lancamento, "projeto_id" | "valor">[]>(),
+    ),
   ]);
 
   const lista = unwrap(resProjetos);
   const gasto = new Map<string, number>();
-  for (const l of unwrap(resLigados)) {
+  for (const l of ligados) {
     if (l.projeto_id) gasto.set(l.projeto_id, (gasto.get(l.projeto_id) ?? 0) + l.valor);
   }
   const ativos = lista.filter((p) => p.status !== "Concluído");
@@ -90,6 +99,7 @@ export default async function ProjetosPage() {
 
   return (
     <>
+      <TituloDaPagina>Projetos</TituloDaPagina>
       <AbasProjetos atual="projetos" />
 
       {lista.length === 0 ? (
