@@ -1,9 +1,13 @@
+import type { Metadata } from "next";
+import { TituloDaPagina } from "@/components/TituloDaPagina";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { exigirHousehold } from "@/lib/household";
 import { createClient } from "@/lib/supabase/server";
 import { LogoutButton } from "@/components/LogoutButton";
 import { FormNome, FormSenha } from "./ContaForms";
+
+export const metadata: Metadata = { title: "Conta" };
 
 export default async function ContaPage() {
   const ctx = await exigirHousehold();
@@ -15,6 +19,7 @@ export default async function ContaPage() {
 
   return (
     <>
+      <TituloDaPagina>Conta</TituloDaPagina>
       <div className="card">
         <div className="form-label" style={{ marginBottom: 4 }}>
           E-mail

@@ -15,7 +15,7 @@ export function RedefinirSenhaForm() {
 
   return (
     <AuthCard action={formAction}>
-      <div className="login-title">Nova senha</div>
+      <h1 className="login-title">Nova senha</h1>
       <div className="login-subtitle">Escolha uma nova senha para sua conta</div>
 
       <div className="form-group">

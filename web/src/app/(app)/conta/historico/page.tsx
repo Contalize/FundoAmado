@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, ChevronLeft, Download } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -11,6 +12,8 @@ import type { Auditoria } from "@/lib/supabase/types";
 const POR_PAGINA = 50;
 
 type Linha = Pick<Auditoria, "id" | "em" | "ator_id" | "ator_nome" | "tabela" | "titulo" | "acao" | "antes" | "depois">;
+
+export const metadata: Metadata = { title: "Histórico de alterações" };
 
 export default async function HistoricoPage({ searchParams }: { searchParams: Promise<{ antes?: string }> }) {
   const ctx = await exigirHousehold();

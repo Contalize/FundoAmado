@@ -17,7 +17,7 @@ export function OnboardingForm() {
   return (
     <div className="login-screen">
       <div className="card login-card">
-        <div className="login-title">Bem-vindo(a)!</div>
+        <h1 className="login-title">Bem-vindo(a)!</h1>
         <div className="login-subtitle">
           {modo === "criar"
             ? "Vamos criar o espaço da sua família no app"

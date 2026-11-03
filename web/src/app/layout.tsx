@@ -8,7 +8,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "FundoAmado",
+  title: { default: "FundoAmado", template: "%s · FundoAmado" },
   description: "Finanças da família e projetos de vida: casamento, reforma, imóvel, viagem.",
   icons: { icon: "/icon-192.png", apple: "/apple-touch-icon.png" },
   // iPhone: ao adicionar à tela de início, abre em tela cheia com o nome certo.

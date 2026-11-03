@@ -21,6 +21,7 @@ export function LoginForm({ linkInvalido }: { linkInvalido: boolean }) {
   return (
     <AuthCard action={formAction}>
       <Logo />
+      <h1 className="sr-only">Entrar</h1>
       <div className="login-subtitle">Entre com seu e-mail e senha</div>
 
       <CampoEmail />

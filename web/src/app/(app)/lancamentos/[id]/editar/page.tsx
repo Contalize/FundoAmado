@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
@@ -5,6 +6,8 @@ import { sugestoesDeCategoria, sugestoesDeTexto } from "@/lib/lancamentos";
 import { LancamentoForm, type ContaOpcao, type ProjetoOpcao } from "@/components/lancamentos/LancamentoForm";
 import { editarLancamento } from "../../actions";
 import type { Categoria, FormaPagamento, Lancamento } from "@/lib/supabase/types";
+
+export const metadata: Metadata = { title: "Editar lançamento" };
 
 export default async function EditarLancamentoPage({
   params,

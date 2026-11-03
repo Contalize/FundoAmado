@@ -248,9 +248,9 @@ export function LancamentoForm({
       }}
     >
       <div className="card">
-        <div className="card-title" style={{ marginBottom: 14 }}>
+        <h1 className="card-title" style={{ marginTop: 0, marginBottom: 14 }}>
           {titulo}
-        </div>
+        </h1>
 
         <div className="form-group">
           <div className="tipo-grid">

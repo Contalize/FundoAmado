@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { TituloDaPagina } from "@/components/TituloDaPagina";
 import Link from "next/link";
 import { ShoppingCart, Wallet } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -104,6 +106,8 @@ function CartaoDoMercado({ mercado, estimado, mes }: { mercado: Mercado; estimad
     </div>
   );
 }
+
+export const metadata: Metadata = { title: "Lista de compras" };
 
 export default async function ComprasPage({ searchParams }: { searchParams: Promise<{ lista?: string }> }) {
   const ctx = await exigirHousehold();
@@ -229,6 +233,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
+      <TituloDaPagina>Lista de compras</TituloDaPagina>
       <AbasProjetos atual="compras" />
       <AtualizarSozinha />
 

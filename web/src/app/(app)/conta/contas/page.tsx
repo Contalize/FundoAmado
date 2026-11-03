@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeftRight, ChevronLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -9,6 +10,8 @@ import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
 import { PageHead } from "@/components/PageHead";
 import { arquivarConta, criarConta, editarConta, excluirConta } from "../contas-actions";
+
+export const metadata: Metadata = { title: "Contas e saldos" };
 
 export default async function ContasPage() {
   const ctx = await exigirHousehold();

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -9,6 +10,8 @@ import { LinhaCadastro } from "@/components/LinhaCadastro";
 import { PageHead } from "@/components/PageHead";
 import type { Categoria } from "@/lib/supabase/types";
 import { criarCategoria, excluirCategoria, renomearCategoria } from "../cadastros-actions";
+
+export const metadata: Metadata = { title: "Categorias" };
 
 export default async function CategoriasPage() {
   const ctx = await exigirHousehold();

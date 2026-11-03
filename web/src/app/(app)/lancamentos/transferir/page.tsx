@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -8,6 +9,8 @@ import { fmtBRL } from "@/lib/format";
 import { ActionForm } from "@/components/ActionForm";
 import { PageHead } from "@/components/PageHead";
 import { criarTransferencia } from "../transferencia-actions";
+
+export const metadata: Metadata = { title: "Transferir entre contas" };
 
 export default async function TransferirPage() {
   const ctx = await exigirHousehold();

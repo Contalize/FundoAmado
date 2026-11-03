@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
 import { ehUuid } from "@/lib/form";
@@ -6,6 +7,8 @@ import { categoriaServeTipo, sugestoesDeCategoria, sugestoesDeTexto } from "@/li
 import { LancamentoForm, type ContaOpcao, type ProjetoOpcao } from "@/components/lancamentos/LancamentoForm";
 import { criarLancamento } from "../actions";
 import type { Categoria, FormaPagamento, Lancamento } from "@/lib/supabase/types";
+
+export const metadata: Metadata = { title: "Novo lançamento" };
 
 export default async function NovoLancamentoPage({
   searchParams,

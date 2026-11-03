@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -9,6 +10,8 @@ import { LinhaCadastro } from "@/components/LinhaCadastro";
 import { PageHead } from "@/components/PageHead";
 import type { FormaPagamento } from "@/lib/supabase/types";
 import { criarForma, excluirForma, renomearForma } from "../cadastros-actions";
+
+export const metadata: Metadata = { title: "Formas de pagamento" };
 
 export default async function FormasPage() {
   const ctx = await exigirHousehold();

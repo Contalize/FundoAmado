@@ -16,7 +16,7 @@ export default function EsqueciSenhaPage() {
   if (state.sent) {
     return (
       <AuthCard>
-        <div className="login-title">Verifique seu e-mail</div>
+        <h1 className="login-title">Verifique seu e-mail</h1>
         <p className="login-subtitle">
           Se esse e-mail tiver uma conta, enviamos um link para redefinir a senha.
         </p>
@@ -29,7 +29,7 @@ export default function EsqueciSenhaPage() {
 
   return (
     <AuthCard action={formAction}>
-      <div className="login-title">Esqueci minha senha</div>
+      <h1 className="login-title">Esqueci minha senha</h1>
       <div className="login-subtitle">Informe seu e-mail para receber o link de redefinição</div>
 
       <CampoEmail />

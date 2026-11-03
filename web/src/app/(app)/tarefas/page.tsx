@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { TituloDaPagina } from "@/components/TituloDaPagina";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold, type HouseholdContext } from "@/lib/household";
 import { unwrap } from "@/lib/consulta";
@@ -141,6 +143,8 @@ function Cartao({ t, ctx, hoje, projetos, etapas }: CartaoProps) {
   );
 }
 
+export const metadata: Metadata = { title: "Tarefas" };
+
 export default async function TarefasPage() {
   const ctx = await exigirHousehold();
 
@@ -184,6 +188,7 @@ export default async function TarefasPage() {
 
   return (
     <>
+      <TituloDaPagina>Tarefas</TituloDaPagina>
       <AbasProjetos atual="tarefas" />
 
       <details className="card">

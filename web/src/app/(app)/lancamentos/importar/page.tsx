@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
 import { periodoAtual } from "@/lib/periodo";
@@ -6,6 +7,8 @@ import { AbasExtrato } from "@/components/AbasExtrato";
 import { PageHead } from "@/components/PageHead";
 import { ImportarExtrato } from "@/components/lancamentos/ImportarExtrato";
 import type { Categoria, FormaPagamento, Lancamento } from "@/lib/supabase/types";
+
+export const metadata: Metadata = { title: "Importar extrato" };
 
 export default async function ImportarPage() {
   const ctx = await exigirHousehold();

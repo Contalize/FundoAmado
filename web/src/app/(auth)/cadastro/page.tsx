@@ -19,7 +19,7 @@ export default function CadastroPage() {
   if (state.sent) {
     return (
       <AuthCard>
-        <div className="login-title">Quase lá!</div>
+        <h1 className="login-title">Quase lá!</h1>
         <p className="login-subtitle">
           Se o e-mail informado for novo, enviamos um link de confirmação. Abra o e-mail e
           clique no link para ativar sua conta.
@@ -33,7 +33,7 @@ export default function CadastroPage() {
 
   return (
     <AuthCard action={formAction}>
-      <div className="login-title">Criar conta</div>
+      <h1 className="login-title">Criar conta</h1>
       <div className="login-subtitle">
         <Logo className="logo-img--sm" />
       </div>

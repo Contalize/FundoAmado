@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { TituloDaPagina } from "@/components/TituloDaPagina";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
 import { fmtDataTs } from "@/lib/format";
@@ -12,6 +14,8 @@ const ROTULO: Record<EstadoConvite, { texto: string; cor: string }> = {
   usado: { texto: "Usado", cor: "var(--casal)" },
   expirado: { texto: "Expirado", cor: "var(--ink-3)" },
 };
+
+export const metadata: Metadata = { title: "Convites" };
 
 export default async function ConvitesPage() {
   const ctx = await exigirHousehold();
@@ -31,6 +35,7 @@ export default async function ConvitesPage() {
 
   return (
     <>
+      <TituloDaPagina>Convites</TituloDaPagina>
       <div className="card">
         <div
           style={{
