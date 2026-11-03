@@ -37,25 +37,32 @@ export async function updateSession(request: NextRequest) {
   // getClaims() renova o token vencido (grava os cookies acima) e confere a assinatura com a chave pública do
   // projeto (ES256), guardada em cache no processo: sem ida ao Supabase a cada troca de página (getUser() custava
   // de 170 a 770 ms daqui do Brasil). Troca aceita em 03/11/2026: sessão encerrada em outro aparelho ainda abre
-  // páginas até o token vencer (até 1 h), como a API de dados já aceitava.
+  // páginas e executa ações até o token vencer (até 1 h), como a API de dados já aceitava.
   const { data } = await supabase.auth.getClaims();
   const user = data?.claims ?? null;
 
   const pathname = request.nextUrl.pathname;
 
-  if (!user && !PUBLIC_PATHS.includes(pathname)) {
+  // Todo redirect leva os cookies que o getClaims() acabou de renovar: sem eles, o navegador seguiria com o refresh
+  // token antigo (já trocado) e, fora da janela de reuso do Supabase, a sessão cairia.
+  const redirecionar = (destino: string, limparBusca = false) => {
     const url = request.nextUrl.clone();
-    url.pathname = "/login";
-    return NextResponse.redirect(url);
+    url.pathname = destino;
+    if (limparBusca) url.search = "";
+    const redirect = NextResponse.redirect(url);
+    response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
+    return redirect;
+  };
+
+  if (!user && !PUBLIC_PATHS.includes(pathname)) {
+    return redirecionar("/login");
   }
 
   // Só navegação (GET). Um POST aqui é o envio do formulário (Server Action) de uma página aberta antes de a sessão
   // valer: o 307 refaria o POST em /dashboard, que responde HTML, e o Next mostra "An unexpected response was
   // received from the server". Passando, a action roda e faz o seu próprio redirect.
   if (user && request.method === "GET" && REDIRECT_IF_AUTHENTICATED.includes(pathname)) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/dashboard";
-    return NextResponse.redirect(url);
+    return redirecionar("/dashboard");
   }
 
   // Logado sem aceitar a versão vigente dos termos (conta antiga, criada pelo painel ou termos novos): antes de
@@ -67,10 +74,7 @@ export async function updateSession(request: NextRequest) {
     pathname !== ACEITE_PATH &&
     !aceitouTermosVigentes(user.user_metadata)
   ) {
-    const url = request.nextUrl.clone();
-    url.pathname = ACEITE_PATH;
-    url.search = "";
-    return NextResponse.redirect(url);
+    return redirecionar(ACEITE_PATH, true);
   }
 
   // Primeiro acesso: a pessoa escolhe os módulos que quer ver (vale só para ela). O onboarding fica de fora, porque
@@ -82,10 +86,7 @@ export async function updateSession(request: NextRequest) {
     ![ACEITE_PATH, MODULOS_PATH, "/onboarding"].includes(pathname) &&
     modulosEscolhidos(user.user_metadata) === null
   ) {
-    const url = request.nextUrl.clone();
-    url.pathname = MODULOS_PATH;
-    url.search = "";
-    return NextResponse.redirect(url);
+    return redirecionar(MODULOS_PATH, true);
   }
 
   return response;

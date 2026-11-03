@@ -30,8 +30,8 @@ export default function PrivacidadePage() {
       <h2>2. Quais dados tratamos</h2>
       <ul>
         <li>
-          <strong>Conta:</strong> nome, e-mail e senha. A senha fica com o serviço de login (Supabase Auth), guardada
-          de forma cifrada; o FundoAmado nunca a vê.
+          <strong>Conta:</strong> nome, e-mail e senha. A senha passa pelo nosso servidor só para ser enviada ao
+          serviço de login (Supabase Auth), que a guarda cifrada; o FundoAmado não a armazena nem a registra.
         </li>
         <li>
           <strong>Aceite:</strong> a versão destes documentos e a data e hora em que você os aceitou.

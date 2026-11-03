@@ -3,11 +3,18 @@ import { NextRequest } from "next/server";
 import { TERMOS_VERSAO } from "@/lib/termos";
 
 type Claims = { sub: string; user_metadata?: Record<string, unknown> };
-const estado = vi.hoisted(() => ({ user: null as null | Claims }));
+type CookieNovo = { name: string; value: string; options: Record<string, unknown> };
+const estado = vi.hoisted(() => ({ user: null as null | Claims, renovados: [] as CookieNovo[] }));
 
+// `renovados`: o getClaims() renovou o token e o @supabase/ssr grava os cookies novos pelo setAll.
 vi.mock("@supabase/ssr", () => ({
-  createServerClient: () => ({
-    auth: { getClaims: async () => ({ data: estado.user ? { claims: estado.user } : null }) },
+  createServerClient: (_url: string, _chave: string, opcoes: { cookies: { setAll: (c: CookieNovo[]) => void } }) => ({
+    auth: {
+      getClaims: async () => {
+        if (estado.renovados.length > 0) opcoes.cookies.setAll(estado.renovados);
+        return { data: estado.user ? { claims: estado.user } : null };
+      },
+    },
   }),
 }));
 
@@ -19,6 +26,7 @@ const comAceite: Claims = { sub: "u1", user_metadata: { termos_versao: TERMOS_VE
 
 beforeEach(() => {
   estado.user = null;
+  estado.renovados = [];
 });
 
 describe("updateSession", () => {
@@ -74,5 +82,13 @@ describe("updateSession", () => {
   it("escolher nenhum módulo também conta como escolha", async () => {
     estado.user = { sub: "u1", user_metadata: { termos_versao: TERMOS_VERSAO, modulos: [] } };
     expect(destino(await updateSession(pedido("/dashboard")))).toBeNull();
+  });
+
+  it("redirect logo depois de renovar o token leva os cookies novos (senão a sessão cai por reuso)", async () => {
+    estado.user = { sub: "u1" };
+    estado.renovados = [{ name: "sb-x-auth-token", value: "novo", options: { path: "/", sameSite: "lax" } }];
+    const resposta = await updateSession(pedido("/dashboard"));
+    expect(destino(resposta)).toBe("http://localhost:3000/aceitar-termos");
+    expect(resposta.cookies.get("sb-x-auth-token")?.value).toBe("novo");
   });
 });
