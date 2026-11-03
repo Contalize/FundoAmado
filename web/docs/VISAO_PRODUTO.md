@@ -318,6 +318,50 @@ complexidade):**
 | K5 | **Plano de refeições → lista** | Mais complexo; é a camada paga dos concorrentes; só se K1–K2 pegarem |
 | fora por ora | **Rachar conta** (P4) | Uso baixo mesmo no app feito para casais [F83]; segue no roteiro para trisal/moradia |
 
+### 3.10 Tendências de 2026 e oportunidades (pesquisa de 03/11/2026)
+
+> Pedido do Afonso (03/11): um consultor de novos negócios olhando a tendência de mercado e já trazendo para o
+> app. **Limites honestos:** pesquisa feita por um agente (23 buscas, ~18 páginas lidas); eu **não reconferi** as
+> fontes. Onde só havia resumo de busca vai **[busca]**; onde a fonte vende o produto, **[fabricante]**. Texto
+> oficial da Res. Conjunta 21/2026 não foi lido. Esforço (P ≤ 2 dias, M 1–2 semanas, G > 1 mês) é palpite para
+> uma pessoa só. Fontes em §8 `[F92]`–`[F113]`.
+
+| Tendência | O que mudou | Fonte | Força |
+|---|---|---|---|
+| Open Finance, regra | Res. Conjunta 21/2026 (publicada entre 22 e 26/10/2026): consentimento específico por parceira, auditoria anual, BC pode vetar o compartilhamento; instituições informam seus parceiros até 01/12/2026 | [F93] | imprensa; datas divergem |
+| Open Finance, custo para app pequeno | Via agregador, o plano de dados de um deles começa em R$ 2.500/mês (até 500 conexões); o gratuito é só para uso pessoal. Ser receptor direto exige autorização do BC (requisitos e custo: **não verificado**) | [F94] [F95] | **[fabricante]**; "o custo sobe" é inferência |
+| Pix Automático | Em funcionamento desde 16/06/2025; substitui o débito em conta entre bancos (a data de 01/01/2026 vem de resumo de busca); o pagador autoriza uma vez e pode cancelar | [F92] [F96] | oficial (BC) |
+| Pix parcelado | O BC desistiu de regulá-lo (dez/2025); cada banco define os encargos. Parcelado segue sendo lançado à mão | [F97] | **[busca]** |
+| WhatsApp | Cobrança por mensagem desde 01/07/2025; de 01/10/2026 as respostas dentro da janela de 24 h passam a ser cobradas (1.000 de serviço grátis/mês por número). Regra contra chatbots de IA de uso geral foi suspensa no Brasil pelo CADE (status judicial conflitante) | [F98] [F99] [F100] | página oficial lida por leitor automático; tarifa em reais **não verificada** |
+| IA lendo comprovante | Custa frações de centavo por foto (cálculo do agente, **inferência**); os limites reais são LGPD (a imagem vai a um provedor externo), revisão humana e injeção de texto via nota | [F101] | **[fabricante]** + inferência |
+| LGPD e ECA Digital | ECA Digital em vigor desde 17/03/2026 (fiscalização formal e limite de idade divergem entre fontes); ANPD virou agência reguladora; pequeno porte dispensa encarregado, mas exige canal com o titular | [F106] [F107] | **[busca]**, escritórios e consultorias |
+| Apps de referência | Organizze: R$ 29,90 a R$ 69,90/mês (plano anual); Mobills Premium: R$ 99,90/ano; Monarch: US$ 99,99/ano. Nas páginas lidas, nenhum menciona compartilhamento entre pessoas nem WhatsApp | [F102] [F103] [F104] | **[fabricante]**; Copilot, YNAB, Splitwise, Honeydue e Zeta só via terceiros (baixa confiança) |
+| Público | 948.925 casamentos civis em 2024 (+0,9%); 51% dos casais mantêm ganhos separados (estudo de 2026 sem nome) e 40% preferem dividir igual (Serasa 2023); reformas em etapas e verba apertada. **Trisal, moradia compartilhada e mesada: sem dado, é palpite** | [F108] [F109] [F110] [F113] | **[busca]** |
+
+**Receita (referências, não decisão):** manter grátis o dia a dia e cobrar o que tem custo variável (foto com IA, e-mail,
+WhatsApp) e os projetos; passe por projeto (quem termina cancela: testar com 5–10 casais antes de construir
+cobrança); B2B2C com cerimonialista/arquiteto só depois de 20–50 famílias e de existir acesso por projeto. Custo fixo
+mínimo do Supabase Pro: a partir de US$ 25/mês [F112]; o plano gratuito pausa o projeto sem uso e não faz backup. **Não agora:**
+Open Finance e WhatsApp (portões abaixo), conta de criança (ECA Digital), venda de dados (contraria P8), servidor MCP
+"converse com seus dados", app nativo.
+
+**Ordem de ataque proposta (do simples ao complexo; aguarda o "ok" do Afonso):**
+
+| # | Função | Esf. | Observação |
+|---|---|---|---|
+| 1 | **Texto livre**: digitar "mercado 87,50 pix" e confirmar o formulário já preenchido | P | Zero infraestrutura; sempre confirma |
+| 2 | **Fixos detectados** (3 meses repetidos viram sugestão) e forma "Pix Automático" que entra como Pago no vencimento | P + M | Usa dados que já existem |
+| 3 | **Lembretes e resumo por e-mail**, com "Fechar o mês" | M | Base das demais; exige remetente, agendador e domínio de produção (K3) |
+| 4 | **Fila "para conferir"**: o que o app fez sozinho, com confirmar/ajustar/desfazer | M | Destrava 9 e 12 |
+| 5 | **Cartões e faturas** (`PLANO_C1_CARTOES.md`) | M | Maior dor local |
+| 6 | **Sobra vira meta** no fechamento do mês | M | Depende de 3; é só registro, o dinheiro não se move |
+| 7 | **Projeto por template** (tipo + data-âncora → etapas, tarefas, orçamento) | M + conteúdo | Diferencial; conteúdo de F5–F8 ainda "a confirmar" |
+| 8 | **Contrato vira parcelas "A Pagar"** ao aprovar a cotação | M | Reforma e casamento |
+| 9 | **Foto do comprovante vira rascunho** | M | Depende de 4 e do contrato com o provedor (privacidade) |
+| 10 | **Pagador, rateio por valor e acerto** | G | Muda o núcleo; fazer com terceiro membro ou pedido real |
+| portão | **WhatsApp** | G | Só com 1, 4 e 9 prontas e demanda comprovada |
+| portão | **Open Finance via agregador** | G | Só com receita que cubra o custo e a Res. 21/2026 assentada. Ilustração, não projeção: com mensalidade de R$ 20 seriam ~125 famílias pagantes só para cobrir R$ 2.500/mês |
+
 ---
 
 ## 4. Modelo de domínio proposto (**proposta — pendente de decisão**)
@@ -534,3 +578,28 @@ Pesquisa de 23/10/2026 (§3.9):
 - [F89] Splitwise: [Kimola](https://kimola.com/reports/explore-why-splitwise-users-are-drifting-away-get-insights-now-app-store-in-155789), [estudo de caso](https://uxdesign.cc/splitwise-a-ux-case-study-dc2581971226) **[busca; direcional]**
 - [F90] Daminger (2019), "The Cognitive Dimension of Household Labor", *American Sociological Review* (70 entrevistas, 35 casais); resumo em [Relationships Victoria](https://www.relationshipsvictoria.org.au/news/managing-mental-load-blog-230216/) **[busca; artigo original não lido]**
 - [F91] Aplicativo compartilhado de gestão financeira no Brasil (85% de uma amostra de estudantes): [TECSI](https://www.tecsi.org/contecsi/index.php/contecsi/19CONTECSI/paper/download/7001/4599) **[busca; amostra pequena]**
+
+Pesquisa de 03/11/2026 (§3.10), feita por agente; **fontes não reconferidas por mim**:
+
+- [F92] BC, Relatório de Gestão do Pix 2023–2025 (Pix Automático, Res. BCB 505, Open Finance): [PDF](https://www.bcb.gov.br/content/estabilidadefinanceira/pix/relatorio_de_gestao_pix/relatorio_gestao_pix_2026.pdf)
+- [F93] Res. Conjunta 21/2026 (Open Finance): [Capital Aberto](https://capitalaberto.com.br/regulacao/2026/10/bc-endurece-regras-de-parcerias-no-open-finance); [Mercado & Consumo](https://mercadoeconsumo.com.br/23/10/2026/economia/cmn-e-bc-atualizam-regras-de-seguranca-e-transparencia-do-open-finance/) **[busca]**. Datas de publicação divergem (22 e 26/10); texto oficial não lido
+- [F94] Preços de um agregador de Open Finance: [Pluggy](https://www.pluggy.ai/pricing) **[fabricante]**
+- [F95] Open Finance, dimensão e arranjo: [Let's Money](https://www.letsmoney.com.br/noticias/open-finance-208-milhoes-consentimentos-governanca/); [Zetta 2026](https://static.poder360.com.br/uploads/2026/09/Zetta_2026_Open-Finance-no-Brasil_Final-1-1.pdf) (associação de fintechs, não lido); [Res. Conjunta 1](https://normativos.bcb.gov.br/Lists/Normativos/Attachments/51028/Res_Conj_0001_v9_L.pdf) **[busca]**
+- [F96] Pix Automático: [FAQ do BC](https://www.bcb.gov.br/content/estabilidadefinanceira/pix/pix-automatico-FAQ-participantes.pdf); [COAD](https://www.coad.com.br/home/noticias-detalhe/134097/pix-automatico-torna-se-obrigatorio); [Central do Varejo](https://centraldovarejo.com.br/?p=46713) **[busca]**
+- [F97] Pix Parcelado: [O Povo, 04/12/2025](https://www.opovo.com.br/noticias/economia/2025/12/04/apos-adiamentos-banco-central-desiste-de-regular-pix-parcelado.html); [Let's Money](https://www.letsmoney.com.br/banco-central/banco-central-desiste-regular-pix-parcelado/) **[busca]**
+- [F98] Meta, preços da WhatsApp Business Platform: [docs](https://developers.facebook.com/docs/whatsapp/pricing) (lido por leitor automático; confirmar a tabela de tarifas)
+- [F99] Mudança de preços de outubro/2026: [ChakraHQ](https://chakrahq.com/pt/article/whatsapp-api-pricing-update-service-messages-october-2026) **[fabricante: provedor de WhatsApp]**
+- [F100] WhatsApp e IA no Brasil: [TechCrunch, 15/01/2026](https://techcrunch.com/2026/01/15/after-italy-whatsapp-excludes-brazil-from-rival-chatbot-ban); [Digital Policy Alert](https://digitalpolicyalert.org/event/38697-administrative-council-for-economic-defense-upheld-preliminary-injunction-suspending-metas-update-to-whatsapp-business-solution-terms) **[busca]**
+- [F101] Anthropic, preços de modelos: [tabela](https://platform.claude.com/docs/en/about-claude/pricing) **[fabricante]**; outros provedores não comparados
+- [F102] Organizze: [planos](https://organizze.com.br/planos); [home](https://organizze.com.br/) **[fabricante]**
+- [F103] Mobills: [planos](https://www.mobills.com.br/planos/) **[fabricante]**; cartão rotativo: [Mobills](https://www.mobills.com.br/blog/cartao-de-credito/novas-regras-do-cartao-de-credito/) **[busca]**
+- [F104] Monarch, preços: [Monarch](https://www.monarch.com/pricing) (página oficial lida)
+- [F105] Copilot, YNAB, Splitwise, Honeydue e Zeta: [Costbench](https://costbench.com/software/personal-finance); [PocketClear](https://pocketclear.app/blog/honeydue-alternative-couples.html) **[busca; agregador e concorrente, baixa confiança]**
+- [F106] ECA Digital: [Mayer Brown](https://www.mayerbrown.com/pt/insights/publications/2026/04/enforcement-of-brazils-eca-digital-introduces-new-obligations-for-companies); [Demarest](https://www.demarest.com.br/eca-digital-entrada-em-vigor-em-17-de-marco-de-2026/); [Confidata](https://confidata.com.br/blog/eca-digital-o-que-muda-empresas) **[busca]**
+- [F107] ANPD como agência (Lei 15.352) e pequeno porte: [Confidata](https://confidata.com.br/blog/lgpd-atualizada-2026-o-que-mudou) **[busca; consultoria]**
+- [F108] IBGE, Registro Civil 2024 (948.925 casamentos): [IBDFAM](https://ibdfam.org.br/noticias/13484/Div%C3%B3rcios+caem+e+casamentos+sobem+em+2024,+aponta+IBGE); [CNB/SP](https://cnbsp.org.br/2025/12/10/folha-de-s-paulo-brasil-tem-mais-casamentos-e-menos-divorcios-em-2024-diz-ibge/) **[busca]**
+- [F109] Finanças de casais: [Monitor Mercantil](https://monitormercantil.com.br/cresce-numero-de-brasileiros-que-falam-de-orcamento-familiar-em-casa/); [Serasa](https://www.serasa.com.br/blog/dinheiro-do-casal-junto-ou-separado/); [Times Brasil/Bankrate](https://timesbrasil.com.br/minhas-financas/educacao-financeira/62-dos-casais-mantem-pelo-menos-uma-parte-do-dinheiro-separado-revela-pesquisa/) **[busca; estudo de 2026 sem nome]**
+- [F110] Reforma: [Portas](https://portas.com.br/dados-inteligencia/tendencias-de-consumo/credito-para-reforma-usa-so-67-do-orcamento-e-frustra-setor-de-materiais/); [Mundo do Marketing](https://mundodomarketing.com.br/intencao-de-obras-e-reformas-cresce-20-8-em-2025-e-se-mantem-elevada-no-fim-de-ano) **[busca]**
+- [F111] NF-e e reforma tributária: [nfe.io](https://nfe.io/docs/legislacao/nts-2026-nfe-nfce/index.md) **[fabricante]**
+- [F112] Supabase, preços: [Supabase](https://supabase.com/pricing) (página oficial lida)
+- [F113] Aluguel e moradia compartilhada: [Diário de Pernambuco](https://www.diariodepernambuco.com.br/brasil/2025/08/11693930-dispara-o-numero-de-brasileiros-que-vivem-de-aluguel-revela-ibge.html); [Sindiconet](https://www.sindiconet.com.br/informese/lar-compartilhado-noticias-mercado) **[busca; fraco]**

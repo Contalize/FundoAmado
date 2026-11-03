@@ -7,6 +7,9 @@ funcionando normalmente e não são tocados** durante a migração).
 Intenção do produto, pesquisa (com fontes) e roteiro dos módulos de casamento, reforma, imóvel e
 divisão de contas: [`docs/VISAO_PRODUTO.md`](docs/VISAO_PRODUTO.md).
 
+Mapa de segurança (o que está protegido, o que está preparado e o que depende do dono):
+[`docs/SEGURANCA.md`](docs/SEGURANCA.md).
+
 ## Rodando localmente
 
 ```bash
@@ -263,6 +266,12 @@ e-mail — fases seguintes do roteiro.
    13. `0013_preco_item.sql` (exige a 0012; preço opcional por item da lista de compras)
    14. `0014_editar_item_compra.sql` (exige a 0012; permite editar nome, quantidade e seção do item)
    15. `0015_importacao_extrato.sql` (exige a 0001; `import_chave` única por família e por quem importou, e `import_id` do lote, em `lancamentos`)
+   16. `0016_acesso_minimo.sql` (aborta se alguém estiver em duas famílias; tira de `anon` e de `PUBLIC` o que o Supabase concede por padrão, tira TRUNCATE e afins de `authenticated`, fecha a escrita direta em famílias, membros e convites e deixa um usuário por família)
+   17. `0017_integridade_e_autoria.sql` (exige a 0011; categoria e forma de pagamento têm de ser da mesma família do registro; `created_by` passa a ser exigido)
+   18. `0018_limites_de_texto_e_datas.sql` (limites de tamanho de texto, datas de 2000 a 2100 e parcelas de 1 a 48; aborta sozinha se algum dado existente violar)
+
+   As três últimas são de **segurança** (`docs/SEGURANCA.md`): aplique na ordem, uma por vez, e confira com as
+   consultas do §8 desse arquivo.
 
    Se o app responder "Could not find the table/function ... in the schema cache" depois
    de aplicar, rode `NOTIFY pgrst, 'reload schema';`. O código novo funciona antes de cada
@@ -316,7 +325,13 @@ select
   has_column_privilege('authenticated', 'public.itens_compra', 'nome', 'update') as "0014 editar item",
   exists (select 1 from information_schema.columns
            where table_schema = 'public' and table_name = 'lancamentos'
-             and column_name = 'import_chave')                                 as "0015 importação de extrato";
+             and column_name = 'import_chave')                                 as "0015 importação de extrato",
+  to_regclass('public.household_members_user_uk') is not null
+    and not has_table_privilege('anon', 'public.lancamentos', 'SELECT')        as "0016 acesso mínimo",
+  exists (select 1 from pg_constraint
+           where conname = 'lancamentos_categoria_familia_fk')                 as "0017 integridade e autoria",
+  exists (select 1 from pg_constraint
+           where conname = 'lancamentos_textos_ck')                            as "0018 limites de texto";
 ```
 
 ## Aplicar uma migration nova (staging → banco real)
@@ -353,7 +368,8 @@ confirmação para qualquer `supabase db`/`migration`.
 
 Sem isso, os e-mails de confirmação/recuperação são enviados, mas o link neles não vai
 achar a rota certa no app. O link de "Reset Password" também é o único jeito de chegar em
-`/redefinir-senha` com permissão de trocar a senha — ver "Autenticação" abaixo.
+`/redefinir-senha` com permissão de trocar a senha: o `/auth/confirm` grava um cookie assinado (`RECOVERY_COOKIE_SECRET`),
+preso a quem entrou pelo link e válido por 10 minutos (`docs/SEGURANCA.md`).
 
 ## Colocar no ar (Vercel) e instalar no celular
 
@@ -365,8 +381,15 @@ no código). Falta publicá-lo. Passos que dependem de conta, na ordem:
    - Framework: Next.js (detectado sozinho). Build e install padrão.
 2. **Environment Variables** (Production **e** Preview):
    - `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (Supabase → Project Settings → API).
-   - `SITE_URL` = o endereço público com `https://` (ex.: `https://fundo.seudominio.com.br`). Evita que alguém
-     force um domínio falso no link dos e-mails de confirmação/recuperação.
+   - `SITE_URL` = o endereço público com `https://` (ex.: `https://fundo.seudominio.com.br`). **Obrigatória em
+     produção:** evita que alguém force um domínio falso no link dos e-mails de confirmação/recuperação (sem ela,
+     cadastro e recuperação dão erro em vez de usar o cabeçalho Host).
+   - `RECOVERY_COOKIE_SECRET` = texto aleatório de **32 caracteres ou mais** (gere com
+     `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`). **Obrigatório em produção:** sem
+     ele a recuperação de senha dá erro, de propósito, em vez de usar um valor padrão que qualquer um conheceria.
+   - `CSP_MODO=report` (opcional, só para o primeiro deploy): a política de segurança do navegador passa a só
+     relatar o que bloquearia, sem bloquear. Navegue pelo app logado com o Console aberto; se não aparecer
+     violação, remova a variável. Detalhes em `docs/SEGURANCA.md`.
    - **Não** cadastrar `SUPABASE_SECRET_KEY`: o app não a usa, e na Vercel ela ficaria exposta sem necessidade.
 3. **Região das funções** (Vercel → Settings → Functions → Region): escolha a mais próxima da região do
    Supabase (Supabase → Project Settings → General). Região diferente soma latência em cada consulta, e cada
@@ -396,7 +419,7 @@ O `.env.local` aponta para o banco **real** do casal. Para testar migrations e p
 dados sem risco, use um segundo projeto Supabase só de teste:
 
 1. Crie outro projeto no painel do Supabase.
-2. Aplique nele as migrations `0001` a `0006`, na ordem (seção acima), e crie **dois
+2. Aplique nele **todas** as migrations, na ordem (seção acima), e crie **dois
    usuários** (Authentication → Users → Add user, com "Auto Confirm User"); com eles
    dá para testar rateio, divisão do casal e a privacidade "Só eu".
 3. Copie `.env.staging.example` para `.env.staging` e preencha com a URL e a chave do
