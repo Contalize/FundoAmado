@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
-import { carregarContas, todasAsLinhas, unwrap } from "@/lib/consulta";
+import { carregarContas, historicoDosFixos, todasAsLinhas, unwrap } from "@/lib/consulta";
 import { mesesDaSerie, serieMensal } from "@/lib/analises";
 import { nomeDoTipoConta, somarSaldos } from "@/lib/contas";
 import { rangeDoMes, periodoAtual, hojeSP, somarDias, mesDaUrl, anoDaUrl } from "@/lib/periodo";
@@ -33,7 +33,7 @@ import {
   sobraPorDia,
   somarMeses,
 } from "@/lib/projecao";
-import { fixoEhDoUsuario, fixosJaCobertos } from "@/lib/fixos";
+import { fixoEhDoUsuario, fixosJaCobertos, pedeConferencia } from "@/lib/fixos";
 import { fmtBRL, fmtDataBR, MONTH_NAMES } from "@/lib/format";
 import { parcelaTexto } from "@/lib/lancamentos";
 import { separarPendencias } from "@/lib/vencimentos";
@@ -63,6 +63,7 @@ import type {
 type LancamentoVencimento = Pick<
   Lancamento,
   | "id"
+  | "data"
   | "data_pagamento"
   | "descricao"
   | "valor"
@@ -147,7 +148,7 @@ export default async function DashboardPage({
       supabase
         .from("lancamentos")
         .select(
-          "id, data_pagamento, descricao, valor, parcela_num, parcela_total, categoria_id, projeto_id, recorrente_id, created_at",
+          "id, data, data_pagamento, descricao, valor, parcela_num, parcela_total, categoria_id, projeto_id, recorrente_id, created_at",
         )
         .eq("household_id", ctx.householdId)
         .eq("tipo", "Despesa")
@@ -320,6 +321,10 @@ export default async function DashboardPage({
   const autoAtivo = !resPulados.error;
   const pulados = new Set((resPulados.data ?? []).map((p) => p.recorrente_id));
   const novoDesde = `${somarDias(hoje, -7)}T00:00:00`;
+  const ehFixoNovo = (l: LancamentoVencimento) => autoAtivo && !!l.recorrente_id && l.created_at >= novoDesde;
+  // Fixo de valor que varia (água, luz) entra com o valor do último mês: o recém-lançado pede "confira na conta".
+  // Uma consulta, só quando há fixo novo; se falhar, só o aviso some.
+  const historicoNovos = (await historicoDosFixos(supabase, ctx.householdId, vencimentos.filter(ehFixoNovo))).data ?? [];
   // Fixos ativos que são do usuário (o individual do parceiro nem deveria chegar aqui; é a segunda trava).
   const fixosAtivos = unwrap(resRecorrentes).filter((r) => fixoEhDoUsuario(r, ctx.memberId));
   // Cobertos = já têm lançamento no mês, do próprio fixo ou lançado à mão (senão a despesa dobraria na
@@ -360,7 +365,7 @@ export default async function DashboardPage({
   const metasAbertas = ver("planejar") ? unwrap(resMetas).filter((m) => m.valor_atual < m.valor_alvo) : [];
   const linhaVencimento = (l: LancamentoVencimento) => {
     const atrasada = (l.data_pagamento ?? hoje) < hoje;
-    const fixoNovo = autoAtivo && !!l.recorrente_id && l.created_at >= novoDesde;
+    const fixoNovo = ehFixoNovo(l);
     return (
       <div key={l.id} className="list-row venc">
         <div className="list-main">
@@ -370,6 +375,9 @@ export default async function DashboardPage({
             {fixoNovo && <span className="tag-novo">Fixo novo</span>}
             {[l.data_pagamento === hoje ? "Hoje" : fmtDataBR(l.data_pagamento ?? ""), ...detalhes(l)].join(" · ")}
           </div>
+          {fixoNovo && pedeConferencia(l, historicoNovos) && (
+            <div className="list-meta">valor do último mês — confira na conta</div>
+          )}
         </div>
         <div className="list-side">
           <span className={`list-amount${atrasada ? " atrasada" : ""}`}>{fmtBRL(l.valor)}</span>
@@ -470,7 +478,7 @@ export default async function DashboardPage({
                       : `o mês fecha ${fmtBRL(-proj.sobra)} abaixo se nada mudar`}
                   </div>
                   {ctx.members.length > 1 && (
-                    <div className="resumo-sub">Inclui o que é do Casal e o que é só seu.</div>
+                    <div className="resumo-sub">Inclui o que é de todos e o que é só seu.</div>
                   )}
                   <div className="resumo-cols tres">
                     <div>
@@ -565,7 +573,7 @@ export default async function DashboardPage({
                     {semReceitas ? `${despesas.length} lançamento(s)` : "receitas − despesas"} · por data do lançamento
                   </div>
                   {ctx.members.length > 1 && (
-                    <div className="resumo-sub">Inclui o que é do Casal e o que é só seu.</div>
+                    <div className="resumo-sub">Inclui o que é de todos e o que é só seu.</div>
                   )}
                   {proj && proj.aindaVem > 0 && (
                     <div className="resumo-sub">
@@ -741,7 +749,7 @@ export default async function DashboardPage({
                 <div className="list-main">
                   <div className="list-title">{c.nome}</div>
                   <div className="list-meta">
-                    {nomeDoTipoConta(c.tipo)} · {c.resp_type === "casal" ? "Casal" : "Só minha"}
+                    {nomeDoTipoConta(c.tipo)} · {c.resp_type === "casal" ? ctx.householdName : "Só minha"}
                   </div>
                 </div>
                 <span className={`list-amount${c.saldo < 0 ? " atrasada" : ""}`}>{fmtBRL(c.saldo)}</span>
@@ -920,7 +928,7 @@ export default async function DashboardPage({
               <div className="bar-head">
                 <span className="bar-head-nome">
                   <Users size={16} aria-hidden />
-                  Casal
+                  {ctx.householdName}
                 </span>
                 <span className="bar-head-valor">{fmtBRL(porResponsavel.get("casal") ?? 0)}</span>
               </div>

@@ -100,6 +100,7 @@ export default async function NovoLancamentoPage({
       contas={contas ?? []}
       members={ctx.members}
       meuMembroId={ctx.memberId}
+      familia={ctx.householdName}
       sugestoesConta={sugestoesDeTexto((recentes ?? []).map((l) => l.conta))}
       sugestoesFornecedor={sugestoesDeTexto((recentes ?? []).map((l) => l.fornecedor))}
       sugestoesCategoria={sugestoesDeCategoria(recentes ?? [])}

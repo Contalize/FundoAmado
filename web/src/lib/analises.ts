@@ -50,6 +50,25 @@ export function serieMensal(
   return meses.map((m) => ({ ...m, ...totais.get(chave(m))! }));
 }
 
+// Gasto de UMA categoria nos n meses que terminam em (mes, ano) e a média deles, para responder "subiu ou
+// desceu?". Receita fica de fora (resgate de investimento não é gasto); mês sem gasto vale 0 e entra na média,
+// que é a dos n meses mostrados.
+export function serieDaCategoria(
+  lancamentos: { data: string; valor: number; tipo: string; categoria_id: string }[],
+  categoriaId: string,
+  mes: number,
+  ano: number,
+  n = 6,
+) {
+  const serie = serieMensal(
+    lancamentos.filter((l) => l.categoria_id === categoriaId && l.tipo !== "Receita"),
+    mes,
+    ano,
+    n,
+  );
+  return { serie, media: serie.reduce((s, m) => s + m.despesa, 0) / n };
+}
+
 // `ateDia`: quando o mês ainda está em andamento, comparar 9 dias com um mês inteiro enganaria ("92% a
 // menos"). Com ele, os DOIS meses só contam até esse dia, para a variação ser entre períodos iguais.
 export function analisar(lancamentos: LinhaAnalise[], mes: number, ano: number, ateDia?: number) {

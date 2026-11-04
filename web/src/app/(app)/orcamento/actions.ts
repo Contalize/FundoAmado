@@ -5,9 +5,16 @@ import { createClient } from "@/lib/supabase/server";
 import { getHouseholdContext, type HouseholdContext } from "@/lib/household";
 import { comContexto, falha, OK, type ActionResult } from "@/lib/actions";
 import { msgErro } from "@/lib/erros";
-import { ausenteNoBanco } from "@/lib/consulta";
+import { ausenteNoBanco, historicoDosFixos } from "@/lib/consulta";
 import { ehUuid, numero, opcional, porcentagem, texto } from "@/lib/form";
-import { escolherFixosParaLancar, fixoEhDoUsuario, fixosJaCobertos } from "@/lib/fixos";
+import {
+  escolherFixosParaLancar,
+  fixoEhDoUsuario,
+  fixosJaCobertos,
+  valorDoProximo,
+  valoresAnteriores,
+  type LancamentoDeFixo,
+} from "@/lib/fixos";
 import { hojeSP, rangeDoMes } from "@/lib/periodo";
 import { dataNaFaixa, statusDaFixa } from "@/lib/lancamentos";
 import { resolverPagador } from "@/lib/pagador";
@@ -249,7 +256,15 @@ async function conferirReferenciasDoFixo(
   return null;
 }
 
-function linhaLancamento(ctx: HouseholdContext, rec: RecorrenteComForma, mes: number, ano: number) {
+// `historico`: os últimos lançamentos dos fixos (historicoDosFixos). Fixo de valor que varia (água, luz) entra com o
+// valor do último mês; o resto, com o do cadastro (valorDoProximo).
+function linhaLancamento(
+  ctx: HouseholdContext,
+  rec: RecorrenteComForma,
+  mes: number,
+  ano: number,
+  historico: LancamentoDeFixo[],
+) {
   const dia = Math.min(rec.dia_vencimento, new Date(ano, mes, 0).getDate());
   const data = `${ano}-${String(mes).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
   return {
@@ -264,7 +279,7 @@ function linhaLancamento(ctx: HouseholdContext, rec: RecorrenteComForma, mes: nu
     split_pct: rec.split_pct,
     // Quem paga o fixo paga o lançamento; fixo sem pagador gera lançamento sem pagador (nunca "quem abriu o app").
     ...(rec.pago_por ? { pago_por: rec.pago_por } : {}),
-    valor: rec.valor,
+    valor: valorDoProximo(rec.valor, valoresAnteriores(historico, rec.id, data)).valor,
     conta: rec.conta,
     data_pagamento: data,
     status_pagamento: statusDaFixa(rec.formas_pagamento?.nome, data, hojeSP()),
@@ -325,9 +340,14 @@ async function lancarNoMes(
       pulados = new Set((pul ?? []).map((p) => p.recorrente_id));
     }
 
-    const rows = doUsuario
-      .filter((r) => !feitos.has(r.id) && !pulados.has(r.id))
-      .map((r) => linhaLancamento(ctx, r, mes, ano));
+    const paraLancar = doUsuario.filter((r) => !feitos.has(r.id) && !pulados.has(r.id));
+    const { data: historico, error: erroHist } = await historicoDosFixos(
+      supabase,
+      ctx.householdId,
+      paraLancar.map((r) => ({ recorrente_id: r.id, data: inicio })),
+    );
+    if (erroHist) return falha(msgErro(erroHist, "Não foi possível ver os últimos valores dos fixos."));
+    const rows = paraLancar.map((r) => linhaLancamento(ctx, r, mes, ano, historico ?? []));
     // Um a um: 23505 = já existe lançamento desse recorrente nesta data, que pode ser um individual do
     // parceiro (o RLS esconde da consulta acima). Pula esse. Outro erro não derruba o lote: os demais seguem.
     let erroDoLote: string | null = null;
@@ -400,11 +420,19 @@ export async function lancarFixosSozinhos(): Promise<{ lancados: number; ativo: 
     memberId: ctx.memberId,
   });
 
+  // Sem o histórico, nada entra (a água com o valor do cadastro, sem aviso, seria pior): tenta na próxima abertura.
+  const resHist = await historicoDosFixos(
+    supabase,
+    ctx.householdId,
+    paraLancar.map((f) => ({ recorrente_id: f.id, data: inicio })),
+  );
+  if (resHist.error) return { lancados: 0, ativo: true, erro: true };
+
   // Um fixo que falhe não pode travar os outros todo dia: segue o lote e devolve o erro no fim.
   let lancados = 0;
   let erro = false;
   for (const fixo of paraLancar) {
-    const { error } = await supabase.from("lancamentos").insert(linhaLancamento(ctx, fixo, mes, ano));
+    const { error } = await supabase.from("lancamentos").insert(linhaLancamento(ctx, fixo, mes, ano, resHist.data ?? []));
     if (!error) lancados += 1;
     else if (error.code !== "23505") erro = true;
   }

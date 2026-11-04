@@ -4,6 +4,7 @@ type Erro = { code: string; message: string };
 
 const estado = vi.hoisted(() => ({
   ctx: null as null | Record<string, unknown>,
+  // Por tabela; "tabela:colunas" vale só para o select com essas colunas (ex.: o histórico dos fixos).
   tabelas: {} as Record<string, { data?: unknown; error?: Erro | null }>,
   insertErros: [] as (Erro | null)[], // um por insert, na ordem
   inserts: [] as { tabela: string; linha: Record<string, unknown> }[],
@@ -25,6 +26,7 @@ vi.mock("@/lib/supabase/server", () => ({
       let ehInsert = false;
       let ehUpdate = false;
       let linha: Record<string, unknown> = {};
+      let colunas = "";
       const proxy: unknown = new Proxy(() => {}, {
         get(_, prop: string) {
           if (prop === "then") {
@@ -37,13 +39,20 @@ vi.mock("@/lib/supabase/server", () => ({
                 estado.updates.push({ tabela, linha });
                 return Promise.resolve({ data: null, error: null }).then(ok, ko);
               }
-              return Promise.resolve({ error: null, data: [], ...(estado.tabelas[tabela] ?? {}) }).then(ok, ko);
+              const resposta = estado.tabelas[`${tabela}:${colunas}`] ?? estado.tabelas[tabela] ?? {};
+              return Promise.resolve({ error: null, data: [], ...resposta }).then(ok, ko);
             };
           }
           if (prop === "insert") {
             return (l: Record<string, unknown>) => {
               ehInsert = true;
               linha = l;
+              return proxy;
+            };
+          }
+          if (prop === "select") {
+            return (c: string) => {
+              colunas = c;
               return proxy;
             };
           }
@@ -75,6 +84,7 @@ import {
 
 const ctx = { userId: "u1", householdId: "h1", memberId: "m1", members: [{ id: "m1" }, { id: "m2" }] };
 const ausente: Erro = { code: "PGRST205", message: "Could not find the table 'public.recorrentes_pulados'" };
+const HISTORICO = "lancamentos:recorrente_id, valor, data";
 
 const fixo = (
   id: string,
@@ -202,6 +212,32 @@ describe("lancarFixosSozinhos", () => {
     expect(estado.inserts).toHaveLength(3);
   });
 
+  it("água e luz: o fixo que já variou entra com o valor do último mês; o estável, com o do cadastro", async () => {
+    estado.tabelas.recorrentes = {
+      data: [fixo("a", 15, "Boleto", { valor: 80 }), fixo("e", 16, "Boleto", { valor: 1650 }), fixo("g", 17, "Boleto")],
+    };
+    estado.tabelas[HISTORICO] = {
+      data: [
+        { recorrente_id: "a", data: "2026-09-15", valor: 95.37 },
+        { recorrente_id: "a", data: "2026-08-15", valor: 87.1 },
+        { recorrente_id: "e", data: "2026-09-16", valor: 1500 }, // reajuste feito no cadastro: vale 1650
+        { recorrente_id: "e", data: "2026-08-16", valor: 1500 },
+      ],
+    };
+    await lancarFixosSozinhos();
+    const porId = Object.fromEntries(estado.inserts.map((i) => [i.linha.recorrente_id as string, i.linha]));
+    expect(porId.a).toMatchObject({ valor: 95.37 });
+    expect(porId.e).toMatchObject({ valor: 1650 });
+    expect(porId.g).toMatchObject({ valor: 117 }); // sem histórico
+  });
+
+  it("falha ao ler o histórico dos fixos: nada entra e devolve erro", async () => {
+    estado.tabelas.recorrentes = { data: [fixo("a", 15, "Boleto")] };
+    estado.tabelas[HISTORICO] = { data: null, error: { code: "57014", message: "timeout" } };
+    expect(await lancarFixosSozinhos()).toEqual({ lancados: 0, ativo: true, erro: true });
+    expect(estado.inserts).toEqual([]);
+  });
+
   it("falha ao ler os fixos devolve erro, sem lançar nada", async () => {
     estado.tabelas.recorrentes = { data: null, error: { code: "57014", message: "timeout" } };
     expect(await lancarFixosSozinhos()).toEqual({ lancados: 0, ativo: true, erro: true });
@@ -227,6 +263,23 @@ describe("lancarTodosRecorrentes (botão manual)", () => {
     const r = await lancarTodosRecorrentes(10, 2026);
     expect(estado.inserts.map((i) => i.linha.recorrente_id)).toEqual(["c", "d"]);
     expect(r.error).toMatch(/lançar o fixo/i);
+  });
+
+  it("o fixo que já variou entra com o valor do último mês; sem histórico, falha antes de gravar", async () => {
+    estado.tabelas.recorrentes = { data: [fixo("a", 15, "Boleto", { valor: 80 })] };
+    estado.tabelas[HISTORICO] = {
+      data: [
+        { recorrente_id: "a", data: "2026-09-15", valor: 95.37 },
+        { recorrente_id: "a", data: "2026-07-15", valor: 80 },
+      ],
+    };
+    expect((await lancarTodosRecorrentes(10, 2026)).error).toBeNull();
+    expect(estado.inserts[0].linha).toMatchObject({ recorrente_id: "a", valor: 95.37 });
+
+    estado.inserts = [];
+    estado.tabelas[HISTORICO] = { data: null, error: { code: "57014", message: "timeout" } };
+    expect((await lancarTodosRecorrentes(10, 2026)).error).toMatch(/últimos valores/i);
+    expect(estado.inserts).toEqual([]);
   });
 });
 

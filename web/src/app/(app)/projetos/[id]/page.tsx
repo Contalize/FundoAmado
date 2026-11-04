@@ -125,7 +125,7 @@ export default async function ProjetoPage({
               {projeto.icone} {projeto.nome}
             </div>
             <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>
-              {projeto.resp_type === "casal" ? "Casal" : "Só eu"}
+              {projeto.resp_type === "casal" ? ctx.householdName : "Só eu"}
               {projeto.status === "Concluído" && " · Concluído"}
               {projeto.data_limite && ` · até ${fmtDataBR(projeto.data_limite)}`}
               {projeto.status === "Ativo" && !!projeto.data_limite && projeto.data_limite < hojeSP() && (
@@ -160,7 +160,7 @@ export default async function ProjetoPage({
           </summary>
           <ActionForm action={editarProjeto.bind(null, id)} style={{ marginTop: 12 }}>
             <p style={{ fontSize: 12, color: "var(--ink-3)", margin: "0 0 12px" }}>
-              O responsável (Casal ou só eu) não muda; para trocar, crie outro projeto.
+              O responsável ({ctx.householdName} ou só eu) não muda; para trocar, crie outro projeto.
             </p>
             <div className="form-group">
               <label className="form-label" htmlFor="ed-nome">

@@ -39,6 +39,8 @@ interface Props {
   members: HouseholdMember[];
   // Só o próprio usuário pode ser "dono" de um gasto individual.
   meuMembroId: string;
+  // Nome da família: é o rótulo do que é de todos.
+  familia: string;
   // Valores já usados em lançamentos anteriores (datalist), do mais frequente ao menos.
   sugestoesConta: string[];
   sugestoesFornecedor: string[];
@@ -83,6 +85,7 @@ export function LancamentoForm({
   contas,
   members,
   meuMembroId,
+  familia,
   sugestoesConta,
   sugestoesFornecedor,
   sugestoesCategoria,
@@ -406,7 +409,7 @@ export function LancamentoForm({
               className={`resp-btn ${respType === "casal" ? "active-casal" : ""}`}
               onClick={() => setRespType("casal")}
             >
-              <Users size={18} aria-hidden /> Casal
+              <Users size={18} aria-hidden /> {familia}
             </button>
           </div>
           <input type="hidden" name="respType" value={respType} />

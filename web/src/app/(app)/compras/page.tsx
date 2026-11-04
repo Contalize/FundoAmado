@@ -146,7 +146,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
             <ShoppingCart size={18} aria-hidden /> Crie a primeira lista
           </div>
           <p style={{ fontSize: 14, color: "var(--ink-3)" }}>
-            Os dois veem a mesma lista e ela atualiza para ambos.
+            Todos da família veem a mesma lista, e ela se atualiza para todos.
           </p>
           <NovaLista padrao="Mercado" />
         </div>

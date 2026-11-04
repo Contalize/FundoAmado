@@ -7,7 +7,13 @@ import { periodoAtual, rangeDoMes, mesDaUrl, anoDaUrl } from "@/lib/periodo";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { MonthSelector } from "@/components/MonthSelector";
 import { PageHead } from "@/components/PageHead";
-import { detectarFixosSugeridos, fixoEhDoUsuario, fixosJaCobertos, type LancamentoParaDetectarFixo } from "@/lib/fixos";
+import {
+  detectarFixosSugeridos,
+  fixoEhDoUsuario,
+  fixosJaCobertos,
+  pedeConferencia,
+  type LancamentoParaDetectarFixo,
+} from "@/lib/fixos";
 import { somarMeses } from "@/lib/projecao";
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
@@ -49,11 +55,12 @@ interface Periodo {
 }
 
 function nomeResponsavel(
-  r: { resp_type: string; resp_member_id: string | null; split_pct: number | null },
+  r: { resp_type: string; resp_member_id: string | null },
   ctx: HouseholdContext,
 ): string {
+  // Sem o par de %: a divisão vale pelo percentual combinado da página Divisão, não pelo split_pct.
   if (r.resp_type === "casal") {
-    return `Casal (${r.split_pct ?? 50}/${100 - (r.split_pct ?? 50)})`;
+    return ctx.householdName;
   }
   return ctx.members.find((m) => m.id === r.resp_member_id)?.profiles?.display_name ?? "—";
 }
@@ -299,6 +306,9 @@ async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) 
       ) : (
         lista.map((r) => {
           const lancado = feitos.has(r.id);
+          // Fixo de valor que varia (água, luz): o lançamento do mês entrou com o valor do último mês.
+          const doMes = historicoRecente.find((l) => l.recorrente_id === r.id && l.data >= inicio);
+          const conferir = doMes && pedeConferencia(doMes, historicoRecente) ? doMes : null;
           return (
             <div className="card" key={r.id} style={{ opacity: r.ativo ? 1 : 0.55 }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
@@ -310,6 +320,11 @@ async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) 
                   <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>
                     {nomeResponsavel(r, ctx)}
                   </div>
+                  {conferir && (
+                    <div className="list-meta">
+                      Lançado com {fmtBRL(conferir.valor)}, o valor do último mês — confira na conta
+                    </div>
+                  )}
                 </div>
                 <div style={{ textAlign: "right", flexShrink: 0 }}>
                   <div style={{ fontWeight: 800, fontSize: 15 }}>{fmtBRL(r.valor)}</div>
@@ -433,7 +448,7 @@ async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) 
               ))}
             </select>
           </div>
-          <RespFields members={ctx.members} meuMembroId={ctx.memberId} />
+          <RespFields members={ctx.members} meuMembroId={ctx.memberId} familia={ctx.householdName} />
           {/* Começa com quem cadastra; a action ignora num fixo individual (que não tem pagador). */}
           {ctx.members.length > 1 && (
             <div className="form-group">
@@ -594,7 +609,7 @@ async function AbaProvisoes({ ctx, mes, ano }: { ctx: HouseholdContext } & Perio
                 ))}
             </select>
           </div>
-          <RespFields members={ctx.members} meuMembroId={ctx.memberId} />
+          <RespFields members={ctx.members} meuMembroId={ctx.memberId} familia={ctx.householdName} />
           <div className="form-group">
             <label className="form-label" htmlFor="prov-obs">
               Observação <span>(opcional)</span>

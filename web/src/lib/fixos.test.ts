@@ -6,6 +6,10 @@ import {
   escolherFixosParaLancar,
   fixoEhDoUsuario,
   fixosJaCobertos,
+  janelaDoHistorico,
+  pedeConferencia,
+  valorDoProximo,
+  valoresAnteriores,
   vencimentoDoFixo,
 } from "./fixos";
 
@@ -134,6 +138,59 @@ describe("escolherFixosParaLancar", () => {
     expect(
       escolherFixosParaLancar({ fixos: [], jaLancados: new Set(), pulados: new Set(), hoje: "2026-10-13", memberId: "m1" }),
     ).toEqual([]);
+  });
+});
+
+describe("valorDoProximo (água, luz: valor que varia)", () => {
+  it("nunca variou: entra o valor do cadastro, sem aviso", () => {
+    expect(valorDoProximo(1500, [1500, 1500, 1500])).toEqual({ valor: 1500, conferir: false });
+  });
+
+  it("variou: entra o valor do lançamento mais recente e pede conferência", () => {
+    expect(valorDoProximo(80, [95.37, 87.1, 80])).toEqual({ valor: 95.37, conferir: true });
+    expect(valorDoProximo(80, [80, 95.37])).toEqual({ valor: 80, conferir: true }); // voltou a 80, mas varia
+  });
+
+  it("reajuste no cadastro com histórico estável: vale o cadastro", () => {
+    expect(valorDoProximo(1650, [1500, 1500, 1500])).toEqual({ valor: 1650, conferir: false });
+  });
+
+  it("sem histórico (ou um lançamento só): entra o valor do cadastro", () => {
+    expect(valorDoProximo(80, [])).toEqual({ valor: 80, conferir: false });
+    expect(valorDoProximo(80, [95])).toEqual({ valor: 80, conferir: false });
+  });
+
+  it("compara em centavos: erro de ponto flutuante não é variação", () => {
+    expect(valorDoProximo(0.3, [0.1 + 0.2, 0.3])).toEqual({ valor: 0.3, conferir: false });
+  });
+});
+
+describe("histórico do fixo e o aviso na exibição", () => {
+  const h = (recorrente_id: string | null, data: string, valor: number) => ({ recorrente_id, data, valor });
+  const historico = [
+    h("agua", "2026-07-10", 80),
+    h("agua", "2026-09-10", 95.37),
+    h("agua", "2026-08-10", 87.1),
+    h("agua", "2026-06-10", 70), // fora da janela de outubro
+    h("luz", "2026-09-10", 200),
+    h(null, "2026-09-10", 50),
+  ];
+
+  it("janela: os 3 meses antes do mês do lançamento, atravessando o ano", () => {
+    expect(janelaDoHistorico("2026-10-15")).toEqual({ desde: "2026-07-01", ate: "2026-10-01" });
+    expect(janelaDoHistorico("2027-01-05")).toEqual({ desde: "2026-10-01", ate: "2027-01-01" });
+  });
+
+  it("valores do fixo na janela, do mais novo para o mais antigo", () => {
+    expect(valoresAnteriores(historico, "agua", "2026-10-10")).toEqual([95.37, 87.1, 80]);
+    expect(valoresAnteriores([...historico, h("agua", "2026-10-10", 101)], "agua", "2026-10-10")).toEqual([95.37, 87.1, 80]);
+  });
+
+  it("pede conferência o que entrou com o valor do último mês e ainda está com ele", () => {
+    expect(pedeConferencia(h("agua", "2026-10-10", 95.37), historico)).toBe(true);
+    expect(pedeConferencia(h("agua", "2026-10-10", 101.2), historico)).toBe(false); // já corrigido pela conta
+    expect(pedeConferencia(h("luz", "2026-10-10", 200), historico)).toBe(false); // nunca variou
+    expect(pedeConferencia(h(null, "2026-10-10", 95.37), historico)).toBe(false); // não veio de fixo
   });
 });
 

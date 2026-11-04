@@ -11,10 +11,9 @@ import { Progresso } from "@/components/projetos/Progresso";
 import type { HouseholdContext } from "@/lib/household";
 import type { Meta, Projeto } from "@/lib/supabase/types";
 
-const escopoLabel = (r: { resp_type: string }) => (r.resp_type === "casal" ? "Casal" : "Só eu");
-
 // Metas de economia: quanto guardar, até quando, e quanto separar por mês para chegar lá.
 export async function AbaMetas({ ctx }: { ctx: HouseholdContext }) {
+  const escopoLabel = (r: { resp_type: string }) => (r.resp_type === "casal" ? ctx.householdName : "Só eu");
   const supabase = await createClient();
   const [resMetas, resProjetos] = await Promise.all([
     supabase
@@ -165,7 +164,7 @@ export async function AbaMetas({ ctx }: { ctx: HouseholdContext }) {
                 ))}
             </select>
           </div>
-          <EscopoField id="meta-escopo" />
+          <EscopoField id="meta-escopo" familia={ctx.householdName} />
           <button type="submit" className="btn-submit">
             Criar meta
           </button>

@@ -91,7 +91,7 @@ function Cartao({ t, ctx, hoje, projetos, etapas }: CartaoProps) {
           </span>
         )}
         <span>
-          {t.resp_type === "casal" ? `Casal${atribuido ? ` · ${atribuido}` : ""}` : "Só eu"}
+          {t.resp_type === "casal" ? `${ctx.householdName}${atribuido ? ` · ${atribuido}` : ""}` : "Só eu"}
         </span>
         {t.aguardando_de && <span>Aguardando: {t.aguardando_de}</span>}
         {t.concluida_em && <span>Concluída em {fmtDataTs(t.concluida_em)}</span>}
@@ -129,6 +129,7 @@ function Cartao({ t, ctx, hoje, projetos, etapas }: CartaoProps) {
               idPrefix={`tarefa-${t.id}`}
               tarefa={t}
               members={ctx.members}
+              familia={ctx.householdName}
               projetos={projetos}
               etapas={etapas}
             />
@@ -195,6 +196,7 @@ export default async function TarefasPage() {
           <TarefaCampos
             idPrefix="nova-tarefa"
             members={ctx.members}
+            familia={ctx.householdName}
             projetos={listaProjetos}
             etapas={listaEtapas}
           />

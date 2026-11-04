@@ -5,6 +5,8 @@ interface Props {
   // Prefixo dos ids: o formulário de criar e um por cartão convivem na mesma página.
   idPrefix: string;
   members: HouseholdMember[];
+  // Nome da família: é o rótulo do escopo compartilhado.
+  familia: string;
   projetos: ProjetoOpcao[];
   etapas: EtapaOpcao[];
   // Só na edição: preenche os campos, mostra status e "aguardando de" e esconde o escopo
@@ -12,7 +14,7 @@ interface Props {
   tarefa?: Tarefa;
 }
 
-export function TarefaCampos({ idPrefix, members, projetos, etapas, tarefa }: Props) {
+export function TarefaCampos({ idPrefix, members, familia, projetos, etapas, tarefa }: Props) {
   // "" | "<projetoId>" | "<projetoId>:<etapaId>" — o mesmo formato que a action lê.
   const vinculoAtual = [tarefa?.projeto_id, tarefa?.etapa_id].filter(Boolean).join(":");
   // Projeto concluído só aparece se for o da própria tarefa.
@@ -83,7 +85,7 @@ export function TarefaCampos({ idPrefix, members, projetos, etapas, tarefa }: Pr
             Escopo
           </label>
           <select id={`${idPrefix}-escopo`} name="escopo" defaultValue="casal" className="form-control">
-            <option value="casal">Casal (os dois veem)</option>
+            <option value="casal">{familia} (todos veem)</option>
             <option value="eu">Só eu (só eu vejo)</option>
           </select>
         </div>
@@ -91,7 +93,7 @@ export function TarefaCampos({ idPrefix, members, projetos, etapas, tarefa }: Pr
       {mostrarAtribuido && (
         <div className="form-group">
           <label className="form-label" htmlFor={`${idPrefix}-atribuido`}>
-            Atribuído a {!tarefa && <span>(só se for do Casal)</span>}
+            Atribuído a {!tarefa && <span>(só se for de todos)</span>}
           </label>
           <select
             id={`${idPrefix}-atribuido`}
@@ -99,7 +101,7 @@ export function TarefaCampos({ idPrefix, members, projetos, etapas, tarefa }: Pr
             defaultValue={tarefa?.atribuido_a ?? ""}
             className="form-control"
           >
-            <option value="">Os dois</option>
+            <option value="">Todos</option>
             {members.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.profiles?.display_name}

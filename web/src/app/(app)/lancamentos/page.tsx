@@ -90,7 +90,7 @@ export default async function LancamentosPage({
   const membroPorId = new Map(ctx.members.map((m) => [m.id, m]));
 
   function nomeResponsavel(l: Lancamento): string {
-    if (l.resp_type === "casal") return "Casal";
+    if (l.resp_type === "casal") return ctx.householdName;
     const membro = l.resp_member_id ? membroPorId.get(l.resp_member_id) : null;
     return membro?.profiles?.display_name ?? "—";
   }
@@ -198,7 +198,7 @@ export default async function LancamentosPage({
             </label>
             <select id="filtro-resp" name="resp" className="form-control" defaultValue={respFiltro}>
               <option value="">Todos</option>
-              <option value="casal">Casal</option>
+              <option value="casal">{ctx.householdName}</option>
               {ctx.members.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.profiles?.display_name ?? "—"}

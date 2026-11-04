@@ -4,9 +4,12 @@ import type { HouseholdMember } from "@/lib/supabase/types";
 export function RespFields({
   members,
   meuMembroId,
+  familia,
 }: {
   members: HouseholdMember[];
   meuMembroId: string;
+  // Nome da família: é o rótulo do que é de todos.
+  familia: string;
 }) {
   return (
     <>
@@ -15,7 +18,7 @@ export function RespFields({
           Responsável
         </label>
         <select id="resp" name="resp" className="form-control" defaultValue="casal">
-          <option value="casal">Casal</option>
+          <option value="casal">{familia}</option>
           {members
             .filter((m) => m.id === meuMembroId)
             .map((m) => (

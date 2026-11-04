@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { TrendingDown, TrendingUp } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
 import { todasAsLinhas, unwrap } from "@/lib/consulta";
-import { analisar, mesesDaSerie } from "@/lib/analises";
+import { analisar, mesesDaSerie, serieDaCategoria } from "@/lib/analises";
+import { ehUuid } from "@/lib/form";
 import { rangeDoMes, periodoAtual, hojeSP, mesDaUrl, anoDaUrl } from "@/lib/periodo";
 import { fmtBRL, fmtDataBR, MONTH_NAMES } from "@/lib/format";
 import { AbasExtrato } from "@/components/AbasExtrato";
@@ -27,7 +29,7 @@ export const metadata: Metadata = { title: "Análises" };
 export default async function AnalisesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ mes?: string; ano?: string }>;
+  searchParams: Promise<{ mes?: string; ano?: string; categoria?: string }>;
 }) {
   const ctx = await exigirHousehold();
   const sp = await searchParams;
@@ -76,12 +78,56 @@ export default async function AnalisesPage({
 
   const semDados = linhas.length === 0;
 
+  // Categoria tocada na lista (?categoria=): os 6 meses só dela, das mesmas linhas já lidas. Só vale id de
+  // categoria da família; qualquer outro valor é ignorado e a página fica como sempre.
+  const categoriaId = ehUuid(sp.categoria) && nomeCategoria.has(sp.categoria) ? sp.categoria : null;
+  const daCategoria = categoriaId ? serieDaCategoria(linhas, categoriaId, mes, ano) : null;
+  const noMesCategoria = daCategoria ? daCategoria.serie[daCategoria.serie.length - 1].despesa : 0;
+  // Mês em andamento contra a média de meses inteiros enganaria ("90% abaixo"): aí só os dois valores.
+  const pctDaMedia =
+    daCategoria && daCategoria.media > 0 && ateDia === undefined
+      ? Math.round(((noMesCategoria - daCategoria.media) / daCategoria.media) * 100)
+      : null;
+  const semFiltro = `/lancamentos/analises?mes=${mes}&ano=${ano}`;
+
   return (
     <>
       <PageHead titulo="Extrato">
         <MonthSelector mes={mes} ano={ano} />
       </PageHead>
       <AbasExtrato atual="analises" mes={mes} ano={ano} />
+
+      {daCategoria && categoriaId && !semDados && (
+        // Âncora: o toque vem da lista mais abaixo e, sem ela, o bloco abriria fora da tela. A margem tira o
+        // título de baixo do cabeçalho fixo do desktop. Tom neutro de propósito (Ψ8): é um fato, não uma bronca.
+        <div id="categoria" className="card" style={{ scrollMarginTop: 80 }}>
+          <GraficoMeses
+            serie={daCategoria.serie}
+            mes={mes}
+            ano={ano}
+            titulo={`${nomeCategoria.get(categoriaId)} nos últimos 6 meses`}
+          />
+          {daCategoria.media === 0 ? (
+            <div className="resumo-sub">Sem gastos nesta categoria nestes 6 meses.</div>
+          ) : (
+            <>
+              <div className="resumo-sub">Média dos 6 meses: {fmtBRL(daCategoria.media)} por mês.</div>
+              <div className="resumo-sub">
+                {MONTH_NAMES[mes - 1]}
+                {ateDia !== undefined ? ` até o dia ${ateDia}` : ""}: {fmtBRL(noMesCategoria)}
+                {pctDaMedia === null
+                  ? " (o mês ainda não acabou)."
+                  : pctDaMedia === 0
+                    ? ", na média."
+                    : `, ${Math.abs(pctDaMedia)}% ${pctDaMedia > 0 ? "acima" : "abaixo"} da média.`}
+              </div>
+            </>
+          )}
+          <Link href={semFiltro} className="card-link">
+            Ver todas as categorias
+          </Link>
+        </div>
+      )}
 
       {semDados ? (
         <div className="empty">
@@ -121,19 +167,36 @@ export default async function AnalisesPage({
               <p className="list-meta">Sem despesas neste mês.</p>
             ) : (
               <>
-                {visiveis.map((c) => (
-                  <div key={c.categoria_id} className="bar-row">
-                    <div className="bar-head">
-                      <span className="bar-head-nome">{nomeCategoria.get(c.categoria_id) ?? "Sem categoria"}</span>
-                      <span className="bar-head-valor">
-                        {fmtBRL(c.valor)} <span>· {Math.round(c.pct)}%</span>
-                      </span>
+                {visiveis.map((c) => {
+                  const nome = nomeCategoria.get(c.categoria_id);
+                  const conteudo = (
+                    <>
+                      <div className="bar-head">
+                        <span className="bar-head-nome">{nome ?? "Sem categoria"}</span>
+                        <span className="bar-head-valor">
+                          {fmtBRL(c.valor)} <span>· {Math.round(c.pct)}%</span>
+                        </span>
+                      </div>
+                      <div className="budget-bar">
+                        <div className="budget-fill casal" style={{ width: `${c.pct.toFixed(0)}%` }} />
+                      </div>
+                    </>
+                  );
+                  // Tocar na categoria abre os 6 meses só dela no topo. Sem categoria conhecida não há o que abrir.
+                  return nome ? (
+                    <Link
+                      key={c.categoria_id}
+                      href={`${semFiltro}&categoria=${c.categoria_id}#categoria`}
+                      className="bar-row"
+                    >
+                      {conteudo}
+                    </Link>
+                  ) : (
+                    <div key={c.categoria_id} className="bar-row">
+                      {conteudo}
                     </div>
-                    <div className="budget-bar">
-                      <div className="budget-fill casal" style={{ width: `${c.pct.toFixed(0)}%` }} />
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
                 {resto.length > 0 && (
                   <p className="list-meta">
                     e mais {resto.length} categoria(s): {fmtBRL(restoValor)}

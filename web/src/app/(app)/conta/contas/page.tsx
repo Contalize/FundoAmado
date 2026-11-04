@@ -20,7 +20,7 @@ export default async function ContasPage() {
 
   const ativas = contas.filter((c) => !c.arquivada);
   const arquivadas = contas.filter((c) => c.arquivada);
-  const escopo = (c: (typeof contas)[number]) => (c.resp_type === "casal" ? "Casal" : "Só minha");
+  const escopo = (c: (typeof contas)[number]) => (c.resp_type === "casal" ? ctx.householdName : "Só minha");
 
   return (
     <>
@@ -77,10 +77,10 @@ export default async function ContasPage() {
                   </label>
                   <select id="conta-escopo" name="escopo" className="form-control" defaultValue="member">
                     <option value="member">Só minha</option>
-                    <option value="casal">Do casal</option>
+                    <option value="casal">{ctx.householdName}</option>
                   </select>
                   <p className="form-hint">
-                    Conta do casal os dois veem e só recebe lançamentos do casal; a sua, só você vê. Depois de criada, isto
+                    Conta da família todos veem e só recebe lançamentos da família; a sua, só você vê. Depois de criada, isto
                     não muda.
                   </p>
                 </div>

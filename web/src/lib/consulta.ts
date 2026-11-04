@@ -1,6 +1,7 @@
 import type { PostgrestError } from "@supabase/supabase-js";
 import type { createClient } from "@/lib/supabase/server";
 import type { Conta } from "@/lib/supabase/types";
+import { janelaDoHistorico, type LancamentoDeFixo } from "@/lib/fixos";
 
 // Leitura de página: uma falha do banco (tabela/coluna ainda não existe, RLS, rede) não pode
 // virar "R$ 0,00" ou "nenhum item" como se fosse dado real. unwrap() quebra a página — o
@@ -38,6 +39,26 @@ export async function carregarContas(
   const saldoPorConta = new Map(linhasDeSaldo.map((s) => [s.conta_id, Number(s.saldo)]));
   const contas = unwrap(lista).map((c) => ({ ...c, saldo: saldoPorConta.get(c.id) ?? c.saldo_inicial }));
   return { disponivel: true, contas };
+}
+
+// Últimos lançamentos dos fixos de `alvos` (cada um na janela de janelaDoHistorico), numa consulta só e só com o
+// que valorDoProximo usa. Sem alvo, nem consulta.
+export async function historicoDosFixos(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  householdId: string,
+  alvos: { recorrente_id: string | null; data: string }[],
+): Promise<{ data: LancamentoDeFixo[] | null; error: PostgrestError | null }> {
+  const ids = [...new Set(alvos.map((a) => a.recorrente_id))].filter((id): id is string => !!id);
+  if (!ids.length) return { data: [], error: null };
+  const datas = alvos.map((a) => a.data).sort();
+  return await supabase
+    .from("lancamentos")
+    .select("recorrente_id, valor, data")
+    .eq("household_id", householdId)
+    .in("recorrente_id", ids)
+    .gte("data", janelaDoHistorico(datas[0]).desde)
+    .lt("data", janelaDoHistorico(datas[datas.length - 1]).ate)
+    .returns<LancamentoDeFixo[]>();
 }
 
 // O banco devolve no máximo ~1000 linhas por consulta e corta o resto em silêncio: para somar

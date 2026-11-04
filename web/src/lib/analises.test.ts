@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analisar, mesesDaSerie, serieMensal } from "./analises";
+import { analisar, mesesDaSerie, serieDaCategoria, serieMensal } from "./analises";
 
 describe("mesesDaSerie", () => {
   it("devolve os n meses terminando no atual, do mais antigo ao mais novo", () => {
@@ -58,6 +58,37 @@ describe("serieMensal", () => {
       { mes: 1, ano: 2026, despesa: 0, receita: 0 },
       { mes: 2, ano: 2026, despesa: 0, receita: 0 },
     ]);
+  });
+});
+
+describe("serieDaCategoria", () => {
+  const lancamentos = [
+    L("2026-08-05", 300, "luz"),
+    L("2026-08-20", 900, "mercado"), // outra categoria: fica de fora
+    L("2026-10-05", 360, "luz"),
+    L("2026-10-06", 50, "luz", "Receita"), // receita na categoria (ex.: estorno, resgate) não é gasto
+    L("2026-01-05", 999, "luz"), // fora da janela
+  ];
+
+  it("soma só a categoria pedida, mês a mês, e mês sem gasto fica 0", () => {
+    const { serie } = serieDaCategoria(lancamentos, "luz", 10, 2026, 3);
+    expect(serie).toEqual([
+      { mes: 8, ano: 2026, despesa: 300, receita: 0 },
+      { mes: 9, ano: 2026, despesa: 0, receita: 0 },
+      { mes: 10, ano: 2026, despesa: 360, receita: 0 },
+    ]);
+  });
+
+  it("a média é a dos n meses mostrados, contando os meses sem gasto", () => {
+    expect(serieDaCategoria(lancamentos, "luz", 10, 2026, 3).media).toBeCloseTo(220, 5);
+    expect(serieDaCategoria(lancamentos, "luz", 10, 2026).serie).toHaveLength(6);
+    expect(serieDaCategoria(lancamentos, "luz", 10, 2026).media).toBeCloseTo(110, 5);
+  });
+
+  it("categoria sem gasto na janela: tudo zero e média zero", () => {
+    const r = serieDaCategoria(lancamentos, "agua", 10, 2026);
+    expect(r.serie.every((m) => m.despesa === 0)).toBe(true);
+    expect(r.media).toBe(0);
   });
 });
 

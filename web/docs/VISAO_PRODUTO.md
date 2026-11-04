@@ -517,8 +517,10 @@ Cada fase só começa com a anterior em uso real. Numeração de migrations: ver
   feito por um pelo outro, e conta A Pagar. **Decidido (reabre P4 de 03/11):** a divisão sai do ar e volta com
   `pago_por` preenchido sozinho, **percentual combinado** por membro (padrão: partes iguais) e acertos. O leitor de
   cupom e o link da divisão saíram da tela; os arquivos da outra ferramenta ficaram no disco, sem uso.
-  Ganhos sem migration na fila: projeto com Pago × A pagar separados; fixo de valor variável entra com o último
-  valor; série de 6 meses por categoria; "Casal" → nome da família.
+  Ganhos sem migration: **feitos** (04/11) o fixo que já variou entra com o último valor e o aviso "confira na
+  conta" (no débito automático o aviso fica só na aba Fixos), a série de 6 meses por categoria em Análises e o
+  nome da família no lugar de "Casal" (falta `projetos/page.tsx`, com mudanças da outra ferramenta). **Na fila:**
+  projeto com Pago × A pagar separados.
 
 ### Ainda em aberto
 
