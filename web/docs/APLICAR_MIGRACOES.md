@@ -1,4 +1,4 @@
-# Roteiro de bolso: aplicar as migrações 0016, 0017 e 0018
+# Roteiro de bolso: aplicar as migrações 0016 a 0020
 
 Para o Afonso. Preparado em 03/11/2026 sobre o commit `4d4372d` (as três migrações exatamente como estão hoje no repositório).
 Tempo: uns 45 minutos com calma. As migrações em si levam menos de 1 segundo cada (no teste local com 37 lançamentos: 19, 17 e 5 milissegundos).
@@ -118,6 +118,8 @@ select c.conname as nome_real, c.conrelid::regclass::text as tabela, c.confrelid
 Para ver todas as chaves do banco (e não só as sobradas), o Claude tem as consultas Q1 e Q2 em `web/supabase/verificacoes/consultas_banco_real.sql`. A Q2 só confere os nomes esperados (não mostra o nome real de uma chave renomeada); por isso a consulta acima é a que deve ser rodada primeiro.
 
 **Depois da 0018: a 0019** (`0019_aceite_dos_termos.sql`, de 03/11). Mesmo jeito: arquivo inteiro, Run, "Success. No rows returned". Ela cria a tabela onde fica a prova do aceite dos Termos de Uso e da Política de Privacidade. Se pular a 0018, ela para com *"A 0019 vem depois da 0016, 0017 e 0018"*. Se terminar com erro do autoteste (*"registrar_aceite ficou…"* ou *"termos_aceites ficou…"*), nada foi criado: pare e chame o Claude. O `verificacao.sql` continua dando **51 de 51** depois dela (testado no Postgres local).
+
+**Depois da 0019: a 0020** (`0020_divisao_da_casa.sql`, de 04/11; é a que liga a Divisão da casa). Antes, rode `web/supabase/verificacoes/antes_da_0020.sql` (só lê): o bloco 1 tem de mostrar 0010, 0011 e 0016 como `true` e a 0020 como `false`; o bloco 2 tem de voltar vazio. Depois, o mesmo jeito: arquivo inteiro, Run, "Success. No rows returned". Se ela parar com *"A 0020 exige a 0010, a 0011 e a 0016"*, falta uma anterior. Se terminar com erro do autoteste (*"definir_partes ficou…"* ou *"Privilégio a mais…"*), nada foi criado: pare e chame o Claude. **O app novo (branch `mercado-e-divisao`) só pode ir ao ar depois dela:** ele grava "quem pagou" em todo lançamento.
 
 ---
 
