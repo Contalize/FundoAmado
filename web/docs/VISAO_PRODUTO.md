@@ -477,7 +477,8 @@ Cada fase só começa com a anterior em uso real. Numeração de migrations: ver
 3. **Cerimônias além da católica e da civil:** quais mapear primeiro (evangélica, judaica, matriz africana, laica)?
 4. **Pós-casamento** e **pós-compra do imóvel** (mudança, documentos): pesquisar agora ou depois?
 5. **Região do Supabase** e demais fornecedores: confirmar (L2).
-6. **Nome/CNPJ e e-mail de privacidade** que aparecerão na Política (precisa de quem vai ser o controlador).
+6. **E-mail de privacidade** que aparecerá na Política. (Controlador decidido em 04/11/2026: Afonso Franco, pessoa
+   física, com domicílio em São Paulo/SP; o foro dos Termos continua o domicílio do usuário, pelo CDC.)
 
 ---
 

@@ -9,9 +9,10 @@ export const TERMOS_VERSAO = "2026-11-03";
 export const TERMOS_DATA = "3 de novembro de 2026";
 export const ACEITE_PATH = "/aceitar-termos";
 
-// Quem responde pelos dados (controlador) e o canal para pedidos do titular. Decisão do dono (VISAO_PRODUTO §6,
-// "em aberto" 6): até lá, as páginas mostram o marcador. Revisar os textos com advogado antes de abrir ao público.
-export const CONTROLADOR = "[A DEFINIR: nome ou razão social e CPF/CNPJ do responsável]";
+// Quem responde pelos dados (controlador) e o canal para pedidos do titular. Controlador decidido pelo dono em
+// 04/11/2026; o e-mail ainda é decisão dele (VISAO_PRODUTO §6, "em aberto" 6) e a página mostra o marcador até lá.
+// Revisar os textos com advogado antes de abrir ao público.
+export const CONTROLADOR = "Afonso Franco, pessoa física, com domicílio em São Paulo/SP";
 export const EMAIL_PRIVACIDADE = "[A DEFINIR: e-mail para assuntos de privacidade]";
 
 export function aceitouTermosVigentes(metadados: unknown): boolean {
