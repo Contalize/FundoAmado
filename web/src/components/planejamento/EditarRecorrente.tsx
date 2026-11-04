@@ -1,15 +1,16 @@
 import { ActionForm } from "@/components/ActionForm";
 import { editarRecorrente } from "@/app/(app)/orcamento/actions";
-import type { Categoria, FormaPagamento, Recorrente } from "@/lib/supabase/types";
+import type { Categoria, FormaPagamento, HouseholdMember, Recorrente } from "@/lib/supabase/types";
 
 interface Props {
   r: Recorrente;
   categorias: Categoria[];
   formas: FormaPagamento[];
+  members: HouseholdMember[];
 }
 
 // O responsável não é editável (exclua e recadastre). A divisão do casal não é perguntada: segue a que já estava gravada.
-export function EditarRecorrente({ r, categorias, formas }: Props) {
+export function EditarRecorrente({ r, categorias, formas, members }: Props) {
   const p = `rec-${r.id}`;
   return (
     <details style={{ marginTop: 12 }}>
@@ -103,6 +104,22 @@ export function EditarRecorrente({ r, categorias, formas }: Props) {
           </select>
         </div>
         {r.resp_type === "casal" && <input type="hidden" name="splitPct" value={r.split_pct ?? 50} />}
+        {/* Só no fixo do casal; sem pagador gravado fica "Não definido" (nada é atribuído sozinho). */}
+        {r.resp_type === "casal" && members.length > 1 && (
+          <div className="form-group">
+            <label className="form-label" htmlFor={`${p}-pago-por`}>
+              Quem paga
+            </label>
+            <select id={`${p}-pago-por`} name="pago_por" defaultValue={r.pago_por ?? ""} className="form-control">
+              {members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.profiles?.display_name ?? "—"}
+                </option>
+              ))}
+              <option value="">Não definido</option>
+            </select>
+          </div>
+        )}
         <div className="form-group">
           <label className="form-label" htmlFor={`${p}-conta`}>
             Conta <span>(opcional)</span>

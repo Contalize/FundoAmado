@@ -7,6 +7,7 @@ const estado = vi.hoisted(() => ({
   tabelas: {} as Record<string, { data?: unknown; error?: Erro | null }>,
   insertErros: [] as (Erro | null)[], // um por insert, na ordem
   inserts: [] as { tabela: string; linha: Record<string, unknown> }[],
+  updates: [] as { tabela: string; linha: Record<string, unknown> }[],
   excluidos: [] as { id: string; opcoes: unknown }[],
 }));
 
@@ -22,6 +23,7 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     from: (tabela: string) => {
       let ehInsert = false;
+      let ehUpdate = false;
       let linha: Record<string, unknown> = {};
       const proxy: unknown = new Proxy(() => {}, {
         get(_, prop: string) {
@@ -31,12 +33,23 @@ vi.mock("@/lib/supabase/server", () => ({
                 estado.inserts.push({ tabela, linha });
                 return Promise.resolve({ data: null, error: estado.insertErros.shift() ?? null }).then(ok, ko);
               }
+              if (ehUpdate) {
+                estado.updates.push({ tabela, linha });
+                return Promise.resolve({ data: null, error: null }).then(ok, ko);
+              }
               return Promise.resolve({ error: null, data: [], ...(estado.tabelas[tabela] ?? {}) }).then(ok, ko);
             };
           }
           if (prop === "insert") {
             return (l: Record<string, unknown>) => {
               ehInsert = true;
+              linha = l;
+              return proxy;
+            };
+          }
+          if (prop === "update") {
+            return (l: Record<string, unknown>) => {
+              ehUpdate = true;
               linha = l;
               return proxy;
             };
@@ -53,13 +66,14 @@ import {
   criarProvisao,
   criarRecorrente,
   desfazerFixoDoMes,
+  editarRecorrente,
   excluirProvisao,
   excluirRecorrente,
   lancarFixosSozinhos,
   lancarTodosRecorrentes,
 } from "./actions";
 
-const ctx = { userId: "u1", householdId: "h1", memberId: "m1", members: [] };
+const ctx = { userId: "u1", householdId: "h1", memberId: "m1", members: [{ id: "m1" }, { id: "m2" }] };
 const ausente: Erro = { code: "PGRST205", message: "Could not find the table 'public.recorrentes_pulados'" };
 
 const fixo = (
@@ -98,6 +112,7 @@ beforeEach(() => {
   estado.tabelas = {};
   estado.insertErros = [];
   estado.inserts = [];
+  estado.updates = [];
   estado.excluidos = [];
 });
 
@@ -171,6 +186,14 @@ describe("lancarFixosSozinhos", () => {
     expect(estado.inserts).toHaveLength(2);
   });
 
+  it("o lançamento leva o pagador do fixo; fixo sem pagador não ganha quem abriu o app", async () => {
+    estado.tabelas.recorrentes = { data: [fixo("a", 15, "Boleto", { pago_por: "m2" }), fixo("e", 16, "Boleto", { pago_por: null })] };
+    await lancarFixosSozinhos();
+    const porId = Object.fromEntries(estado.inserts.map((i) => [i.linha.recorrente_id as string, i.linha]));
+    expect(porId.a).toMatchObject({ pago_por: "m2" });
+    expect(porId.e).not.toHaveProperty("pago_por");
+  });
+
   it("um fixo que falha não trava os outros: o lote segue e o erro é devolvido no fim", async () => {
     estado.tabelas.recorrentes = { data: [fixo("a", 15, "Boleto"), fixo("e", 16, "Boleto"), fixo("g", 17, "Boleto")] };
     estado.insertErros = [{ code: "XX000", message: "queda" }];
@@ -237,6 +260,70 @@ describe("criarRecorrente", () => {
     estado.tabelas.formas_pagamento = { data: { id: F } };
     expect((await criarRecorrente(form(C, F))).error).toBeNull();
     expect(estado.inserts.map((i) => i.tabela)).toEqual(["recorrentes"]);
+  });
+
+  it("quem paga: sem o campo, quem cadastra; com ele, o escolhido; individual, ninguém", async () => {
+    estado.tabelas.categorias = { data: { id: C } };
+    estado.tabelas.formas_pagamento = { data: { id: F } };
+    await criarRecorrente(form(C, F));
+    expect(estado.inserts[0].linha).toMatchObject({ household_id: "h1", resp_type: "casal", pago_por: "m1" });
+
+    const outro = form(C, F);
+    outro.set("pago_por", "m2");
+    await criarRecorrente(outro);
+    expect(estado.inserts[1].linha).toMatchObject({ pago_por: "m2" });
+
+    const ninguem = form(C, F);
+    ninguem.set("pago_por", "");
+    await criarRecorrente(ninguem);
+    expect(estado.inserts[2].linha).toMatchObject({ pago_por: null });
+
+    const individual = form(C, F);
+    individual.set("resp", "m1");
+    individual.set("pago_por", "m2");
+    await criarRecorrente(individual);
+    expect(estado.inserts[3].linha).toMatchObject({ resp_type: "member", pago_por: null });
+  });
+
+  it("quem paga de fora da família: falha sem gravar", async () => {
+    estado.tabelas.categorias = { data: { id: C } };
+    estado.tabelas.formas_pagamento = { data: { id: F } };
+    const f = form(C, F);
+    f.set("pago_por", "m9");
+    expect((await criarRecorrente(f)).error).toBe("Quem pagou não é da família.");
+    expect(estado.inserts).toEqual([]);
+  });
+});
+
+describe("editarRecorrente: quem paga", () => {
+  const ID = "11111111-1111-4111-8111-111111111111";
+  const C = "22222222-2222-4222-8222-222222222222";
+  const F = "33333333-3333-4333-8333-333333333333";
+  const form = (extra: Record<string, string> = {}) => {
+    const f = new FormData();
+    const campos = { descricao: "Aluguel", valor: "1500", dia: "5", categoriaId: C, formaPagamentoId: F, splitPct: "50", ...extra };
+    for (const [k, v] of Object.entries(campos)) f.set(k, v);
+    return f;
+  };
+  beforeEach(() => {
+    estado.tabelas.categorias = { data: { id: C } };
+    estado.tabelas.formas_pagamento = { data: { id: F } };
+  });
+
+  it("sem o campo não mexe; com ele troca ou tira", async () => {
+    await editarRecorrente(ID, form());
+    expect(estado.updates[0].linha).not.toHaveProperty("pago_por");
+
+    await editarRecorrente(ID, form({ pago_por: "m2" }));
+    expect(estado.updates[1].linha).toMatchObject({ pago_por: "m2" });
+
+    await editarRecorrente(ID, form({ pago_por: "" }));
+    expect(estado.updates[2].linha).toMatchObject({ pago_por: null });
+  });
+
+  it("de fora da família: falha sem gravar", async () => {
+    expect((await editarRecorrente(ID, form({ pago_por: "m9" }))).error).toBe("Quem pagou não é da família.");
+    expect(estado.updates).toEqual([]);
   });
 });
 

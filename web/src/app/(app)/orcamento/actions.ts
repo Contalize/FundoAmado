@@ -10,6 +10,7 @@ import { ehUuid, numero, opcional, porcentagem, texto } from "@/lib/form";
 import { escolherFixosParaLancar, fixoEhDoUsuario, fixosJaCobertos } from "@/lib/fixos";
 import { hojeSP, rangeDoMes } from "@/lib/periodo";
 import { dataNaFaixa, statusDaFixa } from "@/lib/lancamentos";
+import { resolverPagador } from "@/lib/pagador";
 import type { Recorrente } from "@/lib/supabase/types";
 import { excluirLancamento } from "../lancamentos/actions";
 
@@ -106,6 +107,15 @@ export async function criarRecorrente(formData: FormData): Promise<ActionResult>
     const formaPagamentoId = texto(formData, "formaPagamentoId");
     const conta = opcional(formData, "conta");
     if (!resp) return falha("Responsável inválido.");
+    // Sem o campo ("Tornar fixo"), quem cadastra é quem paga; fixo individual não tem pagador.
+    const pagador = resolverPagador({
+      campo: formData.get("pago_por"),
+      respType: resp.resp_type,
+      tipo: "Despesa",
+      membros: ctx.members,
+      padrao: ctx.memberId,
+    });
+    if (!pagador.ok) return falha(pagador.erro);
     if (!descricao || !categoriaId || !formaPagamentoId) return falha("Preencha todos os campos.");
     // Os mesmos limites do banco (migration 0018).
     if (descricao.length > 200) return falha("A descrição pode ter até 200 caracteres.");
@@ -124,6 +134,7 @@ export async function criarRecorrente(formData: FormData): Promise<ActionResult>
       dia_vencimento: dia,
       conta,
       ...resp,
+      pago_por: pagador.valor ?? null,
     });
     if (error) return falha(msgErro(error, "Não foi possível criar o fixo."));
     revalidarPlanejamento();
@@ -142,6 +153,15 @@ export async function editarRecorrente(id: string, formData: FormData): Promise<
     const formaPagamentoId = texto(formData, "formaPagamentoId");
     const conta = opcional(formData, "conta");
     if (!split) return falha("Divisão inválida.");
+    // O responsável não muda na edição: só o fixo do casal manda splitPct (e "Quem paga"). Campo ausente = não mexe.
+    const pagador = resolverPagador({
+      campo: formData.get("pago_por"),
+      respType: formData.has("splitPct") ? "casal" : "member",
+      tipo: "Despesa",
+      membros: ctx.members,
+      padrao: undefined,
+    });
+    if (!pagador.ok) return falha(pagador.erro);
     if (!descricao || !categoriaId || !formaPagamentoId) return falha("Preencha todos os campos.");
     // Os mesmos limites do banco (migration 0018).
     if (descricao.length > 200) return falha("A descrição pode ter até 200 caracteres.");
@@ -161,6 +181,7 @@ export async function editarRecorrente(id: string, formData: FormData): Promise<
         dia_vencimento: dia,
         conta,
         ...split,
+        ...(pagador.valor !== undefined ? { pago_por: pagador.valor } : {}),
       })
       .eq("id", id)
       .eq("household_id", ctx.householdId);
@@ -241,6 +262,8 @@ function linhaLancamento(ctx: HouseholdContext, rec: RecorrenteComForma, mes: nu
     resp_type: rec.resp_type,
     resp_member_id: rec.resp_member_id,
     split_pct: rec.split_pct,
+    // Quem paga o fixo paga o lançamento; fixo sem pagador gera lançamento sem pagador (nunca "quem abriu o app").
+    ...(rec.pago_por ? { pago_por: rec.pago_por } : {}),
     valor: rec.valor,
     conta: rec.conta,
     data_pagamento: data,

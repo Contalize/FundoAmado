@@ -354,6 +354,7 @@ async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) 
                 r={r}
                 categorias={categorias}
                 formas={formas}
+                members={ctx.members}
               />
             </div>
           );
@@ -433,6 +434,22 @@ async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) 
             </select>
           </div>
           <RespFields members={ctx.members} meuMembroId={ctx.memberId} />
+          {/* Começa com quem cadastra; a action ignora num fixo individual (que não tem pagador). */}
+          {ctx.members.length > 1 && (
+            <div className="form-group">
+              <label className="form-label" htmlFor="rec-pago-por">
+                Quem paga <span>(fixo do casal)</span>
+              </label>
+              <select id="rec-pago-por" name="pago_por" className="form-control" defaultValue={ctx.memberId}>
+                {ctx.members.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.profiles?.display_name ?? "—"}
+                  </option>
+                ))}
+                <option value="">Não definido</option>
+              </select>
+            </div>
+          )}
           <div className="form-group">
             <label className="form-label" htmlFor="rec-conta">
               Conta <span>(opcional)</span>

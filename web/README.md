@@ -216,6 +216,13 @@ Cada item abaixo diz se precisa de migration; as que faltam o app avisa na próp
   auditoria_sem_alterar;` → `delete from public.auditoria where household_id = '<uuid>';` → `alter table
   public.auditoria enable always trigger auditoria_sem_alterar;`. Isso apaga o histórico para sempre;
   guarde uma cópia antes se houver obrigação de retenção.
+- **Mercado (04/11):** vários itens de uma vez ("leite, pão, ovos" ou lista colada) num insert só; preço editado
+  no ⋯ do item; "no carrinho" recolhido; orçamento numa faixa; "Pode estar acabando" pelo ritmo de compra
+  (`itensAcabando`); durante a compra as sugestões recolhem e a tela não apaga (Screen Wake Lock).
+- **Divisão da casa** (`/lancamentos/divisao`, aba "Divisão"; **exige a 0020**): `pago_por` preenchido sozinho
+  (quem lança, o "quem paga" do fixo, quem importa, quem fecha a compra), parte combinada por pessoa (padrão:
+  partes iguais; muda pela RPC `definir_partes`), acertos e saldo acumulado. Entram só despesas do casal pagas,
+  com pagador, fora Investimento (`src/lib/divisao.ts`); o que está sem pagador aparece à parte.
 
 ## Identidade visual (FundoAmado)
 
@@ -270,6 +277,7 @@ e-mail — fases seguintes do roteiro.
    17. `0017_integridade_e_autoria.sql` (exige a 0011; categoria e forma de pagamento têm de ser da mesma família do registro; `created_by` passa a ser exigido)
    18. `0018_limites_de_texto_e_datas.sql` (limites de tamanho de texto, datas de 2000 a 2100 e parcelas de 1 a 48; aborta sozinha se algum dado existente violar)
    19. `0019_aceite_dos_termos.sql` (exige a 0018; prova do aceite dos Termos e da Política: tabela `termos_aceites` sem escrita direta, gravada só pela função `registrar_aceite` com a hora do banco. O app funciona antes dela, só sem a prova)
+   20. `0020_divisao_da_casa.sql` (exige 0010, 0011 e 0016; `pago_por` em lançamentos e fixos, `parte_pct` por membro gravado só por `definir_partes`, tabela `acertos`. **O app depois dela grava `pago_por`: aplique antes de publicar o código**)
 
    As 0016 a 0018 são de **segurança** (`docs/SEGURANCA.md`): aplique na ordem, uma por vez. Passo a passo para quem
    não é DBA em [`docs/APLICAR_MIGRACOES.md`](docs/APLICAR_MIGRACOES.md); confira antes e depois com
@@ -333,7 +341,8 @@ select
   exists (select 1 from pg_constraint
            where conname = 'lancamentos_categoria_familia_fk')                 as "0017 integridade e autoria",
   exists (select 1 from pg_constraint
-           where conname = 'lancamentos_textos_ck')                            as "0018 limites de texto";
+           where conname = 'lancamentos_textos_ck')                            as "0018 limites de texto",
+  to_regclass('public.acertos') is not null                                    as "0020 divisão da casa";
 ```
 
 ## Aplicar uma migration nova (staging → banco real)

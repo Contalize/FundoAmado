@@ -161,6 +161,16 @@ describe("importarLancamentos", () => {
     expect(upserts()[0].arg).toEqual([expect.objectContaining({ split_pct: 100 })]);
   });
 
+  it("quem pagou: quem importa, só na despesa do casal (individual e receita ficam sem)", async () => {
+    const linhas = [linha(1), linha(2, { tipo: "Receita", categoriaId: CAT_RECEITA })];
+    await importarLancamentos(entrada(linhas, { respType: "casal" }));
+    expect((upserts()[0].arg as Record<string, unknown>[]).map((r) => r.pago_por)).toEqual(["m1", null]);
+
+    estado.chamadas = [];
+    await importarLancamentos(entrada(linhas));
+    expect((upserts()[0].arg as Record<string, unknown>[]).map((r) => r.pago_por)).toEqual([null, null]);
+  });
+
   it("o que já foi importado (mesma chave) é pulado e contado", async () => {
     estado.existentes = new Set(["csv:chave-1", "csv:chave-2"]);
     const r = await importarLancamentos(entrada([linha(1), linha(2), linha(3)]));

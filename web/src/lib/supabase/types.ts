@@ -43,6 +43,8 @@ export interface Lancamento {
   resp_type: ResponsavelTipo;
   resp_member_id: string | null;
   split_pct: number | null;
+  // Quem pagou (0020): membro da família; só em linha do casal; nulo = sem pagador (fora da divisão).
+  pago_por?: string | null;
   valor: number;
   conta: string | null;
   obs: string | null;
@@ -81,8 +83,22 @@ export interface Recorrente {
   resp_type: ResponsavelTipo;
   resp_member_id: string | null;
   split_pct: number | null;
+  // Quem paga (0020): membro da família; só em fixo do casal; nulo = não definido.
+  pago_por?: string | null;
   conta: string | null;
   ativo: boolean;
+}
+
+// ── Divisão da casa (0020) ──────────────────────────────────────
+export interface Acerto {
+  id: string;
+  household_id: string;
+  de_membro: string;
+  para_membro: string;
+  valor: number;
+  data: string;
+  created_by: string;
+  created_at: string;
 }
 
 export interface Provisao {

@@ -45,6 +45,19 @@ describe("camposAlterados", () => {
   });
 });
 
+describe("divisão da casa (0020)", () => {
+  it("acerto, quem pagou (só o nome do campo: é uma referência) e a parte de cada um", () => {
+    expect(descreverEvento({ tabela: "acertos", acao: "INSERT", titulo: null })).toBe("Criou acerto");
+    expect(
+      camposAlterados({
+        acao: "UPDATE",
+        antes: { pago_por: null, parte_pct: 50 },
+        depois: { pago_por: "22222222-2222-4222-8222-222222222222", parte_pct: 60 },
+      }),
+    ).toEqual(["quem pagou", "parte na divisão: 50 → 60"]);
+  });
+});
+
 describe("camposAlterados: comprovante", () => {
   it("mostra só que o comprovante mudou, sem o caminho do arquivo", () => {
     expect(camposAlterados({ acao: "UPDATE", antes: { anexo_path: null }, depois: { anexo_path: "h/l/arq.jpg" } })).toEqual([

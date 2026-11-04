@@ -101,9 +101,9 @@ export function LancamentoForm({
 
   const [tipo, setTipo] = useState<TipoLancamento>(base?.tipo ?? "Despesa");
   const [respType, setRespType] = useState<ResponsavelTipo>(base?.resp_type ?? (inicial ? "casal" : "member"));
-  // A divisão do casal não alimenta nenhum número do app (não existe "quem pagou"): não se pergunta. Ela segue no
-  // envio porque o banco a exige em todo gasto do casal: novo = 50/50 (100 se estiver sozinho na família); numa
-  // edição, o que já estava gravado.
+  // A divisão do casal não alimenta nenhum número do app (a Divisão da casa usa a parte combinada de cada um): não se
+  // pergunta. Ela segue no envio porque o banco a exige em todo gasto do casal: novo = 50/50 (100 se estiver sozinho na
+  // família); numa edição, o que já estava gravado.
   const splitPct = lancamento?.split_pct ?? (members.length > 1 ? 50 : 100);
   // Forma de pagamento nunca é "a primeira da lista": ou vem da edição, ou é a última que este
   // dispositivo usou num lançamento novo (destacada no campo, pra ninguém gravar sem perceber),
@@ -131,6 +131,9 @@ export function LancamentoForm({
   const [categoriaId, setCategoriaId] = useState(base?.categoria_id ?? inicial?.categoriaId ?? "");
   const [projetoEscolhido, setProjetoEscolhido] = useState(base?.projeto_id ?? "");
   const [contaEscolhida, setContaEscolhida] = useState(base?.conta_id ?? "");
+  // Quem pagou (0020): novo, repetir e fechar a compra começam com quem está lançando (troca em um toque); na
+  // edição vale o gravado, e sem pagador fica "Não informado" (o app não atribui sozinho a quem não pagou).
+  const [pagoPor, setPagoPor] = useState(lancamento ? (lancamento.pago_por ?? "") : meuMembroId);
   const [semCategoria, setSemCategoria] = useState(false);
   const [semForma, setSemForma] = useState(false);
   // Sugestão pela descrição só vale enquanto ninguém escolheu a categoria à mão (ao editar, a
@@ -182,6 +185,14 @@ export function LancamentoForm({
   // Conta que este usuário não enxerga (a pessoal do outro, num lançamento do casal): o campo nem aparece
   // nem vai no envio, para salvar a edição não desfazer o vínculo sem ninguém ter visto.
   const contaInvisivel = !!lancamento?.conta_id && !contas.some((c) => c.id === lancamento.conta_id);
+  // Só a despesa do casal entra na divisão; sozinho na família não há o que perguntar. Sem o campo no envio, a
+  // action decide: individual ou receita fica sem pagador; num novo, quem lança; numa edição, não mexe.
+  const perguntaPagador = tipo === "Despesa" && respType === "casal" && members.length > 1;
+  const opcoesPagador = [
+    ...members.map((m) => ({ id: m.id, nome: m.profiles?.display_name ?? "—" })),
+    { id: "", nome: "Não informado" },
+  ];
+  const nomePagador = pagoPor ? opcoesPagador.find((o) => o.id === pagoPor)?.nome : undefined;
   const erro = semCategoria
     ? "Selecione uma categoria."
     : semForma
@@ -192,6 +203,7 @@ export function LancamentoForm({
   const resumo = [
     !data ? "Sem data" : data === hojeSP() ? "Hoje" : fmtDataBR(data),
     ...(parcelado ? [] : [statusPagamento]),
+    ...(perguntaPagador && nomePagador ? [`Pago por ${nomePagador}`] : []),
   ].join(" · ");
 
   function escolherTipo(novo: TipoLancamento) {
@@ -610,6 +622,14 @@ export function LancamentoForm({
                   <Clock size={18} aria-hidden /> A pagar
                 </button>
               </div>
+            </div>
+          )}
+
+          {perguntaPagador && (
+            <div className="form-group">
+              <label className="form-label">Quem pagou</label>
+              <Chips rotulo="Quem pagou" opcoes={opcoesPagador} valor={pagoPor} onChange={setPagoPor} />
+              <input type="hidden" name="pago_por" value={pagoPor} />
             </div>
           )}
 

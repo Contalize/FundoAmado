@@ -14,6 +14,8 @@ const estado = vi.hoisted(() => ({
   pulo: null as null | Record<string, unknown>,
   removidos: [] as string[],
   filtrosDelete: [] as [string, unknown][],
+  leituras: {} as Record<string, unknown>, // select por tabela (criar/editar); sem entrada, `lancamento`
+  gravados: [] as { tabela: string; op: string; arg: unknown }[], // insert/update fora de recorrentes_pulados
 }));
 
 vi.mock("@/lib/household", () => ({ getHouseholdContext: async () => estado.ctx }));
@@ -32,27 +34,32 @@ vi.mock("@/lib/supabase/server", () => ({
       }),
     },
     from: (tabela: string) => {
-      let operacao: "select" | "insert" | "delete" = "select";
-      let linha: Record<string, unknown> = {};
+      let operacao: "select" | "insert" | "update" | "delete" = "select";
+      let linha: unknown = {};
       const proxy: unknown = new Proxy(() => {}, {
         get(_, prop: string) {
           if (prop === "then") {
             return (ok: (v: unknown) => unknown, ko: (e: unknown) => unknown) => {
-              if (operacao === "insert") {
+              if (operacao === "insert" && tabela === "recorrentes_pulados") {
                 estado.eventos.push("pulo");
-                estado.pulo = linha;
+                estado.pulo = linha as Record<string, unknown>;
                 return Promise.resolve({ data: null, error: estado.erroPulo }).then(ok, ko);
+              }
+              if (operacao === "insert" || operacao === "update") {
+                estado.gravados.push({ tabela, op: operacao, arg: linha });
+                return Promise.resolve({ data: null, error: null }).then(ok, ko);
               }
               if (operacao === "delete") {
                 estado.eventos.push("excluir");
                 return Promise.resolve({ data: estado.apagados, error: estado.erroDelete }).then(ok, ko);
               }
-              return Promise.resolve({ data: estado.lancamento, error: estado.erroLeitura }).then(ok, ko);
+              const dados = tabela in estado.leituras ? estado.leituras[tabela] : estado.lancamento;
+              return Promise.resolve({ data: dados, error: estado.erroLeitura }).then(ok, ko);
             };
           }
-          if (prop === "insert") {
-            return (l: Record<string, unknown>) => {
-              operacao = "insert";
+          if (prop === "insert" || prop === "update") {
+            return (l: unknown) => {
+              operacao = prop;
               linha = l;
               return proxy;
             };
@@ -77,10 +84,10 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-import { excluirLancamento } from "./actions";
+import { criarLancamento, editarLancamento, excluirLancamento } from "./actions";
 
 const ID = "11111111-1111-4111-8111-111111111111";
-const ctx = { userId: "u1", householdId: "h1", memberId: "m1", members: [] };
+const ctx = { userId: "u1", householdId: "h1", memberId: "m1", members: [{ id: "m1" }, { id: "m2" }] };
 const ausente: Erro = { code: "PGRST205", message: "Could not find the table 'public.recorrentes_pulados'" };
 
 beforeEach(() => {
@@ -95,6 +102,8 @@ beforeEach(() => {
   estado.pulo = null;
   estado.removidos = [];
   estado.filtrosDelete = [];
+  estado.leituras = {};
+  estado.gravados = [];
 });
 
 describe("excluirLancamento", () => {
@@ -161,5 +170,100 @@ describe("excluirLancamento", () => {
     expect((await excluirLancamento(ID)).error).toMatch(/sessão/i);
     estado.ctx = ctx;
     expect((await excluirLancamento("nao-e-uuid")).error).toMatch(/sessão/i);
+  });
+});
+
+describe("criarLancamento e editarLancamento: quem pagou", () => {
+  const CAT = "22222222-2222-4222-8222-222222222222";
+  const FORMA = "33333333-3333-4333-8333-333333333333";
+  const form = (campos: Record<string, string> = {}) => {
+    const f = new FormData();
+    const base = {
+      data: "2026-11-04",
+      descricao: "Mercado",
+      categoriaId: CAT,
+      formaPagamentoId: FORMA,
+      tipo: "Despesa",
+      respType: "casal",
+      splitPct: "50",
+      valor: "100",
+      statusPagamento: "Pago",
+    };
+    for (const [k, v] of Object.entries({ ...base, ...campos })) f.set(k, v);
+    return f;
+  };
+  const gravado = () => estado.gravados[0]?.arg as Record<string, unknown>;
+
+  beforeEach(() => {
+    estado.leituras = {
+      categorias: { nivel1: "Despesa Variável" },
+      formas_pagamento: { id: FORMA },
+      lancamentos: { categoria_id: CAT, tipo: "Despesa" },
+    };
+  });
+
+  it("criar sem o campo: quem lança é quem pagou; família e autor do contexto", async () => {
+    await criarLancamento({ error: null }, form({ household_id: "outra", created_by: "outro" }));
+    expect(estado.gravados).toHaveLength(1);
+    expect(estado.gravados[0]).toMatchObject({ tabela: "lancamentos", op: "insert" });
+    expect(gravado()).toMatchObject({ household_id: "h1", created_by: "u1", pago_por: "m1" });
+  });
+
+  it("criar com o outro membro ou com \"não informado\"", async () => {
+    await criarLancamento({ error: null }, form({ pago_por: "m2" }));
+    expect(gravado()).toMatchObject({ pago_por: "m2" });
+
+    estado.gravados = [];
+    await criarLancamento({ error: null }, form({ pago_por: "" }));
+    expect(gravado()).toMatchObject({ pago_por: null });
+  });
+
+  it("criar individual ou receita: sem pagador, mesmo que o formulário mande um", async () => {
+    await criarLancamento({ error: null }, form({ respType: "member", pago_por: "m2" }));
+    expect(gravado()).toMatchObject({ resp_type: "member", pago_por: null });
+
+    estado.gravados = [];
+    estado.leituras.categorias = { nivel1: "Receita" };
+    await criarLancamento({ error: null }, form({ tipo: "Receita", pago_por: "m2" }));
+    expect(gravado()).toMatchObject({ tipo: "Receita", pago_por: null });
+  });
+
+  it("parcelas criadas juntas herdam o mesmo pagador", async () => {
+    await criarLancamento({ error: null }, form({ parcelas: "3", pago_por: "m2" }));
+    const linhas = estado.gravados[0].arg as Record<string, unknown>[];
+    expect(linhas).toHaveLength(3);
+    expect(linhas.map((l) => l.pago_por)).toEqual(["m2", "m2", "m2"]);
+  });
+
+  it("pagador de fora da família: falha sem gravar", async () => {
+    const r = await criarLancamento({ error: null }, form({ pago_por: "m9" }));
+    expect(r.error).toBe("Quem pagou não é da família.");
+    expect(estado.gravados).toEqual([]);
+  });
+
+  it("editar sem o campo não mexe no pagador gravado", async () => {
+    await editarLancamento(ID, { error: null }, form());
+    expect(estado.gravados[0]).toMatchObject({ tabela: "lancamentos", op: "update" });
+    expect(gravado()).not.toHaveProperty("pago_por");
+  });
+
+  it("editar trocando o pagador, ou tirando", async () => {
+    await editarLancamento(ID, { error: null }, form({ pago_por: "m2" }));
+    expect(gravado()).toMatchObject({ pago_por: "m2" });
+
+    estado.gravados = [];
+    await editarLancamento(ID, { error: null }, form({ pago_por: "" }));
+    expect(gravado()).toMatchObject({ pago_por: null });
+  });
+
+  it("editar para individual tira o pagador, mesmo sem o campo (o banco exige)", async () => {
+    await editarLancamento(ID, { error: null }, form({ respType: "member" }));
+    expect(gravado()).toMatchObject({ resp_type: "member", pago_por: null });
+  });
+
+  it("editar com pagador de fora da família: falha sem gravar", async () => {
+    const r = await editarLancamento(ID, { error: null }, form({ pago_por: "m9" }));
+    expect(r.error).toBe("Quem pagou não é da família.");
+    expect(estado.gravados).toEqual([]);
   });
 });

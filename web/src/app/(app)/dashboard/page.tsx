@@ -13,6 +13,7 @@ import {
   PiggyBank,
   Plus,
   Repeat,
+  Scale,
   ShoppingCart,
   User,
   Users,
@@ -411,7 +412,13 @@ export default async function DashboardPage({
   // Um título de grupo só aparece se algum card dele aparece.
   const temAcao = vencimentos.length > 0 || tarefasSemana.length > 0 || fixasPendentes.length > 0;
   const contasAtivas = resContas.contas.filter((c) => !c.arquivada);
+  // Atalho para a Divisão da casa: com 2+ pessoas e alguma despesa do casal paga no mês que já diz quem pagou
+  // (antes da 0020 o campo pago_por nem vem e o card não aparece).
+  const temDivisao =
+    ctx.members.length > 1 &&
+    lista.some((l) => l.tipo === "Despesa" && l.resp_type === "casal" && l.status_pagamento === "Pago" && !!l.pago_por);
   const temVisaoGeral =
+    temDivisao ||
     resContas.disponivel ||
     totalComprometido > 0 ||
     projetosNoInicio.length > 0 ||
@@ -927,6 +934,18 @@ export default async function DashboardPage({
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {temDivisao && (
+        <div className="card">
+          <div className="card-title">
+            <Scale size={18} aria-hidden />
+            Divisão da casa
+          </div>
+          <Link href={`/lancamentos/divisao?mes=${mes}&ano=${ano}`} className="card-link">
+            Quem pagou o quê e a parte de cada um <ArrowRight size={16} aria-hidden />
+          </Link>
         </div>
       )}
 

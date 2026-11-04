@@ -362,6 +362,40 @@ Open Finance e WhatsApp (portões abaixo), conta de criança (ECA Digital), vend
 | portão | **WhatsApp** | G | Só com 1, 4 e 9 prontas e demanda comprovada |
 | portão | **Open Finance via agregador** | G | Só com receita que cubra o custo e a Res. 21/2026 assentada. Ilustração, não projeção: com mensalidade de R$ 20 seriam ~125 famílias pagantes só para cobrir R$ 2.500/mês |
 
+### 3.11 Mercado na mão de quem usa — código de barras e cupom fiscal (pesquisa de 04/11/2026)
+
+> Pedido do Afonso (04/11): pensar a lista de mercado como quem usa (bater o olho e saber o que falta, saber o
+> que já foi comprado) e ver se dá para ler código de barras e registrar o preço sem digitar. Pesquisa feita
+> por mim (10 buscas, 6 páginas lidas). Fontes em §8 `[F114]`–`[F121]`.
+
+| Tema | Achado resumido | Fonte | Força |
+|---|---|---|---|
+| Base de produtos aberta | Open Food Facts: 37.754 produtos do Brasil (04/11/2026). Leitura por código sem cadastro, 15 consultas/min por IP (passar disso pode banir o IP), User-Agent próprio obrigatório, dados em ODbL | [F114] [F115] | páginas oficiais lidas |
+| Base brasileira comercial | Bluesoft Cosmos consulta por GTIN (descrição, NCM, faixa de preço). Planos, limites e termos **não verificados**: a página da API respondeu 403 | [F116] | **[busca]** |
+| Câmera no iPhone | Safari no iOS não liga a BarcodeDetector API por padrão (até a 26.5); o caminho usado é um polyfill em WebAssembly (ZXing), carregado só ao abrir a câmera | [F117] | tabela de compatibilidade e bug do WebKit **[busca]** |
+| Código de barras × preço | O código do produto (EAN) identifica o item; o preço está na etiqueta da gôndola, não no código | — | conhecimento geral do padrão; **sem fonte** |
+| Cupom fiscal (NFC-e) | O QR code do cupom abre a consulta da SEFAZ do estado com a nota completa, item a item | [F118] | norma do PR e guias **[busca]** |
+| Ler o cupom sozinho | Não há API para o consumidor: os projetos abertos leem o HTML da página da SEFAZ, **um estado por vez** (BA, MG, PR, ES); nenhum cobre SP. Estados põem captcha contra robôs (SC, 2019); para SP as fontes divergem | [F119] [F120] | READMEs lidos + **[busca]** |
+| XML pela SEFAZ-SP | O sistema de 2026 da SEFAZ-SP entrega o XML da NFC-e a quem emitiu (certificado e-CNPJ), não ao consumidor | [F121] | imprensa especializada lida |
+
+**Leitura (inferência, não fato):**
+- Bipar **item a item no mercado** dá mais trabalho que tocar no item da lista (Ψ1) e não traz o preço. O código
+  de barras ajuda **em casa, quando o produto acaba**: bipar a embalagem vazia põe o item na lista.
+- O ganho grande está no **cupom**: um escaneamento no fim da compra traria total exato, preço de cada item e o que
+  de fato foi comprado, sem digitar. Isso cumpre o K4 (§3.9) sem esforço. O risco é técnico (uma página por estado,
+  possível captcha, layout que muda sem aviso): **testar com cupons reais do casal (SP) antes de construir**.
+- Privacidade (P8): o cupom pode trazer CPF ("CPF na nota"); guardar só itens, valores, loja e data.
+
+**Proposta (aguarda o "ok" do Afonso), por valor ÷ esforço:**
+
+| # | Função | Esf. | Por quê |
+|---|---|---|---|
+| M1 | **Tela do mercado limpa**: o que falta em destaque por seção; "no carrinho" recolhido; o preço sai da linha (fica no ⋯); o orçamento vira uma linha; a tela não apaga durante a compra (suporte no iPhone **a verificar**) | P | Bater o olho e saber (Ψ9). Hoje cada linha tem campo de preço e o cartão do orçamento empurra a lista |
+| M2 | **"Está acabando"**: sugere o que costuma ser comprado a cada N dias e já passou do ritmo (ex.: leite a cada ~7 dias, último há 9) | P | Usa o histórico que já existe; tira de quem compra a carga de lembrar [F90] |
+| M3 | **Ler o QR code do cupom** (SP primeiro): lança o gasto com o total exato, guarda o preço de cada item e risca da lista o que foi comprado | M + teste | A automação de maior valor; depende do teste com cupons reais |
+| M4 | **Bipar em casa o que acabou**: câmera + Open Food Facts + memória da família (o nome dado uma vez fica para aquele código) | M | Depois de M3: os cupons podem ensinar os códigos sem base externa (**a verificar** se a página da SEFAZ mostra o EAN) |
+| risco | **Sinal ruim no mercado**: marcar item depende da internet; se a gravação falha, o item volta a desmarcado | ? | Medir no uso real antes de investir em modo offline |
+
 ---
 
 ## 4. Modelo de domínio proposto (**proposta — pendente de decisão**)
@@ -469,6 +503,22 @@ Cada fase só começa com a anterior em uso real. Numeração de migrations: ver
   projeto, data-âncora e template), não como página vazia.
 - **Sessão conferida localmente no proxy** (`getClaims`, chave ES256): uma ida a menos ao Supabase por troca de página;
   sessão encerrada em outro aparelho ainda abre páginas até o token vencer (até 1 h).
+
+### Decisões tomadas em 04/11/2026 (Afonso)
+
+- **Mercado (§3.11): seguir com M1–M4.** Feito: vários itens de uma vez (vírgula, lista colada) num insert só;
+  M1 (preço sai da linha e vai para o ⋯, "no carrinho" recolhido, orçamento numa faixa, sugestões recolhem e a
+  tela não apaga durante a compra); M2 ("Pode estar acabando", pela mediana do intervalo entre compras,
+  `itensAcabando` em `src/lib/compras.ts`). **M3 depende de cupons reais do casal:** testar com cupons de terceiros
+  achados na internet foi barrado (dado de outras pessoas). O `LeitorCupom` que entrou em paralelo (outra ferramenta)
+  só lê a chave colada: não usa câmera, não traz itens nem preço e, em SP, nem o total.
+- **Jornada do casal mapeada** (avaliador de produto, 04/11): pagador não existe no dado; o `PainelEquidade` que
+  entrou em paralelo usa `created_by` como pagador, o que erra em fixo automático, extrato importado e lançamento
+  feito por um pelo outro, e conta A Pagar. **Decidido (reabre P4 de 03/11):** a divisão sai do ar e volta com
+  `pago_por` preenchido sozinho, **percentual combinado** por membro (padrão: partes iguais) e acertos. O leitor de
+  cupom e o link da divisão saíram da tela; os arquivos da outra ferramenta ficaram no disco, sem uso.
+  Ganhos sem migration na fila: projeto com Pago × A pagar separados; fixo de valor variável entra com o último
+  valor; série de 6 meses por categoria; "Casal" → nome da família.
 
 ### Ainda em aberto
 
@@ -625,3 +675,11 @@ Pesquisa de 03/11/2026 (§3.10), feita por agente; **fontes não reconferidas po
 - [F111] NF-e e reforma tributária: [nfe.io](https://nfe.io/docs/legislacao/nts-2026-nfe-nfce/index.md) **[fabricante]**
 - [F112] Supabase, preços: [Supabase](https://supabase.com/pricing) (página oficial lida)
 - [F113] Aluguel e moradia compartilhada: [Diário de Pernambuco](https://www.diariodepernambuco.com.br/brasil/2025/08/11693930-dispara-o-numero-de-brasileiros-que-vivem-de-aluguel-revela-ibge.html); [Sindiconet](https://www.sindiconet.com.br/informese/lar-compartilhado-noticias-mercado) **[busca; fraco]**
+- [F114] Open Food Facts Brasil, 37.754 produtos em 04/11/2026: [br.openfoodfacts.org](https://br.openfoodfacts.org/) (página lida)
+- [F115] Open Food Facts, API (leitura sem autenticação, 15 req/min por IP, User-Agent, ODbL): [documentação](https://openfoodfacts.github.io/documentation/docs/Product-Opener/api/) (página lida)
+- [F116] Bluesoft Cosmos: [cosmos.bluesoft.com.br](https://cosmos.bluesoft.com.br) (página da API respondeu 403); [cliente npm](https://github.com/matheuscas/bluesoft-cosmos-api) **[busca]**
+- [F117] BarcodeDetector no Safari: [caniuse](https://caniuse.com/mdn-api_barcodedetector_getsupportedformats_static), [WebKit bug 198174](https://bugs.webkit.org/show_bug.cgi?id=198174), [polyfill ZXing em WebAssembly](https://dev.to/ilhannegis/barcode-scanning-on-ios-the-missing-web-api-and-a-webassembly-solution-2in2) **[busca]**
+- [F118] NFC-e, consulta pelo QR code mostra os itens: [SEFAZ-PR, NPF 100/2014](https://sped.fazenda.pr.gov.br/sites/sped/arquivos_restritos/files/migrados/File/NFCE/NPF_100_2014_NFCe_Consolidada_com_NPF036_2015.pdf), [Trivium Contábil](https://triviumcontabil.com.br/nfc-e/), [TCC UFGD](https://repositorio.ufgd.edu.br/jspui/bitstream/prefix/4644/1/EricHenriqueHellerLopes.pdf) **[busca; originais não lidos]**
+- [F119] Leitores abertos de NFC-e por estado: [pynfce (BA)](https://github.com/matheuscas/pynfce) e [nota-parser (MG)](https://github.com/williamtcastro/nota-parser) (READMEs lidos); [nfceget (PR)](https://pypi.org/project/nfceget), [scraping-nfce-sefazes (ES)](https://socket.dev/npm/package/scraping-nfce-sefazes) **[busca]**
+- [F120] Captcha na consulta: [SEF-SC](https://www.sef.sc.gov.br/servicos/servico/62/NF-e_-_Nota_Fiscal_Eletr%25C3%25B4nica); SP divergente: [Cidesp](https://cidesp.com.br/v3/conteudo/consulta-nfc-e-sp-como-acessar-e-verificar-sua-nota) **[busca; fraco]**
+- [F121] SEFAZ-SP, sistema de consulta e download de NFC-e por e-CNPJ: [Reforma Tributária](https://www.reformatributaria.com/tecnologia/sefaz-sp-lanca-sistema-para-consulta-e-download-de-nfc-e/) (página lida)

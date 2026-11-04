@@ -16,6 +16,7 @@ const TABELA: Record<string, string> = {
   categorias: "categoria",
   formas_pagamento: "forma de pagamento",
   household_members: "membro da família",
+  acertos: "acerto",
 };
 
 const ACAO: Record<Auditoria["acao"], string> = { INSERT: "Criou", UPDATE: "Alterou", DELETE: "Excluiu" };
@@ -54,6 +55,8 @@ const CAMPO: Record<string, string> = {
   orcamento_total: "orçamento",
   ativo: "ativo",
   dia_vencimento: "dia do vencimento",
+  pago_por: "quem pagou",
+  parte_pct: "parte na divisão",
 };
 
 // Campos em que o valor não ajuda (é um caminho) ou precisa de tradução.

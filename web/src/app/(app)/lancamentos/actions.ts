@@ -3,12 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getHouseholdContext } from "@/lib/household";
+import { getHouseholdContext, type HouseholdContext } from "@/lib/household";
 import { hojeSP } from "@/lib/periodo";
 import { msgErro } from "@/lib/erros";
 import { ausenteNoBanco } from "@/lib/consulta";
 import { comContexto, falha, OK, revalidarProjetos, type ActionResult } from "@/lib/actions";
 import { BUCKET_COMPROVANTES } from "@/lib/comprovantes";
+import { resolverPagador } from "@/lib/pagador";
 import { ehUuid, numero, opcional, porcentagem, texto } from "@/lib/form";
 import {
   categoriaServeTipo,
@@ -87,6 +88,15 @@ export async function criarLancamento(
     const input = parseFormInput(formData, ctx.memberId);
     const erro = validarLancamento(input);
     if (erro) return falha(erro);
+    // Sem o campo, quem lança é quem pagou (troca em "Mais detalhes").
+    const pagador = resolverPagador({
+      campo: formData.get("pago_por"),
+      respType: input.respType,
+      tipo: input.tipo,
+      membros: ctx.members,
+      padrao: ctx.memberId,
+    });
+    if (!pagador.ok) return falha(pagador.erro);
     const projetoId = opcional(formData, "projetoId");
     const contaId = opcional(formData, "contaId");
     if (contaId && !ehUuid(contaId)) return falha("Conta inválida.");
@@ -106,6 +116,8 @@ export async function criarLancamento(
       resp_type: input.respType,
       resp_member_id: input.respType === "member" ? input.respMemberId : null,
       split_pct: input.respType === "casal" ? input.splitPct : null,
+      // As parcelas saem desta base: todas com o mesmo pagador.
+      pago_por: pagador.valor ?? null,
       conta: input.conta || null,
       obs: input.obs || null,
       fornecedor: input.fornecedor || null,
@@ -162,6 +174,15 @@ export async function editarLancamento(
     const input = parseFormInput(formData, ctx.memberId);
     const erro = validarLancamento(input);
     if (erro) return falha(erro);
+    // Sem o campo, o pagador gravado fica. Virou individual ou receita: sai (o banco recusa pagador em individual).
+    const pagador = resolverPagador({
+      campo: formData.get("pago_por"),
+      respType: input.respType,
+      tipo: input.tipo,
+      membros: ctx.members,
+      padrao: undefined,
+    });
+    if (!pagador.ok) return falha(pagador.erro);
     const contaId = opcional(formData, "contaId");
     if (contaId && !ehUuid(contaId)) return falha("Conta inválida.");
 
@@ -186,6 +207,7 @@ export async function editarLancamento(
         resp_type: input.respType,
         resp_member_id: input.respType === "member" ? input.respMemberId : null,
         split_pct: input.respType === "casal" ? input.splitPct : null,
+        ...(pagador.valor !== undefined ? { pago_por: pagador.valor } : {}),
         valor: input.valor,
         conta: input.conta || null,
         obs: input.obs || null,
@@ -275,6 +297,32 @@ export async function excluirLancamento(
   return OK;
 }
 
+// Marca como pagas as contas `ids` que estão "A Pagar" (só da família). Quem marca é quem pagou: vira o pagador
+// das despesas do casal (0020), menos a de um fixo com "quem paga" combinado (água → um, luz → outro), que mantém
+// o combinado. Duas gravações de filtros que não se cruzam: a 1ª paga e grava o pagador; a 2ª paga o resto (o que
+// a 1ª pagou já não está "A Pagar"). Conta já paga não tem o pagador regravado.
+async function pagar(supabase: Awaited<ReturnType<typeof createClient>>, ctx: HouseholdContext, ids: string[]) {
+  const pagamento = { status_pagamento: "Pago" as const, data_pagamento: hojeSP() };
+  const { error } = await supabase
+    .from("lancamentos")
+    .update({ ...pagamento, pago_por: ctx.memberId })
+    .in("id", ids)
+    .eq("household_id", ctx.householdId)
+    .eq("status_pagamento", "A Pagar")
+    .eq("resp_type", "casal")
+    .eq("tipo", "Despesa")
+    .or("recorrente_id.is.null,pago_por.is.null");
+  if (error) return error;
+  return (
+    await supabase
+      .from("lancamentos")
+      .update(pagamento)
+      .in("id", ids)
+      .eq("household_id", ctx.householdId)
+      .eq("status_pagamento", "A Pagar")
+  ).error;
+}
+
 // Várias contas de uma vez (as atrasadas do Início, ou as listadas no Extrato). Só mexe no que é da
 // família E está "A Pagar": um id inventado no POST, ou já pago, simplesmente não faz nada.
 export async function marcarVariosComoPagos(ids: string[]): Promise<ActionResult> {
@@ -289,12 +337,7 @@ export async function marcarVariosComoPagos(ids: string[]): Promise<ActionResult
   const supabase = await createClient();
   // Em lotes: os ids vão na URL da consulta, e 500 uuids (~18 KB) passam do limite do gateway.
   for (let i = 0; i < validos.length; i += 100) {
-    const { error } = await supabase
-      .from("lancamentos")
-      .update({ status_pagamento: "Pago", data_pagamento: hojeSP() })
-      .in("id", validos.slice(i, i + 100))
-      .eq("household_id", ctx.householdId)
-      .eq("status_pagamento", "A Pagar");
+    const error = await pagar(supabase, ctx, validos.slice(i, i + 100));
     if (error) return falha(msgErro(error, "Não foi possível marcar como pagas. Tente de novo."));
   }
   revalidatePath("/dashboard");
@@ -309,12 +352,7 @@ export async function marcarComoPago(id: string): Promise<ActionResult> {
   const supabase = await createClient();
   // Só o que está "A Pagar": um segundo toque (ou o parceiro) não regrava a data de um pagamento já feito.
   // Já estar pago não é erro (zero linhas): o resultado que a pessoa queria já existe.
-  const { error } = await supabase
-    .from("lancamentos")
-    .update({ status_pagamento: "Pago", data_pagamento: hojeSP() })
-    .eq("id", id)
-    .eq("household_id", ctx.householdId)
-    .eq("status_pagamento", "A Pagar");
+  const error = await pagar(supabase, ctx, [id]);
   if (error) return falha(msgErro(error, "Não foi possível marcar como pago. Tente de novo."));
   revalidatePath("/dashboard");
   revalidatePath("/lancamentos");

@@ -126,6 +126,8 @@ export async function importarLancamentos(entrada: EntradaImportacao): Promise<R
         categoria_id: l.categoriaId,
         tipo: l.tipo,
         valor: l.valor,
+        // Quem importa o extrato é quem pagou (é o extrato dele); troca depois no lançamento.
+        pago_por: !individual && l.tipo === "Despesa" ? ctx.memberId : null,
         import_chave: l.chave,
       }));
       // ON CONFLICT DO NOTHING: o que já existe (mesma chave) é pulado e não volta em `data`.

@@ -8,7 +8,7 @@ const estado = vi.hoisted(() => ({
   erro: null as null | { code: string; message: string },
   consultas: 0,
   tabela: "",
-  update: null as null | Record<string, unknown>,
+  updates: [] as Record<string, unknown>[],
   filtros: [] as [string, unknown][],
   revalidados: [] as string[],
 }));
@@ -27,7 +27,7 @@ vi.mock("@/lib/supabase/server", () => ({
       estado.tabela = tabela;
       const cadeia = {
         update: (atualizacao: Record<string, unknown>) => {
-          estado.update = atualizacao;
+          estado.updates.push(atualizacao);
           return cadeia;
         },
         eq: (coluna: string, valor: unknown) => {
@@ -36,6 +36,10 @@ vi.mock("@/lib/supabase/server", () => ({
         },
         in: (coluna: string, valores: unknown) => {
           estado.filtros.push([coluna, valores]);
+          return cadeia;
+        },
+        or: (expressao: string) => {
+          estado.filtros.push(["or", expressao]);
           return cadeia;
         },
         then: (ok: Resolve, ko: (e: unknown) => unknown) =>
@@ -58,7 +62,7 @@ beforeEach(() => {
   estado.erro = null;
   estado.consultas = 0;
   estado.tabela = "";
-  estado.update = null;
+  estado.updates = [];
   estado.filtros = [];
   estado.revalidados = [];
 });
@@ -75,13 +79,22 @@ describe("marcarComoPago", () => {
     expect(estado.consultas).toBe(0);
   });
 
-  it("marca só o que é da família E está a pagar, com a data de hoje", async () => {
+  it("marca só o que é da família E está a pagar, com a data de hoje; quem marca vira o pagador", async () => {
     expect(await marcarComoPago(ID)).toEqual({ error: null });
     expect(estado.tabela).toBe("lancamentos");
-    expect(estado.update).toMatchObject({ status_pagamento: "Pago" });
-    expect(estado.update?.data_pagamento).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    // 1ª: despesa do casal que não é de fixo com "quem paga" combinado → paga e grava quem marcou; 2ª: o resto.
+    expect(estado.updates).toEqual([
+      { status_pagamento: "Pago", data_pagamento: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), pago_por: "m1" },
+      { status_pagamento: "Pago", data_pagamento: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
+    ]);
     expect(estado.filtros).toEqual([
-      ["id", ID],
+      ["id", [ID]],
+      ["household_id", "h1"],
+      ["status_pagamento", "A Pagar"],
+      ["resp_type", "casal"],
+      ["tipo", "Despesa"],
+      ["or", "recorrente_id.is.null,pago_por.is.null"],
+      ["id", [ID]],
       ["household_id", "h1"],
       ["status_pagamento", "A Pagar"],
     ]);
@@ -106,7 +119,10 @@ describe("marcarVariosComoPagos", () => {
 
   it("descarta o que não é uuid e escopa pela família e por 'A Pagar'", async () => {
     expect(await marcarVariosComoPagos([ID, "x", "' or true --", ID2])).toEqual({ error: null });
-    expect(estado.filtros).toEqual([
+    expect(estado.filtros.filter(([coluna]) => coluna === "id" || coluna === "household_id" || coluna === "status_pagamento")).toEqual([
+      ["id", [ID, ID2]],
+      ["household_id", "h1"],
+      ["status_pagamento", "A Pagar"],
       ["id", [ID, ID2]],
       ["household_id", "h1"],
       ["status_pagamento", "A Pagar"],
@@ -124,9 +140,9 @@ describe("marcarVariosComoPagos", () => {
 
   it("divide em lotes de 100 ids (a lista vai na URL da consulta)", async () => {
     expect(await marcarVariosComoPagos(uuids(250))).toEqual({ error: null });
-    expect(estado.consultas).toBe(3);
+    expect(estado.consultas).toBe(6); // duas gravações por lote
     const lotes = estado.filtros.filter(([coluna]) => coluna === "id").map(([, v]) => (v as string[]).length);
-    expect(lotes).toEqual([100, 100, 50]);
+    expect(lotes).toEqual([100, 100, 100, 100, 50, 50]);
     expect(estado.revalidados).toEqual(["/dashboard", "/lancamentos"]);
   });
 
