@@ -12,7 +12,7 @@ interface Props {
 }
 
 // Botão "⋯" da linha: abre uma folha (<dialog> nativo: foco preso, Esc, fundo inerte) para corrigir nome,
-// quantidade e seção, ou remover o item. O preço tem o campo próprio na linha.
+// quantidade, seção e preço, ou remover o item.
 export function EditarItem({ item, onRemover }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const titulo = useId();
@@ -50,7 +50,7 @@ export function EditarItem({ item, onRemover }: Props) {
           </button>
         </div>
         {/* key: se o item mudar em outro aparelho, o formulário recomeça dos valores novos. */}
-        <form key={`${item.nome}|${item.quantidade}|${item.secao}`} onSubmit={salvar}>
+        <form key={`${item.nome}|${item.quantidade}|${item.secao}|${item.preco}`} onSubmit={salvar}>
           <div className="form-group">
             <label className="form-label" htmlFor={`${titulo}-nome`}>
               Item
@@ -78,6 +78,22 @@ export function EditarItem({ item, onRemover }: Props) {
               placeholder="Ex.: 2 kg"
               maxLength={30}
               autoComplete="off"
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor={`${titulo}-preco`}>
+              Preço em R$ <span>(opcional)</span>
+            </label>
+            <input
+              id={`${titulo}-preco`}
+              name="preco"
+              type="number"
+              min="0"
+              step="0.01"
+              inputMode="decimal"
+              className="form-control"
+              defaultValue={item.preco != null ? item.preco.toFixed(2) : ""}
+              placeholder="Ex.: 6,90"
             />
           </div>
           <div className="form-group">

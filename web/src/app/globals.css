@@ -2150,41 +2150,6 @@ body {
 .compra-remover:hover {
   color: var(--red);
 }
-.compra-preco {
-  flex: none;
-  width: 86px;
-  min-height: 40px;
-  margin-right: 4px;
-  padding: 6px 8px;
-  border: 1.5px solid var(--card-bd);
-  border-radius: 10px;
-  background: #fff;
-  font-family: inherit;
-  font-size: 16px; /* 16px: abaixo disso o iPhone dá zoom ao focar o campo */
-  font-weight: 600;
-  color: var(--ink);
-  text-align: right;
-  appearance: textfield;
-  -moz-appearance: textfield;
-}
-.compra-preco::-webkit-inner-spin-button,
-.compra-preco::-webkit-outer-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-.compra-preco::placeholder {
-  color: var(--ink-3);
-  font-weight: 500;
-  opacity: 0.8;
-}
-.compra-preco:focus {
-  outline: none;
-  border-color: var(--teal-dk);
-  box-shadow: 0 0 0 3px rgba(143, 95, 90, 0.2);
-}
-.compra-item.feito .compra-preco {
-  color: var(--ink-3);
-}
 .compra-total {
   margin-left: auto;
   font-size: 14px;
@@ -2206,16 +2171,56 @@ body {
   align-self: flex-start;
   margin-top: 4px;
 }
-.compra-mercado-valor {
-  margin: 2px 0 4px;
-  font-size: 22px;
-  font-weight: 800;
+/* Orçamento do mercado numa faixa curta, entre o resumo e a lista. */
+.compra-mercado {
+  margin: 0 4px 12px;
+}
+.compra-mercado-linha {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
-.compra-mercado-valor span {
-  font-size: 14px;
+.compra-mercado-linha strong {
+  color: var(--ink);
+}
+.compra-mercado-linha .atrasada {
+  color: var(--red);
   font-weight: 600;
+}
+.compra-mercado-link {
+  margin-left: auto;
+  font-weight: 600;
+}
+.compra-mercado .compra-orcamento {
+  margin: 6px 0 4px;
+}
+.compra-chip-meta {
+  font-weight: 500;
   color: var(--ink-3);
+}
+/* "No carrinho" recolhido: o título inteiro abre e fecha. */
+.compra-carrinho > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.compra-carrinho > summary::-webkit-details-marker {
+  display: none;
+}
+.compra-carrinho-seta {
+  flex: none;
+  margin-left: auto;
+  transition: transform 0.15s;
+}
+.compra-total + .compra-carrinho-seta {
+  margin-left: 0;
+}
+.compra-carrinho[open] .compra-carrinho-seta {
+  transform: rotate(180deg);
 }
 .list-meta.atrasada {
   color: var(--red);

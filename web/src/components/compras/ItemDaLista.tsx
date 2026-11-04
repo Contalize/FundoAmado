@@ -1,14 +1,15 @@
 "use client";
 
-import { useOptimistic, useTransition, type FocusEvent, type KeyboardEvent } from "react";
+import { useOptimistic, useTransition } from "react";
 import { Check } from "lucide-react";
-import { alternarItem, definirPreco, excluirItem } from "@/app/(app)/compras/actions";
+import { alternarItem, excluirItem } from "@/app/(app)/compras/actions";
 import { avisar } from "@/lib/avisos";
+import { fmtBRL } from "@/lib/format";
 import type { ItemCompra } from "@/lib/supabase/types";
 import { EditarItem } from "./EditarItem";
 
 // No mercado cada toque tem que responder na hora: marcar e remover mudam a tela antes do servidor
-// responder e voltam sozinhos se ele recusar (useOptimistic).
+// responder e voltam sozinhos se ele recusar (useOptimistic). A linha só mostra; preço e o resto se corrigem no ⋯.
 export function ItemDaLista({ item }: { item: ItemCompra }) {
   const [, startTransition] = useTransition();
   const [comprado, setComprado] = useOptimistic(item.comprado_em !== null);
@@ -30,22 +31,10 @@ export function ItemDaLista({ item }: { item: ItemCompra }) {
     });
   }
 
-  // O preço grava ao sair do campo (ou Enter), e só se mudou. Vazio apaga.
-  function salvarPreco(e: FocusEvent<HTMLInputElement>) {
-    // Texto que o navegador não entende como número (ex.: "6.9e") chega como "": não é "apagar o preço".
-    if (e.currentTarget.validity.badInput) return;
-    const bruto = e.currentTarget.value.trim();
-    const novo = bruto === "" ? null : Number(bruto);
-    if (novo === (item.preco ?? null)) return;
-    startTransition(async () => {
-      const { error } = await definirPreco(item.id, novo);
-      if (error) avisar(error);
-    });
-  }
-
   if (removido) return null;
 
-  const detalhe = item.quantidade ? `, ${item.quantidade}` : "";
+  const preco = item.preco != null ? fmtBRL(item.preco) : null;
+  const detalhe = [item.quantidade, preco].filter(Boolean).map((d) => `, ${d}`).join("");
   return (
     <li className={`compra-item${comprado ? " feito" : ""}`}>
       <button
@@ -60,24 +49,9 @@ export function ItemDaLista({ item }: { item: ItemCompra }) {
         <span className="compra-nome">
           {item.nome}
           {item.quantidade && <span className="compra-qtd"> · {item.quantidade}</span>}
+          {preco && <span className="compra-qtd"> · {preco}</span>}
         </span>
       </button>
-      {/* key: quando o preço muda no servidor (outro aparelho, ou o salvo agora), o campo recomeça dele. */}
-      <input
-        key={item.preco ?? "sem-preco"}
-        type="number"
-        inputMode="decimal"
-        min="0"
-        step="0.01"
-        className="compra-preco"
-        defaultValue={item.preco != null ? item.preco.toFixed(2) : ""}
-        placeholder="R$"
-        aria-label={`Preço de ${item.nome}`}
-        onBlur={salvarPreco}
-        onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
-          if (e.key === "Enter") e.currentTarget.blur();
-        }}
-      />
       <EditarItem item={item} onRemover={remover} />
     </li>
   );

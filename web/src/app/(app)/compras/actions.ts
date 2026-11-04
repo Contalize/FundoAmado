@@ -7,6 +7,7 @@ import {
   ehSecao,
   normalizar,
   precoValido,
+  separarItens,
   sugerirSecao,
   totalSeTodosComPreco,
   ultimaCompra,
@@ -63,21 +64,26 @@ export async function excluirLista(id: string): Promise<ActionResult> {
   });
 }
 
-// `secao` do formulário é opcional: ausente ou fora da lista, o nome decide (sugerirSecao). O mesmo vale para
-// o preço: sem preço informado, entra o último preço conhecido desse item (0013).
+// Um ou vários itens de uma vez ("leite, pão, ovos" ou uma lista colada: separarItens), num insert só.
+// Quantidade, preço e seção do formulário valem só para um item. `secao` ausente ou fora da lista: o nome decide
+// (sugerirSecao). Sem preço informado, entra o último preço conhecido de cada item (0013).
 export async function adicionarItem(listaId: string, formData: FormData): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
     if (!ehUuid(listaId)) return falha("Lista inválida.");
-    const nome = texto(formData, "nome");
+    const nomes = separarItens(texto(formData, "nome"));
     const quantidade = opcional(formData, "quantidade");
     const precoInformado = lerPreco(formData);
-    if (!nome || nome.length > 80) return falha("O item deve ter de 1 a 80 caracteres.");
+    const escolhida = formData.get("secao");
+    if (nomes.length === 0 || nomes.some((n) => n.length > 80)) return falha("Cada item deve ter de 1 a 80 caracteres.");
+    if (nomes.length > 100) return falha("Até 100 itens de uma vez.");
     if (quantidade && quantidade.length > 30) return falha("A quantidade pode ter até 30 caracteres.");
     if (precoInformado === "invalido") return falha("Preço inválido.");
-    const escolhida = formData.get("secao");
-    const secao = ehSecao(escolhida) ? escolhida : sugerirSecao(nome);
+    if (nomes.length > 1 && (quantidade || precoInformado !== null || ehSecao(escolhida))) {
+      return falha("Quantidade, preço e seção valem para um item de cada vez.");
+    }
 
-    // O que já está na lista (a comprar ou no carrinho) não se repete: a pessoa vê o item e marca.
+    // O que já está na lista (a comprar ou no carrinho) não se repete: a pessoa vê o item e marca. Nem o que
+    // aparece duas vezes no mesmo texto.
     const { data: naLista, error: erroLeitura } = await supabase
       .from("itens_compra")
       .select("nome")
@@ -86,14 +92,21 @@ export async function adicionarItem(listaId: string, formData: FormData): Promis
       .is("arquivado_em", null)
       .returns<{ nome: string }[]>();
     if (erroLeitura) return falha(msgErro(erroLeitura, "Não foi possível adicionar o item."));
-    if (naLista?.some((i) => normalizar(i.nome) === normalizar(nome))) {
-      return falha(`"${nome}" já está na lista.`);
+    const vistos = new Set((naLista ?? []).map((i) => normalizar(i.nome)));
+    const novos = nomes.filter((nome) => {
+      const chave = normalizar(nome);
+      if (vistos.has(chave)) return false;
+      vistos.add(chave);
+      return true;
+    });
+    if (novos.length === 0) {
+      return falha(nomes.length === 1 ? `"${nomes[0]}" já está na lista.` : "Esses itens já estão na lista.");
     }
 
     // Falha ao ler o histórico (ex.: antes da 0013) não impede de adicionar: o item entra sem preço.
-    let preco = precoInformado;
-    if (preco === null) {
-      const { data: historico } = await supabase
+    let historico: { nome: string; preco: number | null }[] = [];
+    if (precoInformado === null) {
+      const { data } = await supabase
         .from("itens_compra")
         .select("nome, preco")
         .eq("household_id", ctx.householdId)
@@ -101,36 +114,43 @@ export async function adicionarItem(listaId: string, formData: FormData): Promis
         .order("created_at", { ascending: false })
         .limit(400)
         .returns<{ nome: string; preco: number | null }[]>();
-      preco = ultimoPreco(historico ?? [], nome);
+      historico = data ?? [];
     }
 
-    const { error } = await supabase.from("itens_compra").insert({
-      household_id: ctx.householdId,
-      lista_id: listaId,
-      nome,
-      quantidade,
-      secao,
-      created_by: ctx.userId,
-      // Só quando há preço: sem ele o insert não depende da coluna (0013).
-      ...(preco !== null ? { preco } : {}),
-    });
+    const { error } = await supabase.from("itens_compra").insert(
+      novos.map((nome) => {
+        const preco = precoInformado ?? ultimoPreco(historico, nome);
+        return {
+          household_id: ctx.householdId,
+          lista_id: listaId,
+          nome,
+          quantidade,
+          secao: ehSecao(escolhida) ? escolhida : sugerirSecao(nome),
+          created_by: ctx.userId,
+          // Só quando há preço: sem ele o insert não depende da coluna (0013).
+          ...(preco !== null ? { preco } : {}),
+        };
+      }),
+    );
     if (error) return falha(msgErro(error, "Não foi possível adicionar o item."));
     revalidar();
     return OK;
   });
 }
 
-// Corrige nome, quantidade e seção (0014). O preço tem o campo próprio na linha (definirPreco). Não deixa o novo
-// nome repetir outro item da mesma lista.
+// Corrige nome, quantidade, seção (0014) e preço (0013; vazio apaga). Não deixa o novo nome repetir outro item
+// da mesma lista.
 export async function editarItem(id: string, formData: FormData): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
     if (!ehUuid(id)) return falha("Item inválido.");
     const nome = texto(formData, "nome");
     const quantidade = opcional(formData, "quantidade");
     const secao = formData.get("secao");
+    const preco = lerPreco(formData);
     if (!nome || nome.length > 80) return falha("O item deve ter de 1 a 80 caracteres.");
     if (quantidade && quantidade.length > 30) return falha("A quantidade pode ter até 30 caracteres.");
     if (!ehSecao(secao)) return falha("Seção inválida.");
+    if (preco === "invalido") return falha("Preço inválido.");
 
     const { data: atual, error: erroItem } = await supabase
       .from("itens_compra")
@@ -157,7 +177,7 @@ export async function editarItem(id: string, formData: FormData): Promise<Action
 
     const { data, error } = await supabase
       .from("itens_compra")
-      .update({ nome, quantidade, secao })
+      .update({ nome, quantidade, secao, preco })
       .eq("id", id)
       .eq("household_id", ctx.householdId)
       .is("arquivado_em", null)
@@ -213,26 +233,6 @@ export async function repetirUltimaCompra(listaId: string): Promise<ActionResult
       })),
     );
     if (error) return falha(msgErro(error, "Não foi possível repetir a compra."));
-    revalidar();
-    return OK;
-  });
-}
-
-// Preço do item (null apaga). Item arquivado não muda.
-export async function definirPreco(id: string, preco: number | null): Promise<ActionResult> {
-  return comContexto(async (ctx, supabase) => {
-    if (!ehUuid(id)) return falha("Item inválido.");
-    const arredondado = preco === null ? null : emCentavos(preco);
-    if (arredondado !== null && !precoValido(arredondado)) return falha("Preço inválido.");
-    const { data, error } = await supabase
-      .from("itens_compra")
-      .update({ preco: arredondado })
-      .eq("id", id)
-      .eq("household_id", ctx.householdId)
-      .is("arquivado_em", null)
-      .select("id");
-    if (error) return falha(msgErro(error, "Não foi possível salvar o preço."));
-    if (!data?.length) return falha("Item não encontrado. Recarregue a página.");
     revalidar();
     return OK;
   });

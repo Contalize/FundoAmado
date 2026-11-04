@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import { PageHead } from "@/components/PageHead";
 import Link from "next/link";
-import { ShoppingCart, Wallet } from "lucide-react";
+import { ChevronDown, ShoppingCart, Wallet } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
 import { ausenteNoBanco, unwrap } from "@/lib/consulta";
 import {
   agruparPorSecao,
   categoriaDoMercado,
+  itensAcabando,
   itensFrequentes,
   situacaoDoMercado,
   somarPrecos,
@@ -23,6 +24,7 @@ import { ActionForm } from "@/components/ActionForm";
 import { AdicionarItem } from "@/components/compras/AdicionarItem";
 import { AtualizarSozinha } from "@/components/compras/AtualizarSozinha";
 import { ItemDaLista } from "@/components/compras/ItemDaLista";
+import { TelaAcesa } from "@/components/compras/TelaAcesa";
 import type { Categoria, ItemCompra, ListaCompras } from "@/lib/supabase/types";
 import { criarLista, excluirLista, fecharCompra, limparComprados, repetirUltimaCompra } from "./actions";
 
@@ -56,52 +58,49 @@ interface Mercado {
   gasto: number;
 }
 
-// Orçamento da categoria do mercado × o que já foi gasto no mês, e como fica depois desta lista (se os itens
-// têm preço). Sem orçamento e sem gasto, o card nem aparece.
-function CartaoDoMercado({ mercado, estimado, mes }: { mercado: Mercado; estimado: number; mes: number }) {
+// Orçamento da categoria do mercado × o que já foi gasto no mês, numa faixa curta (a lista é o que importa), e
+// como fica depois desta lista (se os itens têm preço). Sem orçamento e sem gasto, nem aparece.
+function LinhaDoMercado({ mercado, estimado, mes }: { mercado: Mercado; estimado: number; mes: number }) {
   const { orcado, gasto } = mercado;
   if (orcado <= 0 && gasto <= 0) return null;
   const s = situacaoDoMercado(orcado, gasto, estimado);
   const nomeDoMes = MONTH_NAMES[mes - 1].toLowerCase();
   return (
-    <div className="card">
-      <div className="card-title">
-        <Wallet size={18} aria-hidden />
-        Mercado em {nomeDoMes}
-      </div>
-      <div className="compra-mercado-valor">
-        <strong>{fmtBRL(gasto)}</strong>
-        {orcado > 0 && <span> de {fmtBRL(orcado)}</span>}
-      </div>
-      {orcado > 0 ? (
-        <>
-          <div
-            className="budget-bar compra-orcamento"
-            role="img"
-            aria-label={`${s.pct.toFixed(0)}% do orçamento do mercado já foi gasto`}
-          >
-            <div className="budget-fill casal" style={{ width: `${s.pct}%`, background: s.estourou ? "var(--red)" : undefined }} />
-            {estimado > 0 && (
-              <div className="budget-fill estimado" style={{ width: `${Math.max(0, s.pctComLista - s.pct)}%` }} />
-            )}
-          </div>
-          <p className={`list-meta${s.estourou ? " atrasada" : ""}`}>
-            {s.estourou ? `Já passou ${fmtBRL(-s.restante)} do orçamento.` : `Restam ${fmtBRL(s.restante)} do orçamento.`}
-          </p>
-          {estimado > 0 && (
-            <p className={`list-meta${s.estouraComLista ? " atrasada" : ""}`}>
-              {s.estouraComLista
-                ? `Esta lista (≈ ${fmtBRL(estimado)}) passa ${fmtBRL(-s.aposALista)} do orçamento.`
-                : `Esta lista (≈ ${fmtBRL(estimado)}) ainda deixa ${fmtBRL(s.aposALista)}.`}
-            </p>
+    <div className="compra-mercado">
+      <p className="compra-mercado-linha">
+        <Wallet size={16} aria-hidden />
+        <span>
+          Mercado em {nomeDoMes}: <strong>{fmtBRL(gasto)}</strong>
+          {orcado > 0 && ` de ${fmtBRL(orcado)}`}
+          {orcado > 0 && (
+            <span className={s.estourou ? "atrasada" : undefined}>
+              {s.estourou ? ` · passou ${fmtBRL(-s.restante)}` : ` · restam ${fmtBRL(s.restante)}`}
+            </span>
           )}
-        </>
-      ) : (
-        <p className="list-meta">Defina um orçamento para o mercado e acompanhe quanto resta no mês.</p>
+        </span>
+        <Link href="/orcamento?aba=orcamento" className="compra-mercado-link">
+          {orcado > 0 ? "Orçamento" : "Definir orçamento"}
+        </Link>
+      </p>
+      {orcado > 0 && (
+        <div
+          className="budget-bar compra-orcamento"
+          role="img"
+          aria-label={`${s.pct.toFixed(0)}% do orçamento do mercado já foi gasto`}
+        >
+          <div className="budget-fill casal" style={{ width: `${s.pct}%`, background: s.estourou ? "var(--red)" : undefined }} />
+          {estimado > 0 && (
+            <div className="budget-fill estimado" style={{ width: `${Math.max(0, s.pctComLista - s.pct)}%` }} />
+          )}
+        </div>
       )}
-      <Link href="/orcamento?aba=orcamento" className="card-link">
-        {orcado > 0 ? "Ver orçamento" : "Definir orçamento"}
-      </Link>
+      {orcado > 0 && estimado > 0 && (
+        <p className={`list-meta${s.estouraComLista ? " atrasada" : ""}`}>
+          {s.estouraComLista
+            ? `Esta lista (≈ ${fmtBRL(estimado)}) passa ${fmtBRL(-s.aposALista)} do orçamento.`
+            : `Esta lista (≈ ${fmtBRL(estimado)}) ainda deixa ${fmtBRL(s.aposALista)}.`}
+        </p>
+      )}
     </div>
   );
 }
@@ -167,11 +166,11 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
       .returns<ItemCompra[]>(),
     supabase
       .from("itens_compra")
-      .select("nome, secao")
+      .select("nome, secao, comprado_em")
       .eq("household_id", ctx.householdId)
       .order("created_at", { ascending: false })
       .limit(400)
-      .returns<ItemDeHistorico[]>(),
+      .returns<(ItemDeHistorico & { comprado_em: string | null })[]>(),
     // Só para "Repetir a última compra" (a lista tem que estar vazia para o botão aparecer).
     supabase
       .from("itens_compra")
@@ -191,7 +190,14 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
   const itens = unwrap(resItens);
   const pendentes = itens.filter((i) => !i.comprado_em);
   const noCarrinho = itens.filter((i) => i.comprado_em);
-  const frequentes = itensFrequentes(unwrap(resHistorico), itens.map((i) => i.nome));
+  const historico = unwrap(resHistorico);
+  const naLista = itens.map((i) => i.nome);
+  const acabando = itensAcabando(historico, naLista, new Date());
+  // O que já aparece em "Pode estar acabando" não se repete nos frequentes.
+  const frequentes = itensFrequentes(historico, [...naLista, ...acabando.map((a) => a.nome)]);
+  // Com item no carrinho e item a comprar, a compra está acontecendo: a lista vem antes das sugestões e a tela
+  // não apaga.
+  const comprando = noCarrinho.length > 0 && pendentes.length > 0;
   const ultima = ultimaCompra(unwrap(resArquivados));
 
   // Orçamento e gasto do mês na categoria do mercado (o que a família vê: o RLS já tira o individual do outro).
@@ -234,6 +240,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
     <>
       <PageHead titulo="Mercado" />
       <AtualizarSozinha />
+      <TelaAcesa ativa={comprando} />
 
       <div className="chips compra-listas" role="navigation" aria-label="Listas de compras">
         {listas.map((l) => (
@@ -248,9 +255,13 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
         ))}
       </div>
 
-      {mercado && <CartaoDoMercado mercado={mercado} estimado={somarPrecos(itens)} mes={hoje.mes} />}
-
-      <AdicionarItem key={atual.id} listaId={atual.id} frequentes={frequentes} />
+      <AdicionarItem
+        key={atual.id}
+        listaId={atual.id}
+        acabando={acabando}
+        frequentes={frequentes}
+        recolherSugestoes={comprando}
+      />
 
       <p className="compra-resumo">
         {pendentes.length} a comprar · {noCarrinho.length} no carrinho
@@ -262,6 +273,8 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
           </>
         )}
       </p>
+
+      {mercado && <LinhaDoMercado mercado={mercado} estimado={somarPrecos(itens)} mes={hoje.mes} />}
 
       {itens.length === 0 && (
         <div className="empty">
@@ -298,15 +311,21 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
 
       {noCarrinho.length > 0 && (
         <section className="card compra-grupo">
-          <h2 className="compra-secao">
-            No carrinho <span>{noCarrinho.length}</span>
-            {totalCarrinho > 0 && <span className="compra-total">{fmtBRL(totalCarrinho)}</span>}
-          </h2>
-          <ul className="compra-lista">
-            {noCarrinho.map((i) => (
-              <ItemDaLista key={i.id} item={i} />
-            ))}
-          </ul>
+          {/* Recolhido: o que já foi pego sai da frente. Abre para desmarcar ou conferir. */}
+          <details className="compra-carrinho">
+            <summary>
+              <h2 className="compra-secao">
+                No carrinho <span>{noCarrinho.length}</span>
+                {totalCarrinho > 0 && <span className="compra-total">{fmtBRL(totalCarrinho)}</span>}
+                <ChevronDown size={16} className="compra-carrinho-seta" aria-hidden />
+              </h2>
+            </summary>
+            <ul className="compra-lista">
+              {noCarrinho.map((i) => (
+                <ItemDaLista key={i.id} item={i} />
+              ))}
+            </ul>
+          </details>
           <div className="row-actions">
             <ActionButton
               className="row-action-btn pago"

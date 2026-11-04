@@ -4,10 +4,12 @@ import {
   agruparPorSecao,
   categoriaDoMercado,
   ehSecao,
+  itensAcabando,
   itensFrequentes,
   normalizar,
   precoValido,
   SECOES,
+  separarItens,
   situacaoDoMercado,
   somarPrecos,
   sugerirSecao,
@@ -20,6 +22,30 @@ import {
 describe("normalizar", () => {
   it("tira acento, caixa e espaço sobrando", () => {
     expect(normalizar("  Água   Sanitária ")).toBe("agua sanitaria");
+  });
+});
+
+describe("separarItens", () => {
+  it("separa por vírgula, ponto e vírgula e linha", () => {
+    expect(separarItens("leite, pão;ovos\narroz\r\nfeijão")).toEqual(["leite", "pão", "ovos", "arroz", "feijão"]);
+  });
+
+  it("vírgula seguida de número é decimal, não separa", () => {
+    expect(separarItens("queijo 0,5 kg, leite 1,5L")).toEqual(["queijo 0,5 kg", "leite 1,5L"]);
+  });
+
+  it("tira marcador de lista e partes vazias", () => {
+    expect(separarItens("- leite\n• pão\n\n1. ovos\n2) sal\n[ ] café\n[x] açúcar\n* mel,,")).toEqual([
+      "leite", "pão", "ovos", "sal", "café", "açúcar", "mel",
+    ]);
+  });
+
+  it("número que faz parte do item fica", () => {
+    expect(separarItens("2 kg arroz, 12 ovos")).toEqual(["2 kg arroz", "12 ovos"]);
+  });
+
+  it("texto vazio não vira item", () => {
+    expect(separarItens("  , ;\n ")).toEqual([]);
   });
 });
 
@@ -191,6 +217,44 @@ describe("agruparPorSecao", () => {
 
   it("lista vazia → nenhum grupo", () => {
     expect(agruparPorSecao([])).toEqual([]);
+  });
+});
+
+describe("itensAcabando", () => {
+  const HOJE = new Date("2026-11-04T15:00:00Z");
+  // comprado há N dias (o histórico vem do mais novo para o mais antigo)
+  const c = (nome: string, diasAtras: number, secao: ItemDeHistorico["secao"] = "Mercearia") => ({
+    nome,
+    secao,
+    comprado_em: new Date(HOJE.getTime() - diasAtras * 86_400_000).toISOString(),
+  });
+
+  it("sugere o que passou do ritmo de costume, com intervalo e dias desde a última compra", () => {
+    // leite a cada 7 dias, último há 9; café a cada 30, último há 10
+    const historico = [c("Leite", 9), c("Café", 10), c("leite", 16), c("leite", 23), c("Café", 40), c("Café", 70)];
+    expect(itensAcabando(historico, [], HOJE)).toEqual([{ nome: "Leite", secao: "Mercearia", intervalo: 7, diasDesde: 9 }]);
+  });
+
+  it("o mais atrasado primeiro; vence no dia exato do intervalo", () => {
+    const historico = [c("A", 7), c("B", 20), c("A", 14), c("B", 30), c("A", 21), c("B", 40)];
+    expect(itensAcabando(historico, [], HOJE).map((i) => i.nome)).toEqual(["B", "A"]);
+  });
+
+  it("precisa de 3 dias de compra diferentes e ignora o que não foi comprado", () => {
+    const naoComprado = { nome: "Sal", secao: "Mercearia" as const, comprado_em: null };
+    const historico = [c("Sal", 30), c("sal", 30), c("Sal", 60), naoComprado, naoComprado];
+    expect(itensAcabando(historico, [], HOJE)).toEqual([]);
+  });
+
+  it("não sugere o que já está na lista e respeita o máximo", () => {
+    const historico = ["A", "B", "C"].flatMap((n) => [c(n, 10), c(n, 15), c(n, 20)]);
+    expect(itensAcabando(historico, ["b"], HOJE).map((i) => i.nome)).toEqual(["A", "C"]);
+    expect(itensAcabando(historico, [], HOJE, { max: 1 })).toHaveLength(1);
+  });
+
+  it("mediana: uma compra fora do ritmo não estraga o intervalo", () => {
+    const historico = [c("Pão", 3), c("Pão", 5), c("Pão", 7), c("Pão", 9), c("Pão", 40)];
+    expect(itensAcabando(historico, [], HOJE)).toEqual([{ nome: "Pão", secao: "Mercearia", intervalo: 2, diasDesde: 3 }]);
   });
 });
 

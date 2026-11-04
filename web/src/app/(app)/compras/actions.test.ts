@@ -69,7 +69,6 @@ import {
   adicionarItem,
   alternarItem,
   criarLista,
-  definirPreco,
   editarItem,
   excluirItem,
   excluirLista,
@@ -88,6 +87,7 @@ const form = (campos: Record<string, string>) => {
   return f;
 };
 const gravacoes = () => estado.chamadas.filter((c) => c.op !== "select");
+const inserido = () => (gravacoes()[0].arg as Record<string, unknown>[])[0];
 
 beforeEach(() => {
   estado.ctx = ctx;
@@ -141,14 +141,16 @@ describe("adicionarItem", () => {
     expect(gravacoes()[0]).toMatchObject({
       tabela: "itens_compra",
       op: "insert",
-      arg: {
-        household_id: "h1",
-        lista_id: LISTA,
-        nome: "Leite",
-        quantidade: "2",
-        secao: "Frios e laticínios",
-        created_by: "u1",
-      },
+      arg: [
+        {
+          household_id: "h1",
+          lista_id: LISTA,
+          nome: "Leite",
+          quantidade: "2",
+          secao: "Frios e laticínios",
+          created_by: "u1",
+        },
+      ],
     });
     // a leitura anterior (checar duplicado) também fica na família e na lista
     expect(estado.chamadas[0].filtros).toEqual(
@@ -158,16 +160,16 @@ describe("adicionarItem", () => {
 
   it("usa a seção escolhida quando é válida e ignora lixo", async () => {
     await adicionarItem(LISTA, form({ nome: "Leite", secao: "Bebidas" }));
-    expect(gravacoes()[0].arg).toMatchObject({ secao: "Bebidas" });
+    expect(gravacoes()[0].arg).toMatchObject([{ secao: "Bebidas" }]);
 
     estado.chamadas = [];
     await adicionarItem(LISTA, form({ nome: "Leite", secao: "Inventada" }));
-    expect(gravacoes()[0].arg).toMatchObject({ secao: "Frios e laticínios" });
+    expect(gravacoes()[0].arg).toMatchObject([{ secao: "Frios e laticínios" }]);
   });
 
   it("quantidade vazia vira null", async () => {
     await adicionarItem(LISTA, form({ nome: "Sal", quantidade: "  " }));
-    expect(gravacoes()[0].arg).toMatchObject({ quantidade: null });
+    expect(gravacoes()[0].arg).toMatchObject([{ quantidade: null }]);
   });
 
   it("não repete o que já está na lista, mesmo com acento ou caixa diferentes", async () => {
@@ -193,10 +195,56 @@ describe("adicionarItem", () => {
   });
 });
 
+describe("adicionarItem — vários de uma vez", () => {
+  it("um insert só, cada item com a sua seção", async () => {
+    const r = await adicionarItem(LISTA, form({ nome: "Leite, pão\n- arroz" }));
+    expect(r.error).toBeNull();
+    expect(gravacoes()).toHaveLength(1);
+    expect(gravacoes()[0].arg).toMatchObject([
+      { nome: "Leite", secao: "Frios e laticínios", household_id: "h1", created_by: "u1" },
+      { nome: "pão", secao: "Padaria" },
+      { nome: "arroz", secao: "Mercearia" },
+    ]);
+  });
+
+  it("pula o que já está na lista e o que se repete no texto", async () => {
+    estado.leitura = { data: [{ nome: "Leite" }], error: null };
+    await adicionarItem(LISTA, form({ nome: "leite, Ovos, ovos, sal" }));
+    expect((gravacoes()[0].arg as { nome: string }[]).map((i) => i.nome)).toEqual(["Ovos", "sal"]);
+  });
+
+  it("todos já na lista: avisa e não grava", async () => {
+    estado.leitura = { data: [{ nome: "Leite" }, { nome: "Pão" }], error: null };
+    expect((await adicionarItem(LISTA, form({ nome: "leite, pao" }))).error).toBe("Esses itens já estão na lista.");
+    expect(gravacoes()).toHaveLength(0);
+  });
+
+  it("quantidade, preço ou seção com vários itens barra antes do banco", async () => {
+    for (const extra of [{ quantidade: "2" }, { preco: "5" }, { secao: "Bebidas" }] as Record<string, string>[]) {
+      expect((await adicionarItem(LISTA, form({ nome: "leite, pão", ...extra }))).error).toMatch(/um item de cada vez/);
+    }
+    expect(estado.chamadas).toHaveLength(0);
+  });
+
+  it("item grande demais no meio ou mais de 100 itens barram antes do banco", async () => {
+    expect((await adicionarItem(LISTA, form({ nome: `leite, ${"x".repeat(81)}` }))).error).toMatch(/1 a 80/);
+    expect((await adicionarItem(LISTA, form({ nome: Array.from({ length: 101 }, (_, i) => `i${i}`).join(",") }))).error).toMatch(/100/);
+    expect(estado.chamadas).toHaveLength(0);
+  });
+
+  it("último preço conhecido de cada item", async () => {
+    estado.leituras["nome, preco"] = { data: [{ nome: "Café", preco: 18.9 }], error: null };
+    await adicionarItem(LISTA, form({ nome: "café, sal" }));
+    const [cafe, sal] = gravacoes()[0].arg as Record<string, unknown>[];
+    expect(cafe).toMatchObject({ preco: 18.9 });
+    expect(sal).not.toHaveProperty("preco");
+  });
+});
+
 describe("adicionarItem — preço", () => {
   it("grava o preço informado (aceita vírgula)", async () => {
     await adicionarItem(LISTA, form({ nome: "Café", preco: "18,90" }));
-    expect(gravacoes()[0].arg).toMatchObject({ preco: 18.9 });
+    expect(gravacoes()[0].arg).toMatchObject([{ preco: 18.9 }]);
   });
 
   it("preço inválido barra antes do banco", async () => {
@@ -210,56 +258,25 @@ describe("adicionarItem — preço", () => {
   it("sem preço informado, usa o último preço conhecido do item (outra grafia vale)", async () => {
     estado.leituras["nome, preco"] = { data: [{ nome: "CAFE", preco: 18.9 }, { nome: "Leite", preco: 5 }], error: null };
     await adicionarItem(LISTA, form({ nome: "Café" }));
-    expect(gravacoes()[0].arg).toMatchObject({ preco: 18.9 });
+    expect(gravacoes()[0].arg).toMatchObject([{ preco: 18.9 }]);
   });
 
   it("o preço informado vale mais que o histórico", async () => {
     estado.leituras["nome, preco"] = { data: [{ nome: "Café", preco: 18.9 }], error: null };
     await adicionarItem(LISTA, form({ nome: "Café", preco: "20" }));
-    expect(gravacoes()[0].arg).toMatchObject({ preco: 20 });
+    expect(gravacoes()[0].arg).toMatchObject([{ preco: 20 }]);
   });
 
   it("sem histórico, o insert nem manda a coluna preco", async () => {
     await adicionarItem(LISTA, form({ nome: "Café" }));
-    expect(gravacoes()[0].arg).not.toHaveProperty("preco");
+    expect(inserido()).not.toHaveProperty("preco");
   });
 
   it("falha ao ler o histórico (ex.: antes da 0013) não impede de adicionar", async () => {
     estado.leituras["nome, preco"] = { data: null, error: { code: "42703", message: "column preco does not exist" } };
     const r = await adicionarItem(LISTA, form({ nome: "Café" }));
     expect(r.error).toBeNull();
-    expect(gravacoes()[0].arg).not.toHaveProperty("preco");
-  });
-});
-
-describe("definirPreco", () => {
-  it("grava em centavos, só em item da família que não foi arquivado", async () => {
-    const r = await definirPreco(ITEM, 6.999);
-    expect(r.error).toBeNull();
-    const [c] = gravacoes();
-    expect(c).toMatchObject({ tabela: "itens_compra", op: "update", arg: { preco: 7 } });
-    expect(c.filtros).toEqual(
-      expect.arrayContaining([["id", [ITEM]], ["household_id", ["h1"]], ["arquivado_em", [null]]]),
-    );
-  });
-
-  it("null apaga o preço", async () => {
-    await definirPreco(ITEM, null);
-    expect(gravacoes()[0].arg).toEqual({ preco: null });
-  });
-
-  it("valor ou id inválido não chega ao banco", async () => {
-    expect((await definirPreco(ITEM, 0)).error).toBe("Preço inválido.");
-    expect((await definirPreco(ITEM, -2)).error).toBe("Preço inválido.");
-    expect((await definirPreco(ITEM, NaN)).error).toBe("Preço inválido.");
-    expect((await definirPreco(ITEM, 0.004)).error).toBe("Preço inválido.");
-    expect((await definirPreco("x", 5)).error).toBe("Item inválido.");
-    expect(estado.chamadas).toHaveLength(0);
-  });
-
-  it("item inexistente ou arquivado avisa para recarregar", async () => {
-    estado.escrita = { data: [], error: null };
-    expect((await definirPreco(ITEM, 5)).error).toMatch(/Recarregue/);
+    expect(inserido()).not.toHaveProperty("preco");
   });
 });
 
@@ -269,13 +286,17 @@ describe("editarItem", () => {
     estado.leituras["nome"] = { data: [{ nome: "Outro item" }], error: null };
   };
 
-  it("corrige nome, quantidade e seção, e só isso", async () => {
+  it("corrige nome, quantidade, seção e preço, e só isso", async () => {
     preparar();
-    const r = await editarItem(ITEM, form({ nome: " Leite integral ", quantidade: "2", secao: "Bebidas", lista_id: "x" }));
+    const r = await editarItem(ITEM, form({ nome: " Leite integral ", quantidade: "2", secao: "Bebidas", preco: "6,9", lista_id: "x" }));
     expect(r.error).toBeNull();
     const [c] = gravacoes();
-    expect(c).toMatchObject({ tabela: "itens_compra", op: "update", arg: { nome: "Leite integral", quantidade: "2", secao: "Bebidas" } });
-    expect(Object.keys(c.arg as object).sort()).toEqual(["nome", "quantidade", "secao"]);
+    expect(c).toMatchObject({
+      tabela: "itens_compra",
+      op: "update",
+      arg: { nome: "Leite integral", quantidade: "2", secao: "Bebidas", preco: 6.9 },
+    });
+    expect(Object.keys(c.arg as object).sort()).toEqual(["nome", "preco", "quantidade", "secao"]);
     expect(c.filtros).toEqual(
       expect.arrayContaining([["id", [ITEM]], ["household_id", ["h1"]], ["arquivado_em", [null]]]),
     );
@@ -298,7 +319,14 @@ describe("editarItem", () => {
     expect((await editarItem(ITEM, form({ nome: "A", quantidade: "x".repeat(31), secao: "Outros" }))).error).toMatch(/30/);
     expect((await editarItem(ITEM, form({ nome: "A", secao: "Inventada" }))).error).toBe("Seção inválida.");
     expect((await editarItem(ITEM, form({ nome: "A" }))).error).toBe("Seção inválida.");
+    expect((await editarItem(ITEM, form({ nome: "A", secao: "Outros", preco: "0" }))).error).toBe("Preço inválido.");
     expect(estado.chamadas).toHaveLength(0);
+  });
+
+  it("preço vazio apaga o preço", async () => {
+    preparar();
+    await editarItem(ITEM, form({ nome: "Leite", secao: "Bebidas", preco: "" }));
+    expect(gravacoes()[0].arg).toMatchObject({ preco: null });
   });
 
   it("item inexistente, de outra família ou arquivado avisa para recarregar", async () => {

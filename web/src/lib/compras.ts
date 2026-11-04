@@ -28,6 +28,15 @@ export const normalizar = (nome: string): string =>
     .replace(/\s+/g, " ")
     .trim();
 
+// Vários itens num texto só: "leite, pão, ovos" ou uma lista colada do WhatsApp/notas, um por linha. Separa por
+// linha, ";" e vírgula, menos a vírgula seguida de número ("queijo 0,5 kg" é um item). Tira o marcador de lista
+// do começo ("- ", "• ", "1. ", "[ ] ") e as partes vazias.
+export const separarItens = (texto: string): string[] =>
+  texto
+    .split(/[\n;]|,(?!\d)/)
+    .map((parte) => parte.replace(/^\s*(?:[-*•–—]|\d+[.)]\s|\[[ xX]?\])\s*/, "").trim())
+    .filter(Boolean);
+
 // Palavras que levam o item a uma seção (já sem acento). Casam a palavra inteira, com plural "s"/"es":
 // "tomates" é Hortifruti, mas "sal" não casa com "salsicha". A ordem das chaves é a da checagem: o mais
 // específico vem antes ("agua sanitaria" é Limpeza, "agua" é Bebidas; "pao de queijo" é Padaria).
@@ -194,4 +203,45 @@ export function itensFrequentes(
     .sort((a, b) => b.vezes - a.vezes || a.recencia - b.recencia)
     .slice(0, max)
     .map((c) => c.item);
+}
+
+export interface ItemAcabando extends ItemDeHistorico {
+  intervalo: number; // dias entre uma compra e outra (mediana)
+  diasDesde: number; // dias desde a última compra
+}
+
+const DIA_MS = 86_400_000;
+
+// "Pode estar acabando": item comprado em ao menos `minimoCompras` dias diferentes cujo intervalo de costume já
+// passou desde a última compra, e que não está na lista. Do mais para o menos atrasado (dias desde ÷ intervalo).
+// Conta só o que foi marcado como comprado. O dia é o de UTC: o fuso só desloca a virada do dia, não o ritmo.
+// `historico` vem do mais novo para o mais antigo; o nome e a seção exibidos são os do uso mais recente.
+export function itensAcabando(
+  historico: (ItemDeHistorico & { comprado_em: string | null })[],
+  naLista: string[],
+  hoje: Date,
+  { minimoCompras = 3, max = 6 }: { minimoCompras?: number; max?: number } = {},
+): ItemAcabando[] {
+  const presentes = new Set(naLista.map(normalizar));
+  const porItem = new Map<string, { item: ItemDeHistorico; dias: Set<number> }>();
+  for (const h of historico) {
+    const chave = normalizar(h.nome);
+    if (!h.comprado_em || !chave || presentes.has(chave)) continue;
+    if (!porItem.has(chave)) porItem.set(chave, { item: { nome: h.nome, secao: h.secao }, dias: new Set() });
+    porItem.get(chave)!.dias.add(Math.floor(Date.parse(h.comprado_em) / DIA_MS));
+  }
+  const hojeDia = Math.floor(hoje.getTime() / DIA_MS);
+  const acabando: ItemAcabando[] = [];
+  for (const { item, dias } of porItem.values()) {
+    if (dias.size < minimoCompras) continue;
+    const ordem = [...dias].sort((a, b) => a - b);
+    const intervalos = ordem.slice(1).map((d, i) => d - ordem[i]).sort((a, b) => a - b);
+    const meio = intervalos.length / 2;
+    const intervalo = Math.round(
+      intervalos.length % 2 ? intervalos[Math.floor(meio)] : (intervalos[meio - 1] + intervalos[meio]) / 2,
+    );
+    const diasDesde = hojeDia - ordem[ordem.length - 1];
+    if (diasDesde >= intervalo) acabando.push({ ...item, intervalo, diasDesde });
+  }
+  return acabando.sort((a, b) => b.diasDesde / b.intervalo - a.diasDesde / a.intervalo).slice(0, max);
 }
