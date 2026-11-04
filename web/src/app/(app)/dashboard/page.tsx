@@ -5,17 +5,15 @@ import {
   CalendarClock,
   CalendarRange,
   Check,
-  CircleAlert,
-  Clock,
   FolderKanban,
   Landmark,
   ListChecks,
   PiggyBank,
-  Plus,
   Repeat,
   Scale,
   ShoppingCart,
   User,
+  UserPlus,
   Users,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -39,10 +37,11 @@ import { parcelaTexto } from "@/lib/lancamentos";
 import { separarPendencias } from "@/lib/vencimentos";
 import { aporteSugerido, textoAporte } from "@/lib/metas";
 import { estadoDoConvite } from "@/lib/convites";
+import { gastoAteODia, textoComparativo } from "@/lib/inicio";
 import { MonthSelector } from "@/components/MonthSelector";
 import { PageHead } from "@/components/PageHead";
-import { InviteCard } from "@/components/InviteCard";
 import { GraficoMeses } from "@/components/GraficoMeses";
+import { Indicador } from "@/components/dashboard/Indicador";
 import { PagarEmLote } from "@/components/lancamentos/PagarEmLote";
 import type { ModuloId } from "@/lib/modulos";
 import { Progresso } from "@/components/projetos/Progresso";
@@ -75,8 +74,15 @@ type LancamentoVencimento = Pick<
   | "created_at"
 >;
 type TarefaResumo = Pick<Tarefa, "id" | "titulo" | "prazo">;
+type LancamentoRecente = Pick<
+  Lancamento,
+  "id" | "data" | "descricao" | "valor" | "tipo" | "parcela_num" | "parcela_total" | "categoria_id" | "projeto_id"
+>;
 
 const VENCIMENTOS_VISIVEIS = 3;
+const RECENTES = 5;
+// Teto da consulta de tarefas da semana: com ele cheio, o indicador mostra "10+".
+const TAREFAS_NO_INICIO = 10;
 
 export const metadata: Metadata = { title: "Início" };
 
@@ -122,6 +128,7 @@ export default async function DashboardPage({
     resPulados,
     resCompras,
     linhasDaSerie,
+    resRecentes,
   ] = await Promise.all([
     // Em páginas (aqui e nas duas consultas de lançamentos abaixo): o banco corta em ~1000 linhas sem avisar, e
     // somar só parte do mês seria mentir. O `id` desempata linhas com a mesma data entre uma página e outra.
@@ -186,7 +193,7 @@ export default async function DashboardPage({
       .neq("status", "Concluída")
       .lte("prazo", em7Dias)
       .order("prazo")
-      .limit(10)
+      .limit(TAREFAS_NO_INICIO)
       .returns<TarefaResumo[]>(),
     supabase
       .from("household_invites")
@@ -268,6 +275,17 @@ export default async function DashboardPage({
         .range(de, ate)
         .returns<{ data: string; valor: number; tipo: string }[]>(),
     ).catch(() => null),
+    // Os últimos lançamentos de QUALQUER mês, para o Início não abrir o mês com "nenhum lançamento". Só até hoje:
+    // parcela futura não é recente.
+    supabase
+      .from("lancamentos")
+      .select("id, data, descricao, valor, tipo, parcela_num, parcela_total, categoria_id, projeto_id")
+      .eq("household_id", ctx.householdId)
+      .lte("data", hoje)
+      .order("data", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(RECENTES)
+      .returns<LancamentoRecente[]>(),
   ]);
 
   const categoriaPorId = new Map(unwrap(resCategorias).map((c) => [c.id, c]));
@@ -296,7 +314,7 @@ export default async function DashboardPage({
   }
   const maxResponsavel = Math.max(...porResponsavel.values(), 1);
 
-  const recentes = lista.slice(0, 5);
+  const recentes = unwrap(resRecentes);
 
   // Módulo oculto pela pessoa (Mais → Escolher módulos): o card dele some do Início; os dados continuam.
   const ver = (m: ModuloId) => ctx.modulos.includes(m);
@@ -402,8 +420,28 @@ export default async function DashboardPage({
       </div>
     );
   };
-  // O resumo mostra o atraso (de qualquer mês) separado do que ainda vence no mês visto.
-  const { atrasadas, aVencer } = separarPendencias(vencimentos, aPagarItems, hoje);
+  // "Vence em 7 dias" mostra o que ainda vai vencer e, à parte, o atraso (de qualquer mês).
+  const { atrasadas } = separarPendencias(vencimentos, aPagarItems, hoje);
+  const proximas = vencimentos.filter((l) => (l.data_pagamento ?? hoje) >= hoje);
+  const proximasTotal = proximas.reduce((s, l) => s + l.valor, 0);
+  const ate7Dias = fmtDataBR(em7Dias).slice(0, 5);
+  const nomeMes = MONTH_NAMES[mes - 1].toLowerCase();
+  // Gasto: no mês em andamento, só até hoje, para comparar com o mesmo trecho do mês anterior (o que já está
+  // lançado para depois de hoje aparece em "Vence" e na sobra). Mês futuro não tem com o que comparar.
+  const futuro = compararMes(visto, atual) > 0;
+  const ateDia = emCurso ? Number(hoje.slice(8, 10)) : undefined;
+  const gastoVisto = gastoAteODia(lista, visto, ateDia);
+  const mesAnterior = somarMeses(visto, -1);
+  const comparativo =
+    futuro || !linhasDaSerie
+      ? null
+      : textoComparativo(gastoVisto, gastoAteODia(linhasDaSerie, mesAnterior, ateDia), mesAnterior, ateDia);
+  // Sem renda nenhuma (no mês, nem nos 3 anteriores que fazem a média) a sobra seria só o gasto com o sinal
+  // trocado: um negativo enganoso. Aí não há número, só o caminho para lançar a renda.
+  const mostraSobra = proj !== null && proj.receitaEsperada > 0;
+  const semRenda = proj ? !mostraSobra : semReceitas;
+  const metaProxima = metasAbertas[0];
+  const tarefasAtrasadas = tarefasSemana.filter((t) => (t.prazo ?? hoje) < hoje).length;
   const projetoPorId = new Map(projetosAtivos.map((p) => [p.id, p]));
   // "3/4 · Moradia - Manutenção · Reforma": o que o nome sozinho não diz.
   const detalhes = (l: {
@@ -417,30 +455,19 @@ export default async function DashboardPage({
       categoriaPorId.get(l.categoria_id)?.nome,
       l.projeto_id ? projetoPorId.get(l.projeto_id)?.nome : undefined,
     ].filter(Boolean);
-  // Um título de grupo só aparece se algum card dele aparece.
-  const temAcao = vencimentos.length > 0 || tarefasSemana.length > 0 || fixasPendentes.length > 0;
   const contasAtivas = resContas.contas.filter((c) => !c.arquivada);
   // Atalho para a Divisão da casa: com 2+ pessoas e alguma despesa do casal paga no mês que já diz quem pagou
   // (antes da 0020 o campo pago_por nem vem e o card não aparece).
   const temDivisao =
     ctx.members.length > 1 &&
     lista.some((l) => l.tipo === "Despesa" && l.resp_type === "casal" && l.status_pagamento === "Pago" && !!l.pago_por);
-  const temVisaoGeral =
-    temDivisao ||
-    resContas.disponivel ||
-    totalComprometido > 0 ||
-    projetosNoInicio.length > 0 ||
-    metasAbertas.length > 0 ||
-    topCategorias.length > 1 ||
-    porResponsavel.size > 1;
 
+  // Convite só com vaga na família (households.max_members) e sem um convite ainda aberto.
   const temVaga = ctx.members.length < ctx.maxMembers;
   const temConvitePendente = unwrap(resConvites).some((c) => estadoDoConvite(c) === "pendente");
 
-  // Heurística simples de primeiro uso (não é exata: um mês/semana parado também bate aqui) —
-  // só evita mostrar o guia pra quem claramente já usa o app.
-  const primeiroUso =
-    lista.length === 0 && projetosAtivos.length === 0 && tarefasSemana.length === 0;
+  // Primeiro uso: nenhum lançamento (de qualquer mês), projeto ou tarefa. Um mês parado não bate mais aqui.
+  const primeiroUso = recentes.length === 0 && projetosAtivos.length === 0 && tarefasSemana.length === 0;
 
   return (
     <>
@@ -458,538 +485,555 @@ export default async function DashboardPage({
             <li>
               <Link href="/projetos">Crie um projeto</Link> (viagem, casamento, reforma...)
             </li>
-            <li>Convide mais alguém — logo abaixo, se e quando quiser</li>
+            {temVaga && (
+              <li>
+                <Link href="/convites">Convide mais alguém</Link>, se e quando quiser
+              </li>
+            )}
           </ol>
         </div>
       )}
 
-      {/* Duas colunas no desktop (ação à esquerda, visão geral à direita); uma só no celular. */}
-      <div className="dash-grid">
-        <div className="dash-col">
-          <div className="card resumo">
-            <div className="resumo-principal">
-              {proj && proj.receitaEsperada > 0 ? (
-                <>
-                  <div className="resumo-label">Sobra do mês</div>
-                  <div className={`resumo-valor${proj.sobra >= 0 ? " positivo" : ""}`}>{fmtBRL(proj.sobra)}</div>
-                  <div className="resumo-sub">
-                    {proj.sobra >= 0
-                      ? "receita esperada − o que já saiu − o que ainda vem"
-                      : `o mês fecha ${fmtBRL(-proj.sobra)} abaixo se nada mudar`}
-                  </div>
-                  {ctx.members.length > 1 && (
-                    <div className="resumo-sub">Inclui o que é de todos e o que é só seu.</div>
-                  )}
-                  <div className="resumo-cols tres">
-                    <div>
-                      <div className="resumo-col-label">Receita esperada</div>
-                      <div className="resumo-col-valor receita">{fmtBRL(proj.receitaEsperada)}</div>
-                    </div>
-                    <div>
-                      <div className="resumo-col-label">Já lançado</div>
-                      <div className="resumo-col-valor">{fmtBRL(proj.despesasLancadas)}</div>
-                    </div>
-                    <div>
-                      <div className="resumo-col-label">Ainda vem</div>
-                      <div className="resumo-col-valor">{fmtBRL(proj.aindaVem)}</div>
-                    </div>
-                  </div>
-                  {/* A premissa à vista (MOTOR R4, PESQUISA O7): quem vê um número sem saber de onde veio desconfia. */}
-                  <details className="ver-mais premissa">
-                    <summary>Como chegamos nesse número</summary>
-                    <ul className="premissa-lista">
-                      <li>
-                        <span>Receita já recebida</span>
-                        <span>{fmtBRL(proj.receitaRecebida)}</span>
-                      </li>
-                      {proj.receitaAReceber > 0 && (
-                        <li>
-                          <span>Receita a receber (lançada)</span>
-                          <span>{fmtBRL(proj.receitaAReceber)}</span>
-                        </li>
-                      )}
-                      {proj.receitaEstimada > 0 && (
-                        <li>
-                          <span>Receita estimada pela média dos meses anteriores</span>
-                          <span>{fmtBRL(proj.receitaEstimada)}</span>
-                        </li>
-                      )}
-                      <li>
-                        <span>Despesas do mês (pagas e a pagar)</span>
-                        <span>− {fmtBRL(proj.despesasLancadas)}</span>
-                      </li>
-                      {proj.fixosPendentes > 0 && (
-                        <li>
-                          <span>Contas fixas ainda não lançadas</span>
-                          <span>− {fmtBRL(proj.fixosPendentes)}</span>
-                        </li>
-                      )}
-                      {proj.provisoesPendentes > 0 && (
-                        <li>
-                          <span>Provisões pendentes do mês</span>
-                          <span>− {fmtBRL(proj.provisoesPendentes)}</span>
-                        </li>
-                      )}
-                      <li className="total">
-                        <span>Sobra do mês</span>
-                        <span>{fmtBRL(proj.sobra)}</span>
-                      </li>
-                    </ul>
-                    {proj.receitaEstimada > 0 && (
-                      <p className="premissa-nota">
-                        A receita estimada vem da média dos meses anteriores. Quando a receita for lançada, o
-                        número passa a usar o valor real.
-                      </p>
-                    )}
-                    {porDia !== null && (
-                      <p className="premissa-nota">
-                        Se nada mais mudar, dá cerca de {fmtBRL(porDia)} por dia nos {diasRestantesNoMes(hoje)} dias
-                        que faltam.
-                      </p>
-                    )}
-                    <div className="premissa-acoes">
-                      {proj.receitaEstimada > 0 && ultimaReceita && (
-                        <Link href={`/lancamentos/novo?copiar=${ultimaReceita.id}`} className="row-action-btn">
-                          Lançar a receita deste mês
-                        </Link>
-                      )}
-                      <Link href={`/orcamento?aba=fixos&mes=${mes}&ano=${ano}`} className="row-action-btn">
-                        Ver fixos
-                      </Link>
-                      <Link href={`/orcamento?aba=provisoes&mes=${mes}&ano=${ano}`} className="row-action-btn">
-                        Ver provisões
-                      </Link>
-                    </div>
-                  </details>
-                </>
-              ) : (
-                <>
-                  <div className="resumo-label">{semReceitas ? "Gasto do mês" : "Saldo do mês"}</div>
-                  <div className={`resumo-valor${semReceitas ? "" : saldo < 0 ? " negativo" : " positivo"}`}>
-                    {fmtBRL(semReceitas ? despesaTotal : saldo)}
-                  </div>
-                  {/* O mês vale pela data do lançamento (competência): marcar como pago não muda o mês. */}
-                  <div className="resumo-sub">
-                    {semReceitas ? `${despesas.length} lançamento(s)` : "receitas − despesas"} · por data do lançamento
-                  </div>
-                  {ctx.members.length > 1 && (
-                    <div className="resumo-sub">Inclui o que é de todos e o que é só seu.</div>
-                  )}
-                  {proj && proj.aindaVem > 0 && (
-                    <div className="resumo-sub">
-                      Ainda vem {fmtBRL(proj.aindaVem)} em fixos e provisões. Lance a receita do mês para ver a sobra.
-                    </div>
-                  )}
-                  {!semReceitas && (
-                    <div className="resumo-cols">
-                      <div>
-                        <div className="resumo-col-label">Receitas</div>
-                        <div className="resumo-col-valor receita">{fmtBRL(receitaTotal)}</div>
-                      </div>
-                      <div>
-                        <div className="resumo-col-label">Despesas</div>
-                        <div className="resumo-col-valor">{fmtBRL(despesaTotal)}</div>
-                      </div>
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-            {(atrasadas.qtd > 0 || aVencer.qtd > 0) && (
-              <div className="resumo-avisos">
-                {atrasadas.qtd > 0 && (
-                  <div className="resumo-alerta atraso">
-                    <CircleAlert size={16} aria-hidden />
-                    <span>
-                      {fmtBRL(atrasadas.total)} em atraso, de qualquer mês · {atrasadas.qtd} conta(s)
-                    </span>
-                  </div>
-                )}
-                {aVencer.qtd > 0 && (
-                  <div className="resumo-alerta">
-                    <Clock size={16} aria-hidden />
-                    <span>
-                      {fmtBRL(aVencer.total)} a vencer neste mês · {aVencer.qtd} conta(s)
-                    </span>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+      {/* Faixa de indicadores (Ψ9): gasto, o que vence, a sobra e a meta (ou as tarefas) — "como estamos este
+          mês?" de relance. Cada um leva ao detalhe. */}
+      <section className="card inicio-painel" aria-label="Resumo do mês">
+        <div className="inicio-ind">
+          <Indicador
+            rotulo={emCurso ? "Gasto até hoje" : futuro ? "Já lançado no mês" : "Gasto do mês"}
+            href={`/lancamentos?mes=${mes}&ano=${ano}`}
+          >
+            <span className="inicio-ind-valor">{fmtBRL(gastoVisto)}</span>
+            <span className="inicio-ind-sub">
+              {comparativo ?? (futuro ? "parcelas e contas já lançadas" : "por data do lançamento")}
+            </span>
+          </Indicador>
 
-      {temAcao && <div className="section-title">Precisa de ação</div>}
-
-      {fixasPendentes.length > 0 && (
-        <div className="card">
-          <div className="card-title">
-            <Repeat size={18} aria-hidden />
-            Contas fixas de {MONTH_NAMES[mes - 1].toLowerCase()}
-            <span className="card-title-extra">{fmtBRL(fixasTotal)}</span>
-          </div>
-          {fixasPendentes.slice(0, 4).map((r) => (
-            <div key={r.id} className="list-row">
-              <div className="list-main">
-                <div className="list-title">{r.descricao}</div>
-                <div className="list-meta">
-                  todo dia {r.dia_vencimento}
-                  {pulados.has(r.id) && " · pulada neste mês"}
-                </div>
-              </div>
-              <span className="list-amount">{fmtBRL(r.valor)}</span>
-              {pulados.has(r.id) && (
-                <ActionButton
-                  label="Lançar mesmo assim"
-                  action={lancarRecorrente.bind(null, r.id, mes, ano)}
-                />
-              )}
-            </div>
-          ))}
-          {fixasPendentes.length > 4 && (
-            <p className="list-meta">e mais {fixasPendentes.length - 4} fixa(s)</p>
-          )}
-          {autoAtivo && (
-            <p className="list-meta">
-              Entram sozinhas até 7 dias antes do vencimento (débito automático, no dia). Já passou do
-              vencimento? Lance aqui.
-            </p>
-          )}
-          {fixasParaLancar.length > 0 && (
-            <div className="lote">
-              <ActionButton
-                className="row-action-btn pago"
-                label={`Lançar ${fixasParaLancar.length === 1 ? "a 1 fixa" : `as ${fixasParaLancar.length} fixas`} de ${MONTH_NAMES[mes - 1].toLowerCase()}`}
-                confirmMsg={`Lançar ${fixasParaLancar.length} conta(s) fixa(s), ${fmtBRL(fixasTotal)}, neste mês?`}
-                action={lancarTodosRecorrentes.bind(null, mes, ano)}
-              />
-            </div>
-          )}
-        </div>
-      )}
-
-      {vencimentos.length > 0 && (
-        <div className="card">
-          <div className="card-title">
-            <CalendarClock size={18} aria-hidden />
-            Vencimentos
-            <span className="card-title-extra">{fmtBRL(vencimentosTotal)}</span>
-          </div>
-          {vencimentos.slice(0, VENCIMENTOS_VISIVEIS).map(linhaVencimento)}
-          {/* As mais antigas já aparecem primeiro; o resto fica recolhido para o cartão não virar tela inteira. */}
-          {vencimentos.length > VENCIMENTOS_VISIVEIS && (
-            <details className="ver-mais">
-              <summary>Ver mais {vencimentos.length - VENCIMENTOS_VISIVEIS}</summary>
-              {vencimentos.slice(VENCIMENTOS_VISIVEIS).map(linhaVencimento)}
-            </details>
-          )}
-          {/* Atraso acumulado (ex.: contas antigas que já foram pagas e ninguém baixou): 1 toque + confirmação. */}
-          {atrasadas.qtd > 1 && (
-            <div className="lote">
-              <PagarEmLote
-                ids={vencimentos.filter((l) => (l.data_pagamento ?? hoje) < hoje).map((l) => l.id)}
-                total={atrasadas.total}
-                rotulo={`Marcar as ${atrasadas.qtd} atrasadas como pagas`}
-              />
-            </div>
-          )}
-        </div>
-      )}
-
-      {tarefasSemana.length > 0 && (
-        <div className="card">
-          <div className="card-title">
-            <ListChecks size={18} aria-hidden />
-            Tarefas a fazer
-          </div>
-          {tarefasSemana.map((t) => (
-            <div key={t.id} className="list-row">
-              <div className="list-title list-main">{t.titulo}</div>
-              <span className="list-meta">
-                {(t.prazo ?? hoje) < hoje && <span className="tag-atrasada">Atrasada</span>}
-                {t.prazo === hoje ? "Hoje" : fmtDataBR(t.prazo ?? "")}
+          <Indicador rotulo="Vence em 7 dias" href={vencimentos.length > 0 ? "#vence" : undefined}>
+            <span className="inicio-ind-valor">{fmtBRL(proximasTotal)}</span>
+            <span className="inicio-ind-sub">
+              {proximas.length === 0
+                ? `nada vence até ${ate7Dias}`
+                : `${proximas.length} ${proximas.length === 1 ? "conta" : "contas"} até ${ate7Dias}`}
+            </span>
+            {atrasadas.qtd > 0 && (
+              <span className="inicio-ind-sub forte">
+                mais {fmtBRL(atrasadas.total)} em atraso ({atrasadas.qtd})
               </span>
+            )}
+          </Indicador>
+
+          {proj && mostraSobra ? (
+            <Indicador rotulo="Sobra do mês">
+              <span className={`inicio-ind-valor${proj.sobra >= 0 ? " positivo" : ""}`}>{fmtBRL(proj.sobra)}</span>
+              <span className="inicio-ind-sub">
+                {proj.sobra < 0
+                  ? `o mês fecha ${fmtBRL(-proj.sobra)} abaixo se nada mudar`
+                  : proj.receitaEstimada > 0
+                    ? "com a renda pela média dos meses anteriores"
+                    : "se nada mudar até o fim do mês"}
+              </span>
+            </Indicador>
+          ) : semRenda ? (
+            <Indicador rotulo="Sobra do mês" href="/lancamentos/novo">
+              <span className="inicio-ind-chamada">Lance a renda para ver a sobra</span>
+              <span className="inicio-ind-sub">
+                {proj ? "nenhuma renda lançada nos últimos 3 meses" : `nenhuma renda lançada em ${nomeMes}`}
+              </span>
+            </Indicador>
+          ) : (
+            // Mês passado com renda: o resultado real, não projeção.
+            <Indicador rotulo="Saldo do mês">
+              <span className={`inicio-ind-valor${saldo >= 0 ? " positivo" : ""}`}>{fmtBRL(saldo)}</span>
+              <span className="inicio-ind-sub">receitas {fmtBRL(receitaTotal)} − despesas</span>
+            </Indicador>
+          )}
+
+          {metaProxima ? (
+            <Indicador rotulo="Falta para a meta" href="/orcamento?aba=metas">
+              <span className="inicio-ind-valor">{fmtBRL(metaProxima.valor_alvo - metaProxima.valor_atual)}</span>
+              <span className="inicio-ind-sub">
+                {metaProxima.icone} {metaProxima.titulo} ·{" "}
+                {Math.floor((metaProxima.valor_atual / metaProxima.valor_alvo) * 100)}% guardado
+              </span>
+            </Indicador>
+          ) : (
+            tarefasSemana.length > 0 && (
+              <Indicador rotulo="Tarefas da semana" href="/tarefas">
+                <span className="inicio-ind-valor">
+                  {tarefasSemana.length === TAREFAS_NO_INICIO ? `${TAREFAS_NO_INICIO}+` : tarefasSemana.length}
+                </span>
+                <span className="inicio-ind-sub">
+                  {tarefasAtrasadas > 0
+                    ? `${tarefasAtrasadas} já ${tarefasAtrasadas === 1 ? "passou" : "passaram"} do prazo`
+                    : `com prazo até ${ate7Dias}`}
+                </span>
+              </Indicador>
+            )
+          )}
+        </div>
+
+        {/* A premissa à vista (MOTOR R4, PESQUISA O7): quem vê um número sem saber de onde veio desconfia. */}
+        {proj && mostraSobra && (
+          <details className="ver-mais premissa">
+            <summary>Como chegamos na sobra</summary>
+            <ul className="premissa-lista">
+              <li>
+                <span>Receita já recebida</span>
+                <span>{fmtBRL(proj.receitaRecebida)}</span>
+              </li>
+              {proj.receitaAReceber > 0 && (
+                <li>
+                  <span>Receita a receber (lançada)</span>
+                  <span>{fmtBRL(proj.receitaAReceber)}</span>
+                </li>
+              )}
+              {proj.receitaEstimada > 0 && (
+                <li>
+                  <span>Receita estimada pela média dos meses anteriores</span>
+                  <span>{fmtBRL(proj.receitaEstimada)}</span>
+                </li>
+              )}
+              <li>
+                <span>Despesas do mês (pagas e a pagar)</span>
+                <span>− {fmtBRL(proj.despesasLancadas)}</span>
+              </li>
+              {proj.fixosPendentes > 0 && (
+                <li>
+                  <span>Contas fixas ainda não lançadas</span>
+                  <span>− {fmtBRL(proj.fixosPendentes)}</span>
+                </li>
+              )}
+              {proj.provisoesPendentes > 0 && (
+                <li>
+                  <span>Provisões pendentes do mês</span>
+                  <span>− {fmtBRL(proj.provisoesPendentes)}</span>
+                </li>
+              )}
+              <li className="total">
+                <span>Sobra do mês</span>
+                <span>{fmtBRL(proj.sobra)}</span>
+              </li>
+            </ul>
+            {proj.receitaEstimada > 0 && (
+              <p className="premissa-nota">
+                A receita estimada vem da média dos meses anteriores. Quando a receita for lançada, o número passa a
+                usar o valor real.
+              </p>
+            )}
+            {porDia !== null && (
+              <p className="premissa-nota">
+                Se nada mais mudar, dá cerca de {fmtBRL(porDia)} por dia nos {diasRestantesNoMes(hoje)} dias que
+                faltam.
+              </p>
+            )}
+            <div className="premissa-acoes">
+              {proj.receitaEstimada > 0 && ultimaReceita && (
+                <Link href={`/lancamentos/novo?copiar=${ultimaReceita.id}`} className="row-action-btn">
+                  Lançar a receita deste mês
+                </Link>
+              )}
+              <Link href={`/orcamento?aba=fixos&mes=${mes}&ano=${ano}`} className="row-action-btn">
+                Ver fixos
+              </Link>
+              <Link href={`/orcamento?aba=provisoes&mes=${mes}&ano=${ano}`} className="row-action-btn">
+                Ver provisões
+              </Link>
             </div>
-          ))}
-          <Link href="/tarefas" className="card-link">
-            Ver todas as tarefas <ArrowRight size={16} aria-hidden />
-          </Link>
-        </div>
-      )}
+          </details>
+        )}
+        {/* Um relógio por número (MOTOR R2) e o escopo à vista (Ψ12). */}
+        <p className="inicio-nota">
+          Gasto e sobra pela data do lançamento; vencimentos pela data de pagamento.
+          {ctx.members.length > 1 && " Inclui o que é de todos e o que é só seu."}
+        </p>
+      </section>
 
-      {itensAComprar > 0 && (
-        <div className="card">
-          <div className="card-title">
-            <ShoppingCart size={18} aria-hidden />
-            Lista de compras
-            <span className="card-title-extra">{itensAComprar === 1 ? "1 item" : `${itensAComprar} itens`}</span>
-          </div>
-          <Link href="/compras" className="card-link">
-            Abrir a lista <ArrowRight size={16} aria-hidden />
-          </Link>
-        </div>
-      )}
-
-        </div>
+      {/* Duas colunas no desktop: à esquerda (larga) a evolução e o que foi lançado; à direita o que pede ação e o
+          que está em andamento. No celular uma coluna só, na ordem de importância (classes inicio-* no CSS). */}
+      <div className="dash-grid inicio">
         <div className="dash-col">
-      {temVisaoGeral && <div className="section-title">Visão geral</div>}
+          {/* Só com pelo menos 2 meses com movimento: um mês sozinho não é evolução. */}
+          {serie6 && serie6.filter((m) => m.despesa > 0 || m.receita > 0).length >= 2 && (
+            <div className="card inicio-grafico">
+              <GraficoMeses serie={serie6} mes={mes} ano={ano} titulo="Últimos 6 meses" />
+              <Link href={`/lancamentos/analises?mes=${mes}&ano=${ano}`} className="card-link">
+                Ver análises <ArrowRight size={16} aria-hidden />
+              </Link>
+            </div>
+          )}
 
-      {resContas.disponivel && (
-        <div className="card">
-          <div className="card-title">
-            <Landmark size={18} aria-hidden />
-            Saldos
-            {contasAtivas.length > 0 && (
-              <span className="card-title-extra">{fmtBRL(somarSaldos(contasAtivas))}</span>
+          <div className="card inicio-recentes">
+            <div className="card-title">Últimos lançamentos</div>
+            {recentes.length === 0 ? (
+              <p className="list-meta">Nenhum lançamento ainda. O primeiro sai pelo botão Lançar.</p>
+            ) : (
+              <>
+                {recentes.map((l) => (
+                  <div key={l.id} className="list-row">
+                    <div className="list-main">
+                      <div className="list-title">{l.descricao}</div>
+                      <div className="list-meta">{[fmtDataBR(l.data), ...detalhes(l)].join(" · ")}</div>
+                    </div>
+                    <span className={`list-amount${l.tipo === "Receita" ? " receita" : ""}`}>
+                      {l.tipo === "Receita" ? "+" : "-"}
+                      {fmtBRL(l.valor)}
+                    </span>
+                  </div>
+                ))}
+                <Link href={`/lancamentos?mes=${mes}&ano=${ano}`} className="card-link">
+                  Ver no Extrato <ArrowRight size={16} aria-hidden />
+                </Link>
+              </>
             )}
           </div>
-          {contasAtivas.length === 0 ? (
-            <p className="list-meta">Cadastre suas contas para ver quanto tem em cada uma.</p>
-          ) : (
-            contasAtivas.map((c) => (
-              <div key={c.id} className="list-row">
-                <div className="list-main">
-                  <div className="list-title">{c.nome}</div>
-                  <div className="list-meta">
-                    {nomeDoTipoConta(c.tipo)} · {c.resp_type === "casal" ? ctx.householdName : "Só minha"}
+
+          {totalComprometido > 0 && (
+            <div className="card inicio-comprometido">
+              <div className="card-title">
+                <CalendarRange size={18} aria-hidden />
+                Já comprometido
+                <span className="card-title-extra">{fmtBRL(totalComprometido)}</span>
+              </div>
+              <p className="list-meta">
+                Parcelas, fixos e provisões dos próximos meses (os fixos contam repetindo todo mês).
+              </p>
+              {comprometido.map((m) => (
+                <div key={`${m.ano}-${m.mes}`} className="list-row">
+                  <div className="list-main">
+                    <div className="list-title">
+                      {MONTH_NAMES[m.mes - 1]}
+                      {m.ano !== ano ? ` de ${m.ano}` : ""}
+                    </div>
+                    <div className="list-meta">
+                      {[
+                        m.lancado > 0 && `lançado ${fmtBRL(m.lancado)}`,
+                        m.fixos > 0 && `fixos ${fmtBRL(m.fixos)}`,
+                        m.provisoes > 0 && `provisões ${fmtBRL(m.provisoes)}`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </div>
                   </div>
+                  <span className="list-amount">{fmtBRL(m.total)}</span>
                 </div>
-                <span className={`list-amount${c.saldo < 0 ? " atrasada" : ""}`}>{fmtBRL(c.saldo)}</span>
-              </div>
-            ))
-          )}
-          <Link href="/conta/contas" className="card-link">
-            {contasAtivas.length === 0 ? "Cadastrar contas" : "Gerenciar contas"} <ArrowRight size={16} aria-hidden />
-          </Link>
-        </div>
-      )}
-
-      {totalComprometido > 0 && (
-        <div className="card">
-          <div className="card-title">
-            <CalendarRange size={18} aria-hidden />
-            Já comprometido
-            <span className="card-title-extra">{fmtBRL(totalComprometido)}</span>
-          </div>
-          <p className="list-meta">Parcelas, fixos e provisões dos próximos meses (os fixos contam repetindo todo mês).</p>
-          {comprometido.map((m) => (
-            <div key={`${m.ano}-${m.mes}`} className="list-row">
-              <div className="list-main">
-                <div className="list-title">
-                  {MONTH_NAMES[m.mes - 1]}
-                  {m.ano !== ano ? ` de ${m.ano}` : ""}
-                </div>
-                <div className="list-meta">
-                  {[
-                    m.lancado > 0 && `lançado ${fmtBRL(m.lancado)}`,
-                    m.fixos > 0 && `fixos ${fmtBRL(m.fixos)}`,
-                    m.provisoes > 0 && `provisões ${fmtBRL(m.provisoes)}`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </div>
-              </div>
-              <span className="list-amount">{fmtBRL(m.total)}</span>
+              ))}
             </div>
-          ))}
-        </div>
-      )}
+          )}
 
-      {projetosNoInicio.length > 0 && (
-        <div className="card">
-          <div className="card-title">
-            <FolderKanban size={18} aria-hidden />
-            Projetos ativos
-          </div>
-          {projetosNoInicio.map((p) => {
-            const gasto = gastoPorProjeto.get(p.id) ?? 0;
-            const pct = p.orcamento_total > 0 ? Math.round((gasto / p.orcamento_total) * 100) : null;
-            return (
-              <Link key={p.id} href={`/projetos/${p.id}`} className="bar-row">
-                <div className="bar-head">
-                  <span className="bar-head-nome">
-                    {p.icone} {p.nome}
-                  </span>
-                  <span className="bar-head-valor">
-                    {fmtBRL(gasto)}
-                    {pct !== null && (
-                      <span>
-                        {" "}
-                        / {fmtBRL(p.orcamento_total)} · {pct}%
+          <div className="inicio-analise">
+            {/* Com uma só categoria a barra é sempre 100%: não informa nada. */}
+            {topCategorias.length > 1 && (
+              <div className="card">
+                <div className="card-title">Por categoria</div>
+                {topCategorias.map(([nome, valor]) => (
+                  <div key={nome} className="bar-row">
+                    <div className="bar-head">
+                      <span className="bar-head-nome">{nome}</span>
+                      <span className="bar-head-valor">{fmtBRL(valor)}</span>
+                    </div>
+                    <div className="budget-bar">
+                      <div
+                        className="budget-fill casal"
+                        style={{ width: `${((valor / maxCategoria) * 100).toFixed(0)}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Mesma regra: com um só responsável a barra é sempre 100%. */}
+            {porResponsavel.size > 1 && (
+              <div className="card">
+                <div className="card-title">Por responsável</div>
+                {ctx.members.map((m, i) => {
+                  const valor = porResponsavel.get(m.id) ?? 0;
+                  if (!valor) return null;
+                  return (
+                    <div key={m.id} className="bar-row">
+                      <div className="bar-head">
+                        <span className="bar-head-nome">
+                          <User size={16} aria-hidden />
+                          {m.profiles?.display_name}
+                        </span>
+                        <span className="bar-head-valor">{fmtBRL(valor)}</span>
+                      </div>
+                      <div className="budget-bar">
+                        <div
+                          className={`budget-fill membro-${i}`}
+                          style={{ width: `${((valor / maxResponsavel) * 100).toFixed(0)}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+                {(porResponsavel.get("casal") ?? 0) > 0 && (
+                  <div className="bar-row">
+                    <div className="bar-head">
+                      <span className="bar-head-nome">
+                        <Users size={16} aria-hidden />
+                        {ctx.householdName}
                       </span>
-                    )}
-                  </span>
-                </div>
-                {/* Prazo vencido e ainda ativo: ou faltam lançamentos, ou o projeto já terminou. */}
-                {p.data_limite && p.data_limite < hoje && (
-                  <div className="list-meta">
-                    <span className="tag-atrasada">Prazo encerrado</span>
-                    em {fmtDataBR(p.data_limite)}: encerre o projeto ou complete os lançamentos
+                      <span className="bar-head-valor">{fmtBRL(porResponsavel.get("casal") ?? 0)}</span>
+                    </div>
+                    <div className="budget-bar">
+                      <div
+                        className="budget-fill casal"
+                        style={{
+                          width: `${(((porResponsavel.get("casal") ?? 0) / maxResponsavel) * 100).toFixed(0)}%`,
+                        }}
+                      />
+                    </div>
                   </div>
                 )}
-                {p.orcamento_total > 0 && (
-                  <Progresso pct={(gasto / p.orcamento_total) * 100} alerta={gasto > p.orcamento_total} />
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="dash-col inicio-lateral">
+          <div className="inicio-acao">
+            {fixasPendentes.length > 0 && (
+              <div className="card">
+                <div className="card-title">
+                  <Repeat size={18} aria-hidden />
+                  Contas fixas de {nomeMes}
+                  <span className="card-title-extra">{fmtBRL(fixasTotal)}</span>
+                </div>
+                {fixasPendentes.slice(0, 4).map((r) => (
+                  <div key={r.id} className="list-row">
+                    <div className="list-main">
+                      <div className="list-title">{r.descricao}</div>
+                      <div className="list-meta">
+                        todo dia {r.dia_vencimento}
+                        {pulados.has(r.id) && " · pulada neste mês"}
+                      </div>
+                    </div>
+                    <span className="list-amount">{fmtBRL(r.valor)}</span>
+                    {pulados.has(r.id) && (
+                      <ActionButton label="Lançar mesmo assim" action={lancarRecorrente.bind(null, r.id, mes, ano)} />
+                    )}
+                  </div>
+                ))}
+                {fixasPendentes.length > 4 && <p className="list-meta">e mais {fixasPendentes.length - 4} fixa(s)</p>}
+                {autoAtivo && (
+                  <p className="list-meta">
+                    Entram sozinhas até 7 dias antes do vencimento (débito automático, no dia). Já passou do
+                    vencimento? Lance aqui.
+                  </p>
                 )}
-              </Link>
-            );
-          })}
-        </div>
-      )}
+                {fixasParaLancar.length > 0 && (
+                  <div className="lote">
+                    {/* Ação, não estado "pago": vai na cor da marca. */}
+                    <ActionButton
+                      className="row-action-btn inicio-botao"
+                      label={`Lançar ${fixasParaLancar.length === 1 ? "a 1 fixa" : `as ${fixasParaLancar.length} fixas`} de ${nomeMes}`}
+                      confirmMsg={`Lançar ${fixasParaLancar.length} conta(s) fixa(s), ${fmtBRL(fixasTotal)}, neste mês?`}
+                      action={lancarTodosRecorrentes.bind(null, mes, ano)}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
 
-      {metasAbertas.length > 0 && (
-        <div className="card">
-          <div className="card-title">
-            <PiggyBank size={18} aria-hidden />
-            Metas
-          </div>
-          {metasAbertas.slice(0, 3).map((m) => {
-            const pct = (m.valor_atual / m.valor_alvo) * 100;
-            return (
-              <Link key={m.id} href="/orcamento?aba=metas" className="bar-row">
-                <div className="bar-head">
-                  <span className="bar-head-nome">
-                    {m.icone} {m.titulo}
-                  </span>
-                  <span className="bar-head-valor">
-                    {fmtBRL(m.valor_atual)}
-                    <span>
-                      {" "}
-                      / {fmtBRL(m.valor_alvo)} · {Math.floor(pct)}%
+            {vencimentos.length > 0 && (
+              <div className="card inicio-vence" id="vence">
+                <div className="card-title">
+                  <CalendarClock size={18} aria-hidden />
+                  Vencimentos
+                  <span className="card-title-extra">{fmtBRL(vencimentosTotal)}</span>
+                </div>
+                {vencimentos.slice(0, VENCIMENTOS_VISIVEIS).map(linhaVencimento)}
+                {/* As mais antigas já aparecem primeiro; o resto fica recolhido para o cartão não virar tela inteira. */}
+                {vencimentos.length > VENCIMENTOS_VISIVEIS && (
+                  <details className="ver-mais">
+                    <summary>Ver mais {vencimentos.length - VENCIMENTOS_VISIVEIS}</summary>
+                    {vencimentos.slice(VENCIMENTOS_VISIVEIS).map(linhaVencimento)}
+                  </details>
+                )}
+                {/* Atraso acumulado (ex.: contas antigas que já foram pagas e ninguém baixou): 1 toque + confirmação. */}
+                {atrasadas.qtd > 1 && (
+                  <div className="lote">
+                    <PagarEmLote
+                      ids={vencimentos.filter((l) => (l.data_pagamento ?? hoje) < hoje).map((l) => l.id)}
+                      total={atrasadas.total}
+                      rotulo={`Marcar as ${atrasadas.qtd} atrasadas como pagas`}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {tarefasSemana.length > 0 && (
+              <div className="card">
+                <div className="card-title">
+                  <ListChecks size={18} aria-hidden />
+                  Tarefas a fazer
+                </div>
+                {tarefasSemana.map((t) => (
+                  <div key={t.id} className="list-row">
+                    <div className="list-title list-main">{t.titulo}</div>
+                    <span className="list-meta">
+                      {(t.prazo ?? hoje) < hoje && <span className="tag-atrasada">Atrasada</span>}
+                      {t.prazo === hoje ? "Hoje" : fmtDataBR(t.prazo ?? "")}
                     </span>
-                  </span>
+                  </div>
+                ))}
+                <Link href="/tarefas" className="card-link">
+                  Ver todas as tarefas <ArrowRight size={16} aria-hidden />
+                </Link>
+              </div>
+            )}
+
+            {itensAComprar > 0 && (
+              <div className="card">
+                <div className="card-title">
+                  <ShoppingCart size={18} aria-hidden />
+                  Lista de compras
+                  <span className="card-title-extra">{itensAComprar === 1 ? "1 item" : `${itensAComprar} itens`}</span>
                 </div>
-                <Progresso pct={pct} />
-                <div className="list-meta">{textoAporte(aporteSugerido(m.valor_alvo, m.valor_atual, m.data_alvo, hoje))}</div>
-              </Link>
-            );
-          })}
-          <Link href="/orcamento?aba=metas" className="card-link">
-            {metasAbertas.length > 3 ? `Ver as ${metasAbertas.length} metas` : "Ver metas"} <ArrowRight size={16} aria-hidden />
-          </Link>
-        </div>
-      )}
-
-      {/* Só com pelo menos 2 meses com movimento: um mês sozinho não é evolução. */}
-      {serie6 && serie6.filter((m) => m.despesa > 0 || m.receita > 0).length >= 2 && (
-        <div className="card">
-          <GraficoMeses serie={serie6} mes={mes} ano={ano} titulo="Últimos 6 meses" />
-          <Link href={`/lancamentos/analises?mes=${mes}&ano=${ano}`} className="card-link">
-            Ver análises <ArrowRight size={16} aria-hidden />
-          </Link>
-        </div>
-      )}
-
-      {/* Com uma só categoria a barra é sempre 100%: não informa nada. */}
-      {topCategorias.length > 1 && (
-        <div className="card">
-          <div className="card-title">Por categoria</div>
-          {topCategorias.map(([nome, valor]) => (
-            <div key={nome} className="bar-row">
-              <div className="bar-head">
-                <span className="bar-head-nome">{nome}</span>
-                <span className="bar-head-valor">{fmtBRL(valor)}</span>
+                <Link href="/compras" className="card-link">
+                  Abrir a lista <ArrowRight size={16} aria-hidden />
+                </Link>
               </div>
-              <div className="budget-bar">
-                <div
-                  className="budget-fill casal"
-                  style={{ width: `${((valor / maxCategoria) * 100).toFixed(0)}%` }}
-                />
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Mesma regra: com um só responsável a barra é sempre 100%. */}
-      {porResponsavel.size > 1 && (
-        <div className="card">
-          <div className="card-title">Por responsável</div>
-          {ctx.members.map((m, i) => {
-            const valor = porResponsavel.get(m.id) ?? 0;
-            if (!valor) return null;
-            return (
-              <div key={m.id} className="bar-row">
-                <div className="bar-head">
-                  <span className="bar-head-nome">
-                    <User size={16} aria-hidden />
-                    {m.profiles?.display_name}
-                  </span>
-                  <span className="bar-head-valor">{fmtBRL(valor)}</span>
-                </div>
-                <div className="budget-bar">
-                  <div
-                    className={`budget-fill membro-${i}`}
-                    style={{ width: `${((valor / maxResponsavel) * 100).toFixed(0)}%` }}
-                  />
-                </div>
-              </div>
-            );
-          })}
-          {(porResponsavel.get("casal") ?? 0) > 0 && (
-            <div className="bar-row">
-              <div className="bar-head">
-                <span className="bar-head-nome">
-                  <Users size={16} aria-hidden />
-                  {ctx.householdName}
-                </span>
-                <span className="bar-head-valor">{fmtBRL(porResponsavel.get("casal") ?? 0)}</span>
-              </div>
-              <div className="budget-bar">
-                <div
-                  className="budget-fill casal"
-                  style={{
-                    width: `${(((porResponsavel.get("casal") ?? 0) / maxResponsavel) * 100).toFixed(0)}%`,
-                  }}
-                />
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {temDivisao && (
-        <div className="card">
-          <div className="card-title">
-            <Scale size={18} aria-hidden />
-            Divisão da casa
+            )}
           </div>
-          <Link href={`/lancamentos/divisao?mes=${mes}&ano=${ano}`} className="card-link">
-            Quem pagou o quê e a parte de cada um <ArrowRight size={16} aria-hidden />
-          </Link>
-        </div>
-      )}
 
-      <div className="section-title">Atividade</div>
-
-      <div className="card">
-        <div className="card-title">Lançamentos recentes</div>
-        {recentes.length === 0 ? (
-          <>
-            <p className="list-meta">Nenhum lançamento neste mês ainda.</p>
-            <Link href="/lancamentos/novo" className="row-action-btn pago">
-              <Plus size={16} aria-hidden /> Novo lançamento
-            </Link>
-          </>
-        ) : (
-          <>
-            {recentes.map((l) => (
-              <div key={l.id} className="list-row">
-                <div className="list-main">
-                  <div className="list-title">{l.descricao}</div>
-                  <div className="list-meta">{[fmtDataBR(l.data), ...detalhes(l)].join(" · ")}</div>
+          <div className="inicio-planos">
+            {projetosNoInicio.length > 0 && (
+              <div className="card">
+                <div className="card-title">
+                  <FolderKanban size={18} aria-hidden />
+                  Projetos ativos
                 </div>
-                <span className={`list-amount${l.tipo === "Receita" ? " receita" : ""}`}>
-                  {l.tipo === "Receita" ? "+" : "-"}
-                  {fmtBRL(l.valor)}
-                </span>
+                {projetosNoInicio.slice(0, 4).map((p) => {
+                  const gasto = gastoPorProjeto.get(p.id) ?? 0;
+                  const pct = p.orcamento_total > 0 ? Math.round((gasto / p.orcamento_total) * 100) : null;
+                  return (
+                    <Link key={p.id} href={`/projetos/${p.id}`} className="bar-row">
+                      <div className="bar-head">
+                        <span className="bar-head-nome">
+                          {p.icone} {p.nome}
+                        </span>
+                        <span className="bar-head-valor">
+                          {fmtBRL(gasto)}
+                          {pct !== null && (
+                            <span>
+                              {" "}
+                              / {fmtBRL(p.orcamento_total)} · {pct}%
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                      {/* Prazo passado e projeto ainda ativo: aviso neutro (Ψ8), sem alarme. Encerrar ou prorrogar
+                          fica na tela do projeto, aonde a linha leva. */}
+                      {p.data_limite && p.data_limite < hoje && (
+                        <div className="list-meta">
+                          Prazo era {fmtDataBR(p.data_limite)} · abra para encerrar ou prorrogar
+                        </div>
+                      )}
+                      {p.orcamento_total > 0 && (
+                        <Progresso pct={(gasto / p.orcamento_total) * 100} alerta={gasto > p.orcamento_total} />
+                      )}
+                    </Link>
+                  );
+                })}
+                {projetosNoInicio.length > 4 && (
+                  <Link href="/projetos" className="card-link">
+                    Ver os {projetosNoInicio.length} projetos <ArrowRight size={16} aria-hidden />
+                  </Link>
+                )}
               </div>
-            ))}
-            <Link href={`/lancamentos?mes=${mes}&ano=${ano}`} className="card-link">
-              Ver todos os lançamentos <ArrowRight size={16} aria-hidden />
-            </Link>
-          </>
-        )}
-      </div>
+            )}
 
-      {temVaga && !temConvitePendente && <InviteCard />}
+            {metasAbertas.length > 0 && (
+              <div className="card">
+                <div className="card-title">
+                  <PiggyBank size={18} aria-hidden />
+                  Metas
+                </div>
+                {metasAbertas.slice(0, 3).map((m) => {
+                  const pct = (m.valor_atual / m.valor_alvo) * 100;
+                  return (
+                    <Link key={m.id} href="/orcamento?aba=metas" className="bar-row">
+                      <div className="bar-head">
+                        <span className="bar-head-nome">
+                          {m.icone} {m.titulo}
+                        </span>
+                        <span className="bar-head-valor">
+                          {fmtBRL(m.valor_atual)}
+                          <span>
+                            {" "}
+                            / {fmtBRL(m.valor_alvo)} · {Math.floor(pct)}%
+                          </span>
+                        </span>
+                      </div>
+                      <Progresso pct={pct} />
+                      <div className="list-meta">
+                        {textoAporte(aporteSugerido(m.valor_alvo, m.valor_atual, m.data_alvo, hoje))}
+                      </div>
+                    </Link>
+                  );
+                })}
+                <Link href="/orcamento?aba=metas" className="card-link">
+                  {metasAbertas.length > 3 ? `Ver as ${metasAbertas.length} metas` : "Ver metas"}{" "}
+                  <ArrowRight size={16} aria-hidden />
+                </Link>
+              </div>
+            )}
+
+            {temDivisao && (
+              <div className="card">
+                <div className="card-title">
+                  <Scale size={18} aria-hidden />
+                  Divisão da casa
+                </div>
+                <Link href={`/lancamentos/divisao?mes=${mes}&ano=${ano}`} className="card-link">
+                  Quem pagou o quê e a parte de cada um <ArrowRight size={16} aria-hidden />
+                </Link>
+              </div>
+            )}
+
+            {resContas.disponivel && contasAtivas.length > 0 && (
+              <div className="card">
+                <div className="card-title">
+                  <Landmark size={18} aria-hidden />
+                  Saldos
+                  <span className="card-title-extra">{fmtBRL(somarSaldos(contasAtivas))}</span>
+                </div>
+                {contasAtivas.map((c) => (
+                  <div key={c.id} className="list-row">
+                    <div className="list-main">
+                      <div className="list-title">{c.nome}</div>
+                      <div className="list-meta">
+                        {nomeDoTipoConta(c.tipo)} · {c.resp_type === "casal" ? ctx.householdName : "Só minha"}
+                      </div>
+                    </div>
+                    <span className={`list-amount${c.saldo < 0 ? " atrasada" : ""}`}>{fmtBRL(c.saldo)}</span>
+                  </div>
+                ))}
+                <Link href="/conta/contas" className="card-link">
+                  Gerenciar contas <ArrowRight size={16} aria-hidden />
+                </Link>
+              </div>
+            )}
+          </div>
+
+          {/* Configuração que falta fica discreta, no fim: não ocupa o espaço de quem já usa o app. */}
+          <div className="inicio-rodape">
+            {resContas.disponivel && contasAtivas.length === 0 && (
+              <p className="inicio-discreto">
+                <Landmark size={16} aria-hidden />
+                <Link href="/conta/contas">Cadastre suas contas para ver os saldos</Link>
+              </p>
+            )}
+            {temVaga && !temConvitePendente && (
+              <p className="inicio-discreto">
+                <UserPlus size={16} aria-hidden />
+                <Link href="/convites">Convidar alguém para a família</Link>
+              </p>
+            )}
+          </div>
         </div>
       </div>
     </>

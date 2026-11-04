@@ -522,6 +522,14 @@ Cada fase só começa com a anterior em uso real. Numeração de migrations: ver
   nome da família no lugar de "Casal" (falta `projetos/page.tsx`, com mudanças da outra ferramenta). **Na fila:**
   projeto com Pago × A pagar separados.
 
+- **Prioridade pela visão de quem usa, não pela fase do casal** ("vai ser a visão do usuário, app escalável").
+  Avaliação de UX no navegador (04/11, outro agente): o app é "um lançador de gastos com listas ao lado"; falta
+  coordenação e decisão. Ordem: (1) acerto de contas e previsão no Início — Divisão feita, Início em refação;
+  (2) **motor de projeto único** (modelo com etapas e data-âncora → itens com cotações → a escolhida vira gasto
+  com parcelas, fornecedor e tarefa; casamento, reforma, imóvel e viagem são modelos dele = itens 7 e 8 de §3.10);
+  (3) casamento: convidados e confirmação **pelo nome de cada pessoa, nunca "lado da noiva/do noivo"** (P2),
+  cronograma regressivo; (4) viagem (roteiro, moeda, rateio); (5) lembretes e anexos, que atravessam tudo.
+
 ### Ainda em aberto
 
 1. **Templates**: fixos no código (rápido) ou **editáveis por família**? *Sugestão:* fixos primeiro; editar é P1.5.

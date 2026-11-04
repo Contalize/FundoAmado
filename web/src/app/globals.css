@@ -7,10 +7,11 @@
   /* ── Text ── */
   --ink: #22211f;
   --ink-2: #4a4441;
-  /* Texto secundário pequeno (rótulos, legendas): #6b625e dá 6,9:1 no branco e 5,5:1 no
-     --surface; o #7c75a0 original dava 4,3:1 e 3,4:1 (abaixo dos 4,5:1 do WCAG AA). */
-  --ink-3: #6b625e;
-  --grey: #6b625e;
+  /* Texto secundário pequeno (rótulos, legendas): #5f5753 dá 7,1:1 no branco e 6,4:1 no --surface
+     (04/11: o #6b625e anterior dava 5,9:1 e 5,4:1, passava no AA mas lia apagado em 12–13px; o
+     #7c75a0 original dava 4,3:1 e 3,4:1). Continua bem mais claro que o --ink-2 (9,6:1). */
+  --ink-3: #5f5753;
+  --grey: #5f5753;
 
   /* ── Brand ── */
   --teal: #ab817c;
@@ -1053,10 +1054,11 @@ body {
     min-height: 100vh;
   }
 
-  /* Centraliza a coluna de leitura na área à direita da sidebar. Listas ficam em 900px (mais largo
-     que isso, nome e valor ficam longe demais um do outro); o Início tem duas colunas e abre até 1120px. */
+  /* Centraliza a coluna na área à direita da sidebar. Todas as páginas usam a largura do Início (1120px):
+     em 900px sobrava espaço morto dos lados num notebook e o título "pulava" de lugar ao trocar de aba.
+     Formulários ficam estreitos (.form-estreito e o bloco "Navegação e acabamento", no fim do arquivo). */
   .content {
-    --content-w: 900px;
+    --content-w: 1120px;
     overflow: visible;
     margin-left: max(var(--sidebar-w), calc((100vw + var(--sidebar-w) - var(--content-w)) / 2));
     max-width: var(--content-w);
@@ -1071,22 +1073,6 @@ body {
     grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
     gap: 20px;
     align-items: start;
-  }
-  /* Lado a lado o agrupamento já está claro: o título do topo da 2ª coluna só atrapalharia o alinhamento. */
-  .dash-col:nth-child(2) > .section-title:first-child {
-    display: none;
-  }
-
-  .resumo:has(.resumo-avisos) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 24px;
-    align-items: center;
-  }
-  /* Com as três colunas (receita / lançado / ainda vem) e a premissa, o resumo precisa da largura toda:
-     os avisos descem para baixo em vez de ficarem ao lado. */
-  .resumo:has(.resumo-cols.tres) {
-    display: block;
   }
   .form-actions {
     bottom: 12px;
@@ -1236,34 +1222,6 @@ body {
   font-size: 13px;
   color: var(--ink-3);
 }
-.resumo-cols {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px solid var(--card-bd);
-}
-.resumo-col-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink-3);
-}
-.resumo-col-valor {
-  font-size: 18px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.resumo-col-valor.receita {
-  color: #047857;
-}
-.resumo-cols.tres {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-.resumo-cols.tres .resumo-col-valor {
-  font-size: 16px;
-}
 /* "Como chegamos nesse número": a premissa fica à vista, mas recolhida. */
 .premissa {
   margin-top: 8px;
@@ -1303,33 +1261,182 @@ body {
   flex-wrap: wrap;
   gap: 8px;
 }
-.resumo-alerta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 14px;
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  background: rgba(217, 119, 6, 0.1);
-  color: #92400e;
-  font-size: 13px;
-  font-weight: 600;
-}
-.resumo-alerta.atraso {
-  background: var(--red-bg);
-  color: #b91c1c;
-}
-.resumo-avisos {
-  display: grid;
-  gap: 8px;
-  margin-top: 14px;
-}
-.resumo-avisos .resumo-alerta {
-  margin-top: 0;
-}
 .dash-col {
   min-width: 0;
 }
+
+/* ── Início: faixa de indicadores, ordem das colunas e cores da marca (UX 04/11) ──────────────
+   Tudo preso a .inicio-*: as classes base (budget-fill, list-row, grafico) são usadas em outras telas. */
+.inicio-ind {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 14px;
+}
+.inicio-ind-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+/* Três indicadores no celular: o terceiro ocupa a linha toda em vez de deixar um buraco. */
+.inicio-ind-item:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.inicio-ind-rotulo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-3);
+}
+a.inicio-ind-item:hover .inicio-ind-rotulo {
+  color: var(--teal-dk);
+}
+.inicio-ind-valor {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.inicio-ind-valor.positivo {
+  color: #047857;
+}
+.inicio-ind-sub {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.inicio-ind-sub.forte {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.inicio-ind-chamada {
+  color: var(--teal-dk);
+  font-size: 15px;
+  font-weight: 700;
+}
+.inicio-painel .premissa {
+  margin-top: 14px;
+}
+.inicio-nota {
+  margin: 12px 0 0;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+/* Âncora do indicador "Vence em 7 dias": não para embaixo do cabeçalho fixo. */
+.inicio-vence {
+  scroll-margin-top: 84px;
+}
+/* Progresso (projetos, metas) e barras por categoria na cor da marca; o verde fica para pago/receita. */
+.inicio .budget-fill.casal {
+  background: linear-gradient(90deg, var(--teal), var(--teal-dk));
+}
+.row-action-btn.inicio-botao {
+  color: var(--teal-dk);
+  border-color: rgba(143, 95, 90, 0.45);
+  background: rgba(143, 95, 90, 0.09);
+}
+/* Configuração que falta (contas, convite): uma linha discreta, não um cartão. */
+.inicio-discreto {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 2px 4px;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.inicio-discreto a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--teal-dk);
+  font-weight: 600;
+  text-decoration: none;
+}
+/* Celular: uma coluna só, na ordem de importância. As duas colunas do desktop "somem" (display: contents) e
+   cada bloco ganha a sua posição: o que vence → últimos lançamentos → projetos/metas → gráfico → o resto. */
+@media (max-width: 1023.98px) {
+  .inicio.dash-grid {
+    display: flex;
+    flex-direction: column;
+  }
+  .inicio > .dash-col {
+    display: contents;
+  }
+  .inicio-acao {
+    order: 1;
+  }
+  .inicio-recentes {
+    order: 2;
+  }
+  .inicio-planos {
+    order: 3;
+  }
+  .inicio-grafico,
+  .inicio-comprometido {
+    order: 4;
+  }
+  .inicio-analise {
+    order: 5;
+  }
+  .inicio-rodape {
+    order: 6;
+  }
+}
+@media (min-width: 1024px) {
+  .inicio-painel {
+    padding: 18px 20px;
+  }
+  /* Os indicadores numa linha só, separados por um fio. */
+  .inicio-ind {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .inicio-ind-item {
+    padding: 2px 20px;
+    border-left: 1px solid var(--card-bd);
+  }
+  .inicio-ind-item:first-child {
+    padding-left: 0;
+    border-left: none;
+  }
+  .inicio-ind-item:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+  .inicio-ind-valor {
+    font-size: 24px;
+  }
+  /* A coluna larga comporta um gráfico maior e mais legível. */
+  .inicio-grafico .grafico {
+    height: 250px;
+  }
+  .inicio-grafico .barra {
+    max-width: 36px;
+  }
+  .inicio-grafico .grafico-valor {
+    font-size: 13px;
+  }
+  /* Na coluna estreita o vencimento fica empilhado como no celular (nome em cima; valor e ações embaixo):
+     lado a lado, o nome sobrava com poucos pixels. */
+  .inicio-lateral .list-row.venc {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .inicio-lateral .list-row.venc .list-amount {
+    min-width: 0;
+    margin-right: auto;
+    text-align: left;
+  }
+}
+/* ── fim do bloco do Início ── */
+
 /* Linha do Extrato: nome | valor e situação | ações (embaixo no celular, à direita no desktop). */
 .lanc-row {
   display: grid;
@@ -1602,9 +1709,6 @@ body {
   .list-side .list-amount {
     min-width: 96px;
     text-align: right;
-  }
-  .resumo-avisos {
-    margin-top: 0;
   }
 
   .lanc-row {
@@ -2381,5 +2485,66 @@ body {
 @media (min-width: 1024px) {
   .aviso-area {
     bottom: 24px;
+  }
+}
+
+/* ── Navegação e acabamento (rodada de UX de 04/11) ──────────────
+   No fim do arquivo de propósito: as regras do desktop abaixo precisam vencer as regras-base de mesma
+   especificidade declaradas antes (.list-meta, .tab-item .label...). */
+
+/* Esqueleto da troca de página (loading.tsx) só depois de 300 ms: tela que responde rápido troca direto,
+   sem o esqueleto piscar entre uma e outra. Quem demora vê o esqueleto aparecer suave. */
+.carregando {
+  animation: carregandoAparece 0.15s ease-out 0.3s both;
+}
+@keyframes carregandoAparece {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Rodapé da barra lateral (escolher módulos e conta): só no desktop. No celular os dois ficam no "Mais". */
+.tab-rodape {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  /* A barra lateral já mostra todos os módulos: o "Mais" é só do celular. */
+  .tab-item--celular {
+    display: none;
+  }
+  .tab-rodape {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: auto; /* desce para o pé da barra; com a tela baixa, a barra rola */
+    padding-top: 12px;
+    border-top: 1px solid var(--card-bd);
+  }
+  /* "Conta, família e privacidade" não cabe em uma linha de 216px: quebra em vez de cortar. */
+  .tab-rodape .label {
+    white-space: normal;
+    line-height: 1.3;
+  }
+
+  /* Texto secundário um pouco maior onde sobra espaço (no celular continua 12–13px). */
+  .list-meta,
+  .kpi .kpi-sub,
+  .modulo-card-desc,
+  .link-linha-fim {
+    font-size: 14px;
+  }
+  .section-title,
+  .kpi .kpi-label {
+    font-size: 13px;
+  }
+
+  /* Formulário "Novo ..." dentro de cartão recolhível: campos e botão com ~600px, não esticados pela coluna
+     de 1120px (mesmo motivo do .form-estreito). */
+  details.card > form {
+    max-width: 600px;
   }
 }

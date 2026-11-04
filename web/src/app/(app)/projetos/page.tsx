@@ -6,14 +6,15 @@ import { exigirHousehold } from "@/lib/household";
 import { todasAsLinhas, unwrap } from "@/lib/consulta";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { hojeSP } from "@/lib/periodo";
+import { gastoPorProjeto, prazoPassou, proximaEtapaPorProjeto, SEM_GASTO } from "@/lib/projetos";
 import { ActionButton } from "@/components/ActionButton";
-import { ActionForm } from "@/components/ActionForm";
-import { EscopoField } from "@/components/projetos/EscopoField";
+import { FormNovoProjeto } from "@/components/projetos/FormNovoProjeto";
 import { Progresso } from "@/components/projetos/Progresso";
-import type { Lancamento, Projeto } from "@/lib/supabase/types";
-import { criarProjeto, excluirProjeto } from "./actions";
+import type { Lancamento, Projeto, ProjetoEtapa } from "@/lib/supabase/types";
+import { concluirProjeto } from "./actions";
 
-const escopoLabel = (r: { resp_type: string }) => (r.resp_type === "casal" ? "Casal" : "Só eu");
+type LinhaGasto = Pick<Lancamento, "projeto_id" | "tipo" | "valor" | "status_pagamento">;
+type EtapaAberta = Pick<ProjetoEtapa, "projeto_id" | "nome" | "pct_fisico" | "prazo">;
 
 export const metadata: Metadata = { title: "Projetos" };
 
@@ -21,7 +22,7 @@ export default async function ProjetosPage() {
   const ctx = await exigirHousehold();
 
   const supabase = await createClient();
-  const [resProjetos, ligados] = await Promise.all([
+  const [resProjetos, ligados, resEtapas] = await Promise.all([
     supabase
       .from("projetos")
       .select("*")
@@ -30,31 +31,39 @@ export default async function ProjetosPage() {
       .returns<Projeto[]>(),
     // Gasto do projeto = soma das despesas ligadas (calculado, nunca gravado).
     // Em páginas: o banco corta em ~1000 linhas sem avisar e o gasto de um projeto não pode somar só parte.
-    todasAsLinhas<Pick<Lancamento, "projeto_id" | "valor">>((de, ate) =>
+    todasAsLinhas<LinhaGasto>((de, ate) =>
       supabase
         .from("lancamentos")
-        .select("projeto_id, valor")
+        .select("projeto_id, tipo, valor, status_pagamento")
         .eq("household_id", ctx.householdId)
         .eq("tipo", "Despesa")
         .not("projeto_id", "is", null)
         .order("id")
         .range(de, ate)
-        .returns<Pick<Lancamento, "projeto_id" | "valor">[]>(),
+        .returns<LinhaGasto[]>(),
     ),
+    // Só as etapas não concluídas: delas sai a "próxima etapa" de cada cartão.
+    supabase
+      .from("projeto_etapas")
+      .select("projeto_id, nome, pct_fisico, prazo")
+      .eq("household_id", ctx.householdId)
+      .lt("pct_fisico", 100)
+      .order("created_at")
+      .returns<EtapaAberta[]>(),
   ]);
 
   const lista = unwrap(resProjetos);
-  const gasto = new Map<string, number>();
-  for (const l of ligados) {
-    if (l.projeto_id) gasto.set(l.projeto_id, (gasto.get(l.projeto_id) ?? 0) + l.valor);
-  }
+  const gasto = gastoPorProjeto(ligados);
+  const proxima = proximaEtapaPorProjeto(unwrap(resEtapas));
   const ativos = lista.filter((p) => p.status !== "Concluído");
   const concluidos = lista.filter((p) => p.status === "Concluído");
   const hoje = hojeSP();
 
   const cartao = (p: Projeto) => {
-    const g = gasto.get(p.id) ?? 0;
-    const prazoVencido = p.status === "Ativo" && !!p.data_limite && p.data_limite < hoje;
+    const { aPagar, total } = gasto.get(p.id) ?? SEM_GASTO;
+    const falta = p.orcamento_total - total;
+    const passou = prazoPassou(p, hoje);
+    const etapa = p.status === "Ativo" ? proxima.get(p.id) : undefined;
     return (
       <div className="card" key={p.id} style={{ opacity: p.status === "Concluído" ? 0.7 : 1 }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
@@ -63,34 +72,56 @@ export default async function ProjetosPage() {
               {p.icone} {p.nome}
             </div>
             <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>
-              {escopoLabel(p)}
+              {p.resp_type === "casal" ? ctx.householdName : "Só eu"}
               {p.status === "Concluído" && " · Concluído"}
-              {p.data_limite && ` · até ${fmtDataBR(p.data_limite)}`}
-              {prazoVencido && (
-                <span style={{ color: "var(--red)", fontWeight: 700 }}> · Prazo vencido</span>
-              )}
+              {p.data_limite && !passou && ` · até ${fmtDataBR(p.data_limite)}`}
             </div>
           </div>
-          <div style={{ textAlign: "right", flexShrink: 0 }}>
-            <div style={{ fontWeight: 800, fontSize: 15 }}>{fmtBRL(g)}</div>
-            {p.orcamento_total > 0 && (
+          {p.orcamento_total > 0 && (
+            <div style={{ textAlign: "right", flexShrink: 0 }}>
+              <div style={{ fontWeight: 800, fontSize: 15 }}>{Math.round((total / p.orcamento_total) * 100)}%</div>
               <div style={{ fontSize: 11, color: "var(--ink-3)" }}>de {fmtBRL(p.orcamento_total)}</div>
-            )}
-          </div>
+            </div>
+          )}
         </div>
-        {p.orcamento_total > 0 && (
-          <Progresso pct={(g / p.orcamento_total) * 100} alerta={g > p.orcamento_total} />
-        )}
+        {p.orcamento_total > 0 && <Progresso pct={(total / p.orcamento_total) * 100} alerta={falta < 0} />}
+        <div style={{ fontSize: 12, color: "var(--ink-2)", marginTop: 4, lineHeight: 1.5 }}>
+          {/* Gasto = pago + a pagar; o "a pagar" à parte porque ainda não saiu da conta. */}
+          <div>
+            Gasto {fmtBRL(total)}
+            {aPagar > 0 && ` (${fmtBRL(aPagar)} a pagar)`}
+            {p.orcamento_total > 0 &&
+              (falta >= 0 ? ` · faltam ${fmtBRL(falta)}` : ` · ${fmtBRL(-falta)} acima do orçamento`)}
+          </div>
+          {etapa && (
+            <div>
+              Próxima etapa: {etapa.nome}
+              {etapa.prazo && ` · até ${fmtDataBR(etapa.prazo)}`}
+            </div>
+          )}
+          {passou && p.data_limite && <div>O prazo passou em {fmtDataBR(p.data_limite)}. Concluir ou prorrogar?</div>}
+        </div>
+        {/* Excluir mora dentro do projeto ("Opções"): aqui um toque errado não apaga nada. */}
         <div className="row-actions">
           <Link href={`/projetos/${p.id}`} className="row-action-btn">
             Abrir
           </Link>
-          <ActionButton
-            className="row-action-btn excluir"
-            label="Excluir"
-            confirmMsg="Excluir este projeto? Etapas e cotações serão apagadas; lançamentos e metas ligados são mantidos, sem o vínculo."
-            action={excluirProjeto.bind(null, p.id)}
-          />
+          {passou && (
+            <>
+              <ActionButton
+                label="Concluir"
+                ariaLabel={`Concluir o projeto ${p.nome}`}
+                action={concluirProjeto.bind(null, p.id)}
+              />
+              <Link
+                href={`/projetos/${p.id}#prazo`}
+                className="row-action-btn"
+                aria-label={`Prorrogar o prazo de ${p.nome}`}
+              >
+                Prorrogar
+              </Link>
+            </>
+          )}
         </div>
       </div>
     );
@@ -128,45 +159,7 @@ export default async function ProjetosPage() {
 
       <details className="card">
         <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Novo projeto</summary>
-        <ActionForm action={criarProjeto} resetOnSuccess style={{ marginTop: 14 }}>
-          <div className="form-group">
-            <label className="form-label" htmlFor="proj-nome">
-              Nome
-            </label>
-            <input id="proj-nome" name="nome" required maxLength={80} className="form-control" />
-          </div>
-          <div className="form-group">
-            <label className="form-label" htmlFor="proj-icone">
-              Ícone <span>(opcional, um emoji)</span>
-            </label>
-            <input id="proj-icone" name="icone" maxLength={8} placeholder="📁" className="form-control" />
-          </div>
-          <div className="form-group">
-            <label className="form-label" htmlFor="proj-orcamento">
-              Orçamento total (R$)
-            </label>
-            <input
-              id="proj-orcamento"
-              name="orcamento"
-              type="number"
-              min={0}
-              step="0.01"
-              inputMode="decimal"
-              defaultValue={0}
-              className="form-control"
-            />
-          </div>
-          <div className="form-group">
-            <label className="form-label" htmlFor="proj-limite">
-              Data limite <span>(opcional)</span>
-            </label>
-            <input id="proj-limite" name="dataLimite" type="date" className="form-control" />
-          </div>
-          <EscopoField id="proj-escopo" />
-          <button type="submit" className="btn-submit">
-            Criar projeto
-          </button>
-        </ActionForm>
+        <FormNovoProjeto familia={ctx.householdName} />
       </details>
     </>
   );

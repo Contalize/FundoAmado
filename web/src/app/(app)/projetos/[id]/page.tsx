@@ -8,6 +8,7 @@ import { todasAsLinhas, unwrap } from "@/lib/consulta";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { hojeSP } from "@/lib/periodo";
 import { ehUuid } from "@/lib/form";
+import { avisoExclusao, gastoPorProjeto, prazoPassou, SEM_GASTO } from "@/lib/projetos";
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
 import { Progresso } from "@/components/projetos/Progresso";
@@ -20,11 +21,14 @@ import type {
 import {
   aprovarFornecedor,
   atualizarEtapa,
+  concluirProjeto,
   criarEtapa,
   criarFornecedor,
   editarProjeto,
   excluirEtapa,
   excluirFornecedor,
+  excluirProjeto,
+  prorrogarPrazo,
 } from "../actions";
 
 type Aba = "etapas" | "fornecedores" | "lancamentos";
@@ -34,7 +38,10 @@ const ABAS: { id: Aba; label: string }[] = [
   { id: "lancamentos", label: "Lançamentos" },
 ];
 
-type LancamentoLinha = Pick<Lancamento, "id" | "data" | "descricao" | "valor" | "tipo">;
+type LancamentoLinha = Pick<
+  Lancamento,
+  "id" | "data" | "descricao" | "valor" | "tipo" | "status_pagamento" | "projeto_id"
+>;
 
 // O status da etapa é derivado do andamento físico (não há coluna de status).
 function statusEtapa(pct: number): string {
@@ -89,7 +96,7 @@ export default async function ProjetoPage({
     todasAsLinhas<LancamentoLinha>((de, ate) =>
       supabase
         .from("lancamentos")
-        .select("id, data, descricao, valor, tipo")
+        .select("id, data, descricao, valor, tipo, status_pagamento, projeto_id")
         .eq("projeto_id", id)
         .eq("household_id", ctx.householdId)
         .order("data", { ascending: false })
@@ -105,8 +112,10 @@ export default async function ProjetoPage({
 
   const etapas = unwrap(resEtapas);
   const fornecedores = unwrap(resFornecedores);
-  const gasto = linhas.filter((l) => l.tipo === "Despesa").reduce((s, l) => s + l.valor, 0);
+  const { pago, aPagar, total: gasto } = gastoPorProjeto(linhas).get(id) ?? SEM_GASTO;
   const restante = projeto.orcamento_total - gasto;
+  const hoje = hojeSP();
+  const passou = prazoPassou(projeto, hoje);
 
   // Cotações competem por "item" dentro do projeto (aprovar uma recusa as outras do item).
   const grupos = new Map<string, ProjetoFornecedor[]>();
@@ -127,31 +136,62 @@ export default async function ProjetoPage({
             <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>
               {projeto.resp_type === "casal" ? ctx.householdName : "Só eu"}
               {projeto.status === "Concluído" && " · Concluído"}
-              {projeto.data_limite && ` · até ${fmtDataBR(projeto.data_limite)}`}
-              {projeto.status === "Ativo" && !!projeto.data_limite && projeto.data_limite < hojeSP() && (
-                <span style={{ color: "var(--red)", fontWeight: 700 }}> · Prazo vencido</span>
-              )}
+              {projeto.data_limite && !passou && ` · até ${fmtDataBR(projeto.data_limite)}`}
             </div>
           </div>
           <Link href="/projetos" className="row-action-btn" style={{ alignSelf: "flex-start" }}>
             Voltar
           </Link>
         </div>
+        {/* Gasto = pago + a pagar, separados: o "a pagar" já está comprometido, mas ainda não saiu. */}
         <div className="kpi-grid" style={{ marginTop: 14, marginBottom: 0 }}>
           <div className="kpi">
-            <div className="kpi-label">Gasto</div>
-            <div className="kpi-val">{fmtBRL(gasto)}</div>
+            <div className="kpi-label">Pago</div>
+            <div className="kpi-val">{fmtBRL(pago)}</div>
           </div>
-          <div className={`kpi ${projeto.orcamento_total > 0 && restante < 0 ? "despesa" : ""}`}>
-            <div className="kpi-label">{restante < 0 ? "Estourou" : "Restante"}</div>
+          <div className={`kpi ${aPagar > 0 ? "amber" : ""}`}>
+            <div className="kpi-label">A pagar</div>
+            <div className="kpi-val">{fmtBRL(aPagar)}</div>
+          </div>
+          <div className="kpi full">
+            <div className="kpi-label">{restante < 0 ? "Acima do orçamento" : "Falta"}</div>
             <div className="kpi-val">
               {projeto.orcamento_total > 0 ? fmtBRL(Math.abs(restante)) : "—"}
             </div>
-            <div className="kpi-sub">de {fmtBRL(projeto.orcamento_total)}</div>
+            <div className="kpi-sub">
+              {projeto.orcamento_total > 0
+                ? `Gasto ${fmtBRL(gasto)}, ${Math.round((gasto / projeto.orcamento_total) * 100)}% de ${fmtBRL(projeto.orcamento_total)}`
+                : "Sem orçamento: defina em Editar projeto"}
+            </div>
           </div>
         </div>
         {projeto.orcamento_total > 0 && (
           <Progresso pct={(gasto / projeto.orcamento_total) * 100} alerta={restante < 0} />
+        )}
+
+        {/* Prazo que passou: a pergunta vem com as duas saídas à mão (o cartão da lista traz para cá, #prazo). */}
+        {passou && projeto.data_limite && (
+          <div id="prazo" style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--card-bd)" }}>
+            <p style={{ fontSize: 14, margin: "0 0 10px" }}>
+              O prazo passou em {fmtDataBR(projeto.data_limite)}. Concluir ou prorrogar?
+            </p>
+            <ActionButton
+              className="row-action-btn pago"
+              label="Concluir projeto"
+              action={concluirProjeto.bind(null, id)}
+            />
+            <ActionForm action={prorrogarPrazo.bind(null, id)} style={{ marginTop: 12 }}>
+              <label className="form-label" htmlFor="prazo-nova">
+                Ou prorrogar até
+              </label>
+              <div style={{ display: "flex", gap: 8 }}>
+                <input id="prazo-nova" name="dataLimite" type="date" min={hoje} required className="form-control" />
+                <button type="submit" className="row-action-btn" style={{ flexShrink: 0 }}>
+                  Prorrogar prazo
+                </button>
+              </div>
+            </ActionForm>
+          </div>
         )}
 
         <details style={{ marginTop: 12 }}>
@@ -227,6 +267,25 @@ export default async function ProjetoPage({
               Salvar alterações
             </button>
           </ActionForm>
+        </details>
+
+        {/* Excluir só aqui, recolhido e com confirmação que diz o que vai junto (antes ficava em cada cartão da lista). */}
+        <details style={{ marginTop: 12 }}>
+          <summary style={{ fontWeight: 600, fontSize: 12, cursor: "pointer", color: "var(--ink-2)" }}>
+            Opções
+          </summary>
+          <div className="row-actions">
+            <ActionButton
+              className="row-action-btn excluir"
+              label="Excluir projeto"
+              confirmMsg={avisoExclusao(projeto.nome, {
+                etapas: etapas.length,
+                cotacoes: fornecedores.length,
+                lancamentos: linhas.length,
+              })}
+              action={excluirProjeto.bind(null, id)}
+            />
+          </div>
         </details>
       </div>
 

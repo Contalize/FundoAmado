@@ -3,13 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { LayoutDashboard, LayoutGrid, Receipt, Plus, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, LayoutGrid, Receipt, Plus, SlidersHorizontal, UserRound, type LucideIcon } from "lucide-react";
 import { ehTelaDeFluxo, periodoDaUrl } from "@/lib/navegacao";
 import { MODULOS, MODULOS_PATH, type ModuloId } from "@/lib/modulos";
 import { ICONE_DO_MODULO } from "@/components/modulos/icones";
 
 // Celular: Início e Extrato de um lado do "+", o primeiro módulo ativo e "Mais" do outro (simétrico, ~70px por aba
-// num celular de 360px). Os demais módulos ficam no "Mais"; no desktop a barra lateral mostra todos.
+// num celular de 360px). Os demais módulos ficam no "Mais"; no desktop a barra lateral mostra todos e não tem "Mais":
+// o que ele guardava além dos módulos (escolher módulos, conta) fica no rodapé da barra lateral.
 // `periodo`: a tela filtra por mês/ano, então o link leva o mês que a pessoa estava vendo.
 type Aba = { href: string; label: string; icon: LucideIcon; periodo?: boolean };
 type Periodo = { mes: number; ano: number };
@@ -19,6 +20,10 @@ const ESQUERDA: Aba[] = [
   { href: "/lancamentos", label: "Extrato", icon: Receipt, periodo: true },
 ];
 const MAIS: Aba = { href: "/mais", label: "Mais", icon: LayoutGrid };
+const RODAPE: Aba[] = [
+  { href: MODULOS_PATH, label: "Escolher módulos", icon: SlidersHorizontal },
+  { href: "/conta", label: "Conta, família e privacidade", icon: UserRound },
+];
 
 function TabLink({
   aba,
@@ -89,7 +94,18 @@ export function TabBar({ modulos }: { modulos: ModuloId[] }) {
           classe={i > 0 ? " tab-item--desktop" : ""}
         />
       ))}
-      <TabLink aba={MAIS} ativa={noMais} periodo={periodo} classe={maisNoCelular ? " tab-item--mais-celular" : ""} />
+      <TabLink
+        aba={MAIS}
+        ativa={noMais}
+        periodo={periodo}
+        classe={` tab-item--celular${maisNoCelular ? " tab-item--mais-celular" : ""}`}
+      />
+      {/* Só no desktop (no celular estes dois ficam dentro do "Mais"). */}
+      <div className="tab-rodape">
+        {RODAPE.map((aba) => (
+          <TabLink key={aba.href} aba={aba} ativa={pathname.startsWith(aba.href)} periodo={periodo} />
+        ))}
+      </div>
     </nav>
   );
 }

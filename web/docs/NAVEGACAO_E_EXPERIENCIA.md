@@ -143,7 +143,7 @@ forma/conta/fornecedor sugeridos pelo histórico. **[feito no código]**: **anex
 8. **Excluir = confirmar + desfazer.** Ações em lote só com prévia.
 9. **Escolha de poucas opções = botões à vista** (1 toque); lista longa = folha com busca. Menu suspenso nativo
    só para listas curtas e raras. **[feito no lançamento]**
-10. **Desktop:** mesma estrutura em barra lateral; conteúdo com largura de leitura (≤ 900 px).
+10. **Desktop:** mesma estrutura em barra lateral; conteúdo até 1120 px em todas as telas (o mesmo do Início, para o título não mudar de lugar ao trocar de aba; decisão de 04/11, avaliação de UX no navegador); formulários e "Novo…" continuam estreitos (600 px).
 11. **PWA instalável** (ícone, tela cheia, abre direto no Início). **Código [feito]** (manifesto, ícones, iPhone
     com entalhe/barra de início); **falta publicar** — o app ainda só roda em `localhost` (passo a passo no
     `README.md`, "Colocar no ar"). Sem modo offline de propósito (dados financeiros vêm sempre do servidor).

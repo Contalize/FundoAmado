@@ -642,9 +642,9 @@ export default async function PlanejamentoPage({
 
   return (
     <>
-      <PageHead titulo="Planejar">
-        <MonthSelector mes={mes} ano={ano} />
-      </PageHead>
+      {/* Metas não dependem do mês: lá o seletor não faria nada. Fixos dependem (lançado, pulado ou pendente no mês
+          e "Lançar pendentes"), então ele fica. Os links das abas levam o mês, que não se perde ao passar por Metas. */}
+      <PageHead titulo="Planejar">{aba !== "metas" && <MonthSelector mes={mes} ano={ano} />}</PageHead>
 
       <nav className="plan-pill-bar" aria-label="Seções do Planejar">
         {ABAS.map((a) => (

@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
 import { ausenteNoBanco, carregarContas, todasAsLinhas, unwrap } from "@/lib/consulta";
 import { rangeDoMes, periodoAtual, mesDaUrl, anoDaUrl } from "@/lib/periodo";
-import { fmtBRL, fmtDataBR } from "@/lib/format";
+import { fmtBRL, fmtDataBR, MONTH_NAMES } from "@/lib/format";
 import { parcelaTexto } from "@/lib/lancamentos";
 import { ActionButton } from "@/components/ActionButton";
 import { AbasExtrato } from "@/components/AbasExtrato";
@@ -127,6 +127,67 @@ export default async function LancamentosPage({
     .map((id) => categoriaPorId.get(id))
     .filter((c): c is Categoria => !!c)
     .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+
+  // Começo do mês: o atual ainda vazio (ou quase) não pode ser a única coisa na tela. Mostra os
+  // últimos de antes deste mês — `< inicio` também deixa de fora as parcelas já lançadas no futuro.
+  // Só sem filtro (com filtro, a lista vazia é resposta à busca) e só quando precisa: 1 consulta, 5 linhas.
+  const mostrarUltimos = mes === atual.mes && ano === atual.ano && nFiltros === 0 && todos.length < 3;
+  const ultimos = mostrarUltimos
+    ? unwrap(
+        await supabase
+          .from("lancamentos")
+          .select("*")
+          .eq("household_id", ctx.householdId)
+          .lt("data", inicio)
+          .order("data", { ascending: false })
+          .order("id")
+          .limit(5)
+          .returns<Lancamento[]>(),
+      )
+    : [];
+  // "Ver" leva ao mês do mais recente: quase sempre o anterior, mas não cai num mês vazio se ele ficou sem uso.
+  const [anoVer, mesVer] = (ultimos[0]?.data ?? "").split("-").map(Number);
+
+  function linha(l: Lancamento) {
+    const categoria = categoriaPorId.get(l.categoria_id);
+    const forma = formaPorId.get(l.forma_pagamento_id);
+    const parcela = parcelaTexto(l.parcela_num, l.parcela_total);
+    const projeto = l.projeto_id ? projetoPorId.get(l.projeto_id) : undefined;
+    const pago = l.status_pagamento === "Pago";
+    return (
+      <div className="lanc-row" key={l.id}>
+        <div className="list-main">
+          <div className="list-title">
+            {l.descricao}
+            {parcela && <span className="parcela"> {parcela}</span>}
+            {l.anexo_path && <Paperclip size={14} className="icone-anexo" aria-label="Tem comprovante" />}
+          </div>
+          <div className="list-meta">
+            {[categoria?.nome ?? "Sem categoria", fmtDataBR(l.data), projeto].filter(Boolean).join(" · ")}
+          </div>
+          <div className="list-meta">
+            {[nomeResponsavel(l), forma?.nome].filter(Boolean).join(" · ")}
+          </div>
+        </div>
+        <div className="lanc-side">
+          <div className={`list-amount${l.tipo === "Receita" ? " receita" : ""}`}>
+            {l.tipo === "Receita" ? "+" : "-"}
+            {fmtBRL(l.valor)}
+          </div>
+          <div className={`status ${pago ? "pago" : "pendente"}`}>
+            {pago ? <Check size={14} aria-hidden /> : <Clock size={14} aria-hidden />}
+            {pago ? "Pago" : "A pagar"}
+          </div>
+        </div>
+        <LancamentoActions
+          id={l.id}
+          statusPagamento={l.status_pagamento}
+          householdId={ctx.householdId}
+          temAnexo={!!l.anexo_path}
+        />
+      </div>
+    );
+  }
 
   return (
     <>
@@ -253,47 +314,20 @@ export default async function LancamentosPage({
           </Link>
         </div>
       ) : (
+        <div className="card lista">{lista.map(linha)}</div>
+      )}
+
+      {ultimos.length > 0 && (
         <div className="card lista">
-          {lista.map((l) => {
-            const categoria = categoriaPorId.get(l.categoria_id);
-            const forma = formaPorId.get(l.forma_pagamento_id);
-            const parcela = parcelaTexto(l.parcela_num, l.parcela_total);
-            const projeto = l.projeto_id ? projetoPorId.get(l.projeto_id) : undefined;
-            const pago = l.status_pagamento === "Pago";
-            return (
-              <div className="lanc-row" key={l.id}>
-                <div className="list-main">
-                  <div className="list-title">
-                    {l.descricao}
-                    {parcela && <span className="parcela"> {parcela}</span>}
-                    {l.anexo_path && <Paperclip size={14} className="icone-anexo" aria-label="Tem comprovante" />}
-                  </div>
-                  <div className="list-meta">
-                    {[categoria?.nome ?? "Sem categoria", fmtDataBR(l.data), projeto].filter(Boolean).join(" · ")}
-                  </div>
-                  <div className="list-meta">
-                    {[nomeResponsavel(l), forma?.nome].filter(Boolean).join(" · ")}
-                  </div>
-                </div>
-                <div className="lanc-side">
-                  <div className={`list-amount${l.tipo === "Receita" ? " receita" : ""}`}>
-                    {l.tipo === "Receita" ? "+" : "-"}
-                    {fmtBRL(l.valor)}
-                  </div>
-                  <div className={`status ${pago ? "pago" : "pendente"}`}>
-                    {pago ? <Check size={14} aria-hidden /> : <Clock size={14} aria-hidden />}
-                    {pago ? "Pago" : "A pagar"}
-                  </div>
-                </div>
-                <LancamentoActions
-                  id={l.id}
-                  statusPagamento={l.status_pagamento}
-                  householdId={ctx.householdId}
-                  temAnexo={!!l.anexo_path}
-                />
-              </div>
-            );
-          })}
+          <div className="card-title">
+            <Clock size={18} aria-hidden />
+            Últimos lançamentos
+          </div>
+          {ultimos.map(linha)}
+          <Link href={`/lancamentos?mes=${mesVer}&ano=${anoVer}`} className="card-link">
+            Ver {MONTH_NAMES[mesVer - 1].toLowerCase()}
+            {anoVer !== ano && ` de ${anoVer}`} <ArrowRight size={16} aria-hidden />
+          </Link>
         </div>
       )}
 

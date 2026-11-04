@@ -10,6 +10,7 @@ import {
   categoriaDoMercado,
   itensAcabando,
   itensFrequentes,
+  normalizar,
   situacaoDoMercado,
   somarPrecos,
   ultimaCompra,
@@ -242,18 +243,22 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
       <AtualizarSozinha />
       <TelaAcesa ativa={comprando} />
 
-      <div className="chips compra-listas" role="navigation" aria-label="Listas de compras">
-        {listas.map((l) => (
-          <Link
-            key={l.id}
-            href={`/compras?lista=${l.id}`}
-            className="chip"
-            aria-current={l.id === atual.id ? "true" : undefined}
-          >
-            {l.nome}
-          </Link>
-        ))}
-      </div>
+      {/* Com uma lista só, a pílula repetia o título ("Mercado" sob "Mercado"): só aparece para trocar de lista. */}
+      {/* Uma lista só chamada "Mercado" repetiria o título; com outro nome ("Farmácia"), a pílula mostra qual é. */}
+      {(listas.length > 1 || normalizar(atual.nome) !== "mercado") && (
+        <div className="chips compra-listas" role="navigation" aria-label="Listas de compras">
+          {listas.map((l) => (
+            <Link
+              key={l.id}
+              href={`/compras?lista=${l.id}`}
+              className="chip"
+              aria-current={l.id === atual.id ? "true" : undefined}
+            >
+              {l.nome}
+            </Link>
+          ))}
+        </div>
+      )}
 
       <AdicionarItem
         key={atual.id}
