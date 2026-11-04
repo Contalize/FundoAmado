@@ -4,26 +4,37 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
-import { todasAsLinhas, unwrap } from "@/lib/consulta";
+import { ausenteNoBanco, todasAsLinhas, unwrap } from "@/lib/consulta";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { hojeSP } from "@/lib/periodo";
 import { ehUuid } from "@/lib/form";
-import { avisoExclusao, gastoPorProjeto, prazoPassou, SEM_GASTO } from "@/lib/projetos";
+import { categoriaServeTipo } from "@/lib/lancamentos";
+import {
+  avisoExclusao,
+  categoriaSugerida,
+  gastoPorProjeto,
+  prazoPassou,
+  SEM_GASTO,
+  situacaoDasCotacoes,
+} from "@/lib/projetos";
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
+import { EscolherCotacao } from "@/components/projetos/EscolherCotacao";
 import { Progresso } from "@/components/projetos/Progresso";
 import type {
+  Categoria,
+  FormaPagamento,
   Lancamento,
   Projeto,
   ProjetoEtapa,
   ProjetoFornecedor,
 } from "@/lib/supabase/types";
 import {
-  aprovarFornecedor,
   atualizarEtapa,
   concluirProjeto,
   criarEtapa,
   criarFornecedor,
+  desfazerEscolha,
   editarProjeto,
   excluirEtapa,
   excluirFornecedor,
@@ -40,8 +51,35 @@ const ABAS: { id: Aba; label: string }[] = [
 
 type LancamentoLinha = Pick<
   Lancamento,
-  "id" | "data" | "descricao" | "valor" | "tipo" | "status_pagamento" | "projeto_id"
+  "id" | "data" | "descricao" | "valor" | "tipo" | "status_pagamento" | "projeto_id" | "categoria_id" | "forma_pagamento_id"
 >;
+type ParcelaDeCotacao = { cotacao_id: string; status_pagamento: string; valor: number };
+
+// Parcelas que vieram das cotações do projeto (0021), só com o que situacaoDasCotacoes usa, em páginas como os
+// lançamentos do projeto. Antes da 0021 a coluna não existe ("coluna ausente"): null, e a página segue sem o bloco.
+async function parcelasDasCotacoes(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  projetoId: string,
+  householdId: string,
+): Promise<ParcelaDeCotacao[] | null> {
+  const sem0021 = { valor: false };
+  const linhas = await todasAsLinhas<ParcelaDeCotacao>(async (de, ate) => {
+    const resultado = await supabase
+      .from("lancamentos")
+      .select("cotacao_id, status_pagamento, valor")
+      .eq("projeto_id", projetoId)
+      .eq("household_id", householdId)
+      .not("cotacao_id", "is", null)
+      .order("id")
+      .range(de, ate)
+      .returns<ParcelaDeCotacao[]>();
+    // 42703 = coluna cotacao_id ainda não existe (antes da 0021). Só aqui: no app inteiro ele esconderia erro real.
+    if (!ausenteNoBanco(resultado.error) && resultado.error?.code !== "42703") return resultado;
+    sem0021.valor = true;
+    return { data: [], error: null };
+  });
+  return sem0021.valor ? null : linhas;
+}
 
 // O status da etapa é derivado do andamento físico (não há coluna de status).
 function statusEtapa(pct: number): string {
@@ -71,7 +109,7 @@ export default async function ProjetoPage({
   const aba: Aba = ABAS.some((a) => a.id === sp.aba) ? (sp.aba as Aba) : "etapas";
 
   const supabase = await createClient();
-  const [resProjeto, resEtapas, resFornecedores, linhas] = await Promise.all([
+  const [resProjeto, resEtapas, resFornecedores, linhas, resCategorias, resFormas, parcelas] = await Promise.all([
     supabase
       .from("projetos")
       .select("*")
@@ -96,7 +134,7 @@ export default async function ProjetoPage({
     todasAsLinhas<LancamentoLinha>((de, ate) =>
       supabase
         .from("lancamentos")
-        .select("id, data, descricao, valor, tipo, status_pagamento, projeto_id")
+        .select("id, data, descricao, valor, tipo, status_pagamento, projeto_id, categoria_id, forma_pagamento_id")
         .eq("projeto_id", id)
         .eq("household_id", ctx.householdId)
         .order("data", { ascending: false })
@@ -104,6 +142,21 @@ export default async function ProjetoPage({
         .range(de, ate)
         .returns<LancamentoLinha[]>(),
     ),
+    // Para a folha de escolher a cotação.
+    supabase
+      .from("categorias")
+      .select("id, nome, nivel1, nivel2")
+      .eq("household_id", ctx.householdId)
+      .order("nivel1")
+      .order("nome")
+      .returns<Pick<Categoria, "id" | "nome" | "nivel1" | "nivel2">[]>(),
+    supabase
+      .from("formas_pagamento")
+      .select("id, nome")
+      .eq("household_id", ctx.householdId)
+      .order("nome")
+      .returns<Pick<FormaPagamento, "id" | "nome">[]>(),
+    parcelasDasCotacoes(supabase, id, ctx.householdId),
   ]);
 
   // maybeSingle: null é "não existe/não é seu" de verdade (não erro de leitura) -> 404, não boundary.
@@ -117,12 +170,23 @@ export default async function ProjetoPage({
   const hoje = hojeSP();
   const passou = prazoPassou(projeto, hoje);
 
-  // Cotações competem por "item" dentro do projeto (aprovar uma recusa as outras do item).
+  // Cotações competem por "item" dentro do projeto (escolher uma recusa as outras do item).
   const grupos = new Map<string, ProjetoFornecedor[]>();
   for (const f of fornecedores) {
     const chave = f.item.trim().toLowerCase();
     grupos.set(chave, [...(grupos.get(chave) ?? []), f]);
   }
+
+  // A cotação que vira gasto (0021); parcelas === null = migration ainda não aplicada.
+  const situacaoPorItem = new Map(
+    situacaoDasCotacoes(fornecedores, parcelas ?? []).map((s) => [s.item, s]),
+  );
+  const comParcela = new Set((parcelas ?? []).map((p) => p.cotacao_id)); // apagar soltaria o gasto da cotação
+  const categoriasDeDespesa = unwrap(resCategorias).filter((c) => categoriaServeTipo(c.nivel1, "Despesa"));
+  const formas = unwrap(resFormas);
+  const ultimoGasto = linhas.find((l) => l.tipo === "Despesa"); // linhas vêm da data mais recente
+  const categoriaPadrao = categoriaSugerida(categoriasDeDespesa, ultimoGasto?.categoria_id ?? null);
+  const formaPadrao = formas.find((f) => f.id === ultimoGasto?.forma_pagamento_id)?.id ?? "";
 
   return (
     <>
@@ -398,46 +462,95 @@ export default async function ProjetoPage({
         <>
           {grupos.size === 0 ? (
             <div className="empty">
-              <p>Nenhuma cotação ainda. Cadastre as propostas por item e aprove a escolhida.</p>
+              <p>Nenhuma cotação ainda. Cadastre as propostas por item e escolha uma: ela vira os pagamentos do projeto.</p>
             </div>
           ) : (
-            [...grupos.entries()].map(([chave, cotacoes]) => (
-              <div className="card" key={chave}>
-                <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>{cotacoes[0].item}</div>
-                {cotacoes.map((f) => (
-                  <div
-                    key={f.id}
-                    style={{ padding: "8px 0", borderTop: "1px solid rgba(110,98,94,0.12)" }}
-                  >
-                    <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ fontWeight: 600, fontSize: 13 }}>{f.fornecedor}</div>
-                        <div style={{ fontSize: 11, fontWeight: 600, color: COR_COTACAO[f.status] }}>
-                          {f.status}
+            [...grupos.entries()].map(([chave, cotacoes]) => {
+              const s = situacaoPorItem.get(chave);
+              // Dá para escolher enquanto nada do item está em curso: nenhuma parcela a pagar e nenhuma Aprovada. O
+              // pago de uma escolha desfeita não impede (fica no projeto, ligado à cotação antiga).
+              const podeEscolher = !!s && s.parcelasAPagar === 0 && !cotacoes.some((c) => c.status === "Aprovada");
+              const parcelasDoItem = s ? s.parcelasAPagar + s.parcelasPagas : 0;
+              return (
+                <div className="card" key={chave}>
+                  <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>{cotacoes[0].item}</div>
+                  {cotacoes.map((f) => {
+                    const escolhida = parcelas !== null && !podeEscolher && s?.escolhida === f.id;
+                    const aprovada = f.status === "Aprovada";
+                    const escolher = parcelas !== null && podeEscolher && !comParcela.has(f.id);
+                    const desfazer = escolhida && aprovada;
+                    const excluir = !comParcela.has(f.id);
+                    let aviso: string | null = null;
+                    if (escolhida && s && !aprovada) {
+                      // desfeita, mas a parcela com comprovante ficou (desfazer não apaga comprovante)
+                      aviso = "Há parcela a pagar com comprovante: marque como paga ou exclua a parcela no Extrato.";
+                    } else if (escolhida && parcelasDoItem === 0) {
+                      // aprovada pelo botão antigo, antes da 0021: sem pagamentos gerados
+                      aviso = "Aprovada sem parcelas: desfaça para escolher de novo e gerar os pagamentos.";
+                    } else if (escolhida && s) {
+                      const quanto = s.parcelasAPagar > 0 ? `${fmtBRL(s.valorAPagar)} a pagar` : "tudo pago";
+                      aviso = `Virou gasto: ${parcelasDoItem} ${parcelasDoItem === 1 ? "parcela" : "parcelas"} · ${quanto}`;
+                    } else if (podeEscolher && comParcela.has(f.id)) {
+                      // a RPC não deixa a mesma cotação virar gasto duas vezes
+                      aviso = "Já teve pagamento: para voltar a ela, cadastre a cotação de novo.";
+                    }
+                    return (
+                      <div key={f.id} style={{ padding: "8px 0", borderTop: "1px solid rgba(110,98,94,0.12)" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 600, fontSize: 13 }}>{f.fornecedor}</div>
+                            <div style={{ fontSize: 11, fontWeight: 600, color: COR_COTACAO[f.status] }}>
+                              {f.status}
+                            </div>
+                          </div>
+                          <div style={{ fontWeight: 800, fontSize: 15, flexShrink: 0 }}>{fmtBRL(f.valor)}</div>
                         </div>
+                        {aviso && (
+                          <p className="list-meta" style={{ margin: "6px 0 0" }}>
+                            {aviso}
+                          </p>
+                        )}
+                        {(escolher || desfazer || excluir) && (
+                          <div className="row-actions" style={{ marginTop: 8, paddingTop: 8 }}>
+                            {escolher && (
+                              <EscolherCotacao
+                                cotacao={{ id: f.id, item: f.item, fornecedor: f.fornecedor, valor: f.valor }}
+                                categorias={categoriasDeDespesa}
+                                formas={formas}
+                                etapas={etapas}
+                                categoriaPadrao={categoriaPadrao}
+                                formaPadrao={formaPadrao}
+                                hoje={hoje}
+                              />
+                            )}
+                            {desfazer && (
+                              <ActionButton
+                                label="Desfazer"
+                                confirmMsg="Desfazer a escolha? As parcelas ainda a pagar saem; o que já foi pago fica no projeto."
+                                action={desfazerEscolha.bind(null, f.id)}
+                              />
+                            )}
+                            {excluir && (
+                              <ActionButton
+                                className="row-action-btn excluir"
+                                label="Excluir"
+                                confirmMsg="Excluir esta cotação?"
+                                action={excluirFornecedor.bind(null, f.id)}
+                              />
+                            )}
+                          </div>
+                        )}
                       </div>
-                      <div style={{ fontWeight: 800, fontSize: 15, flexShrink: 0 }}>{fmtBRL(f.valor)}</div>
-                    </div>
-                    <div className="row-actions" style={{ marginTop: 8, paddingTop: 8 }}>
-                      {f.status !== "Aprovada" && (
-                        <ActionButton
-                          className="row-action-btn pago"
-                          label="Aprovar"
-                          confirmMsg={`Aprovar ${f.fornecedor}? As outras cotações deste item serão recusadas.`}
-                          action={aprovarFornecedor.bind(null, f.id)}
-                        />
-                      )}
-                      <ActionButton
-                        className="row-action-btn excluir"
-                        label="Excluir"
-                        confirmMsg="Excluir esta cotação?"
-                        action={excluirFornecedor.bind(null, f.id)}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ))
+                    );
+                  })}
+                  {parcelas === null && (
+                    <p className="list-meta" style={{ margin: "6px 0 0" }}>
+                      Falta aplicar a migration 0021 (veja o README).
+                    </p>
+                  )}
+                </div>
+              );
+            })
           )}
 
           <details className="card">

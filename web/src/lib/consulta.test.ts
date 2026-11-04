@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PostgrestError } from "@supabase/supabase-js";
-import { carregarContas, todasAsLinhas } from "./consulta";
+import { ausenteNoBanco, carregarContas, todasAsLinhas } from "./consulta";
 
 // Cliente falso: só a cadeia from().select().eq().order().returns() e rpc().
 function clienteDeContas(
@@ -89,5 +89,18 @@ describe("todasAsLinhas", () => {
       error: null,
     });
     await expect(todasAsLinhas(infinita, 3, 4)).rejects.toThrow();
+  });
+});
+
+describe("ausenteNoBanco", () => {
+  const erro = (code: string) => ({ code, message: "", details: "", hint: "" }) as PostgrestError;
+
+  it("tabela, função ou coluna que ainda não existe (migration não aplicada)", () => {
+    for (const code of ["PGRST205", "PGRST202", "42P01", "42883"]) expect(ausenteNoBanco(erro(code))).toBe(true);
+  });
+
+  it("outra falha (ou nenhuma) não conta como ausente", () => {
+    expect(ausenteNoBanco(erro("42501"))).toBe(false);
+    expect(ausenteNoBanco(null)).toBe(false);
   });
 });

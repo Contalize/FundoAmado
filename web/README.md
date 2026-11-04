@@ -278,6 +278,7 @@ e-mail — fases seguintes do roteiro.
    18. `0018_limites_de_texto_e_datas.sql` (limites de tamanho de texto, datas de 2000 a 2100 e parcelas de 1 a 48; aborta sozinha se algum dado existente violar)
    19. `0019_aceite_dos_termos.sql` (exige a 0018; prova do aceite dos Termos e da Política: tabela `termos_aceites` sem escrita direta, gravada só pela função `registrar_aceite` com a hora do banco. O app funciona antes dela, só sem a prova)
    20. `0020_divisao_da_casa.sql` (exige 0010, 0011 e 0016; `pago_por` em lançamentos e fixos, `parte_pct` por membro gravado só por `definir_partes`, tabela `acertos`. **O app depois dela grava `pago_por`: aplique antes de publicar o código**)
+   21. `0021_cotacao_vira_gasto.sql` (exige 0010, 0017 e 0020; `cotacao_id` em lançamentos e tarefas, `etapa_id` na cotação, funções `escolher_cotacao` — a cotação vira parcelas "A Pagar" e uma tarefa de acompanhamento — e `desfazer_escolha`. **O app depois dela chama `escolher_cotacao`: aplique antes de publicar o código**)
 
    As 0016 a 0018 são de **segurança** (`docs/SEGURANCA.md`): aplique na ordem, uma por vez. Passo a passo para quem
    não é DBA em [`docs/APLICAR_MIGRACOES.md`](docs/APLICAR_MIGRACOES.md); confira antes e depois com
@@ -342,7 +343,9 @@ select
            where conname = 'lancamentos_categoria_familia_fk')                 as "0017 integridade e autoria",
   exists (select 1 from pg_constraint
            where conname = 'lancamentos_textos_ck')                            as "0018 limites de texto",
-  to_regclass('public.acertos') is not null                                    as "0020 divisão da casa";
+  to_regclass('public.acertos') is not null                                    as "0020 divisão da casa",
+  to_regprocedure('public.escolher_cotacao(uuid,uuid,uuid,uuid,uuid,jsonb)')
+    is not null                                                                as "0021 cotação vira gasto";
 ```
 
 ## Aplicar uma migration nova (staging → banco real)

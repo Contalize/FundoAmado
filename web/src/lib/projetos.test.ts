@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { avisoExclusao, gastoPorProjeto, prazoPassou, proximaEtapaPorProjeto } from "./projetos";
+import {
+  avisoExclusao,
+  categoriaSugerida,
+  gastoPorProjeto,
+  planoDePagamento,
+  prazoPassou,
+  proximaEtapaPorProjeto,
+  resumoDoPlano,
+  situacaoDasCotacoes,
+} from "./projetos";
 
 const P = "projeto-1";
 const Q = "projeto-2";
@@ -79,5 +88,282 @@ describe("avisoExclusao", () => {
     expect(avisoExclusao("Viagem", { etapas: 0, cotacoes: 0, lancamentos: 0 })).toBe(
       'Excluir o projeto "Viagem"? Lançamentos e metas ligados continuam, só sem o vínculo.',
     );
+  });
+});
+
+describe("planoDePagamento", () => {
+  type Resultado = ReturnType<typeof planoDePagamento>;
+  const plano = (args: Partial<Parameters<typeof planoDePagamento>[0]>) =>
+    planoDePagamento({ total: 100, sinal: 0, dataSinal: null, parcelas: 1, primeiroVencimento: "2026-12-10", ...args });
+  const datas = (r: Resultado) => (r.ok ? r.parcelas.map((p) => p.data) : r.erro);
+  const valores = (r: Resultado) => (r.ok ? r.parcelas.map((p) => p.valor) : r.erro);
+  const somaEmCentavos = (r: Resultado) => (r.ok ? r.parcelas.reduce((s, p) => s + Math.round(p.valor * 100), 0) : NaN);
+
+  it("sem sinal, 1 parcela: o total no primeiro vencimento", () => {
+    expect(plano({ total: 1500 })).toEqual({ ok: true, parcelas: [{ data: "2026-12-10", valor: 1500 }] });
+  });
+
+  it("sem sinal, N parcelas: sobra de centavos na 1ª, mês a mês, virando o ano", () => {
+    const r = plano({ total: 100, parcelas: 3 });
+    expect(valores(r)).toEqual([33.34, 33.33, 33.33]);
+    expect(datas(r)).toEqual(["2026-12-10", "2027-01-10", "2027-02-10"]);
+  });
+
+  it("a soma fecha o total exato em centavos, toda a sobra na 1ª", () => {
+    const r = plano({ total: 1000.01, parcelas: 7 }); // 100001 = 7 × 14285 + 6
+    expect(somaEmCentavos(r)).toBe(100001);
+    expect(valores(r)).toEqual([142.91, 142.85, 142.85, 142.85, 142.85, 142.85, 142.85]);
+  });
+
+  it("com sinal: o sinal primeiro, na data dele, e o restante parcelado", () => {
+    const r = plano({ total: 10000, sinal: 3000, dataSinal: "2026-11-04", parcelas: 4, primeiroVencimento: "2026-12-05" });
+    expect(r).toEqual({
+      ok: true,
+      parcelas: [
+        { data: "2026-11-04", valor: 3000 },
+        { data: "2026-12-05", valor: 1750 },
+        { data: "2027-01-05", valor: 1750 },
+        { data: "2027-02-05", valor: 1750 },
+        { data: "2027-03-05", valor: 1750 },
+      ],
+    });
+  });
+
+  it("com sinal e centavos quebrados: o restante é que se divide", () => {
+    const r = plano({ total: 1000, sinal: 0.01, dataSinal: "2026-11-04", parcelas: 3 });
+    expect(valores(r)).toEqual([0.01, 333.33, 333.33, 333.33]);
+    expect(somaEmCentavos(r)).toBe(100000);
+  });
+
+  it("só sinal: sem parcelas, e o primeiro vencimento nem é olhado", () => {
+    const soSinal = { ok: true, parcelas: [{ data: "2026-11-04", valor: 5000 }] };
+    expect(plano({ total: 5000, sinal: 5000, dataSinal: "2026-11-04", parcelas: 0, primeiroVencimento: "" })).toEqual(
+      soSinal,
+    );
+    expect(plano({ total: 5000, sinal: 5000, dataSinal: "2026-11-04", parcelas: 3 })).toEqual(soSinal);
+  });
+
+  it("dia 31 cai no último dia dos meses curtos (fevereiro inclusive) e volta a 31 depois", () => {
+    expect(datas(plano({ parcelas: 4, primeiroVencimento: "2026-01-31" }))).toEqual([
+      "2026-01-31",
+      "2026-02-28",
+      "2026-03-31",
+      "2026-04-30",
+    ]);
+  });
+
+  it("dia 31 virando o ano, com fevereiro bissexto", () => {
+    expect(datas(plano({ parcelas: 3, primeiroVencimento: "2027-12-31" }))).toEqual([
+      "2027-12-31",
+      "2028-01-31",
+      "2028-02-29",
+    ]);
+  });
+
+  it("dia 30 em fevereiro vira o último dia de fevereiro", () => {
+    expect(datas(plano({ parcelas: 4, primeiroVencimento: "2026-11-30" }))).toEqual([
+      "2026-11-30",
+      "2026-12-30",
+      "2027-01-30",
+      "2027-02-28",
+    ]);
+  });
+
+  it("48 pagamentos é o limite (sinal + 47 parcelas)", () => {
+    const r = plano({ total: 4800, sinal: 100, dataSinal: "2026-11-04", parcelas: 47 });
+    expect(r.ok && r.parcelas.length).toBe(48);
+    expect(somaEmCentavos(r)).toBe(480000);
+  });
+
+  it("recusa 49 pagamentos, com ou sem sinal", () => {
+    const erro = { ok: false, erro: "Até 48 pagamentos." };
+    expect(plano({ total: 4900, sinal: 100, dataSinal: "2026-11-04", parcelas: 48 })).toEqual(erro);
+    expect(plano({ total: 4900, parcelas: 49 })).toEqual(erro);
+  });
+
+  it("recusa total inválido: zero, negativo, 3 casas, não número", () => {
+    const erro = { ok: false, erro: "Informe um total maior que zero, com até 2 casas." };
+    expect(plano({ total: 0 })).toEqual(erro);
+    expect(plano({ total: -10 })).toEqual(erro);
+    expect(plano({ total: 100.005 })).toEqual(erro);
+    expect(plano({ total: NaN })).toEqual(erro);
+    expect(plano({ total: 100.1 }).ok).toBe(true);
+  });
+
+  it("recusa sinal negativo, com 3 casas ou maior que o total", () => {
+    const invalido = { ok: false, erro: "Informe um sinal de zero ou mais, com até 2 casas." };
+    expect(plano({ sinal: -1, dataSinal: "2026-11-04" })).toEqual(invalido);
+    expect(plano({ sinal: 10.005, dataSinal: "2026-11-04" })).toEqual(invalido);
+    expect(plano({ total: 100, sinal: 100.01, dataSinal: "2026-11-04" })).toEqual({
+      ok: false,
+      erro: "O sinal não pode passar do total.",
+    });
+  });
+
+  it("sinal exige data válida entre 2000 e 2100", () => {
+    const erro = { ok: false, erro: "Informe a data do sinal, entre os anos 2000 e 2100." };
+    for (const dataSinal of [null, "", "2026-02-30", "1999-12-31", "04/11/2026"]) {
+      expect(plano({ sinal: 30, dataSinal })).toEqual(erro);
+    }
+  });
+
+  it("recusa número de parcelas negativo ou quebrado", () => {
+    const erro = { ok: false, erro: "Informe um número inteiro de parcelas." };
+    expect(plano({ parcelas: -1 })).toEqual(erro);
+    expect(plano({ parcelas: 2.5 })).toEqual(erro);
+  });
+
+  it("restante sem parcelas é erro", () => {
+    const erro = { ok: false, erro: "Informe em quantas parcelas fica o restante." };
+    expect(plano({ total: 100, sinal: 30, dataSinal: "2026-11-04", parcelas: 0 })).toEqual(erro);
+    expect(plano({ parcelas: 0 })).toEqual(erro);
+  });
+
+  it("recusa parcela de zero centavo", () => {
+    expect(plano({ total: 0.02, parcelas: 3 })).toEqual({
+      ok: false,
+      erro: "Cada parcela precisa ser de pelo menos R$ 0,01.",
+    });
+  });
+
+  it("primeiro vencimento precisa ser data válida entre 2000 e 2100", () => {
+    const erro = { ok: false, erro: "Informe o primeiro vencimento, entre os anos 2000 e 2100." };
+    for (const d of ["", "2026-13-01", "2026-04-31", "2026-00-10", "1999-12-10", "2101-01-01", "10/12/2026", "20261-01-01"]) {
+      expect(plano({ primeiroVencimento: d })).toEqual(erro);
+    }
+  });
+
+  it("recusa parcelas que passariam do ano 2100", () => {
+    expect(plano({ parcelas: 12, primeiroVencimento: "2100-06-10" })).toEqual({
+      ok: false,
+      erro: "As parcelas passam do ano 2100.",
+    });
+    expect(plano({ parcelas: 7, primeiroVencimento: "2100-06-10" }).ok).toBe(true); // a 7ª cai em 2100-12-10
+  });
+});
+
+describe("situacaoDasCotacoes", () => {
+  const cot = (id: string, item: string, status = "Pendente") => ({ id, item, status });
+  const lanc = (cotacao_id: string | null, valor: number, status_pagamento = "A Pagar") => ({
+    cotacao_id,
+    status_pagamento,
+    valor,
+  });
+  const zerado = { escolhida: null, parcelasAPagar: 0, parcelasPagas: 0, valorAPagar: 0, valorPago: 0 };
+
+  it("item sem escolha: nenhuma cotação escolhida e nada a pagar", () => {
+    expect(situacaoDasCotacoes([cot("a", "Buffet"), cot("b", "Buffet")], [])).toEqual([{ item: "buffet", ...zerado }]);
+  });
+
+  it("com escolha: conta parcelas pagas e a pagar; ignora lançamento sem cotação ou de outra", () => {
+    const s = situacaoDasCotacoes(
+      [cot("a", "Buffet", "Recusada"), cot("b", "Buffet", "Aprovada")],
+      [lanc("b", 3000, "Pago"), lanc("b", 3500), lanc("b", 3500), lanc(null, 999), lanc("outra", 50)],
+    );
+    expect(s).toEqual([
+      { item: "buffet", escolhida: "b", parcelasAPagar: 2, parcelasPagas: 1, valorAPagar: 7000, valorPago: 3000 },
+    ]);
+  });
+
+  it("'Aprovada' sem lançamento (fluxo antigo) é escolhida, com 0 parcelas", () => {
+    expect(situacaoDasCotacoes([cot("a", "Som"), cot("b", "Som", "Aprovada")], [])).toEqual([
+      { item: "som", ...zerado, escolhida: "b" },
+    ]);
+  });
+
+  it("cotação com lançamento é escolhida mesmo sem status 'Aprovada'", () => {
+    expect(situacaoDasCotacoes([cot("a", "Som"), cot("b", "Som")], [lanc("b", 800)])[0].escolhida).toBe("b");
+  });
+
+  it("trocou depois de pagar o sinal: escolhida é a com parcela a pagar; o sinal pago continua no item", () => {
+    const s = situacaoDasCotacoes(
+      [cot("a", "Buffet"), cot("b", "Buffet", "Aprovada")],
+      [lanc("a", 1000, "Pago"), lanc("b", 2000), lanc("b", 2000)],
+    );
+    expect(s).toEqual([
+      { item: "buffet", escolhida: "b", parcelasAPagar: 2, parcelasPagas: 1, valorAPagar: 4000, valorPago: 1000 },
+    ]);
+  });
+
+  it("grafia diferente do mesmo item (\"Buffet\" e \"buffet \") é um item só", () => {
+    const s = situacaoDasCotacoes([cot("a", "Buffet"), cot("b", "buffet ", "Aprovada")], [lanc("b", 500)]);
+    expect(s).toEqual([
+      { item: "buffet", escolhida: "b", parcelasAPagar: 1, parcelasPagas: 0, valorAPagar: 500, valorPago: 0 },
+    ]);
+  });
+
+  it("acento conta, como no banco (lower(item) não tira acento)", () => {
+    const s = situacaoDasCotacoes([cot("a", "Decoração"), cot("b", "Decoracao")], []);
+    expect(s.map((i) => i.item)).toEqual(["decoração", "decoracao"]);
+  });
+
+  it("ordem do primeiro aparecimento do item", () => {
+    const s = situacaoDasCotacoes([cot("a", "Som"), cot("b", "Buffet"), cot("c", " SOM")], []);
+    expect(s.map((i) => i.item)).toEqual(["som", "buffet"]);
+  });
+
+  it("soma em centavos (0,10 + 0,20 = 0,30)", () => {
+    const s = situacaoDasCotacoes([cot("a", "Doces")], [lanc("a", 0.1, "Pago"), lanc("a", 0.2, "Pago")]);
+    expect(s[0].valorPago).toBe(0.3);
+  });
+});
+
+describe("resumoDoPlano", () => {
+  // o Intl separa "R$" do número com espaço não separável
+  const resumo = (...args: Parameters<typeof resumoDoPlano>) => resumoDoPlano(...args).replace(/ /g, " ");
+
+  it("uma parcela: valor e dia", () => {
+    expect(resumo([{ data: "2026-12-04", valor: 4500 }], false)).toBe("1 × R$ 4.500,00 em 04/12");
+  });
+
+  it("sinal + parcelas iguais", () => {
+    const pagamentos = [
+      { data: "2026-11-10", valor: 1000 },
+      ...["2026-12-10", "2027-01-10", "2027-02-10", "2027-03-10", "2027-04-10"].map((data) => ({ data, valor: 700 })),
+    ];
+    expect(resumo(pagamentos, true)).toBe("Sinal R$ 1.000,00 em 10/11 + 5 × R$ 700,00 a partir de 10/12");
+  });
+
+  it("sobra dos centavos na 1ª parcela aparece à parte", () => {
+    const plano = planoDePagamento({ total: 1000, sinal: 0, dataSinal: null, parcelas: 3, primeiroVencimento: "2026-12-10" });
+    expect(plano.ok && resumo(plano.parcelas, false)).toBe("1 × R$ 333,34 + 2 × R$ 333,33 a partir de 10/12");
+  });
+
+  it("só o sinal (cobre o total)", () => {
+    expect(resumo([{ data: "2026-11-10", valor: 800 }], true)).toBe("Sinal R$ 800,00 em 10/11");
+  });
+});
+
+describe("categoriaSugerida", () => {
+  const cat = (id: string, nome: string, nivel1 = "Despesa Variável", nivel2 = "Geral") => ({ id, nome, nivel1, nivel2 });
+  const lista = [
+    cat("cond", "Moradia - Condomínio", "Despesa Fixa", "Moradia"),
+    cat("manut", "Moradia - Manutenção", "Despesa Variável", "Moradia"),
+    cat("buffet", "Casamento - Buffet", "Despesa Variável", "Casamento"),
+    cat("outros", "Outros"),
+  ];
+
+  it("a do último gasto do projeto vem primeiro", () => {
+    expect(categoriaSugerida(lista, "outros")).toBe("outros");
+  });
+
+  it("sem gasto no projeto: Casa/Moradia fora de Despesa Fixa", () => {
+    expect(categoriaSugerida(lista, null)).toBe("manut");
+  });
+
+  it("última que não é de despesa (ou sumiu) não vale", () => {
+    expect(categoriaSugerida(lista, "receita-salario")).toBe("manut");
+  });
+
+  it("só Moradia fixa: fica com ela", () => {
+    expect(categoriaSugerida([lista[0], lista[3]], null)).toBe("cond");
+  });
+
+  it("\"Casamento\" não é Casa; sem Casa/Moradia, nenhuma", () => {
+    expect(categoriaSugerida([lista[2], lista[3]], null)).toBe("");
+  });
+
+  it("grupo Casa pelo nivel2", () => {
+    expect(categoriaSugerida([lista[3], cat("tinta", "Tinta", "Despesa Variável", "Casa")], null)).toBe("tinta");
   });
 });

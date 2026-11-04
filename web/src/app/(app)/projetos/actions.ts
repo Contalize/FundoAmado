@@ -8,6 +8,7 @@ import { msgErro } from "@/lib/erros";
 import { ehUuid, numero, opcional, texto } from "@/lib/form";
 import { dataNaFaixa } from "@/lib/lancamentos";
 import { hojeSP } from "@/lib/periodo";
+import { planoDePagamento } from "@/lib/projetos";
 
 // Data opcional do formulário: vazia = sem data; fora de 2000–2100 (ou "infinity", que o Postgres aceita) barra a
 // ação. Sem isso o cartão mostraria "O prazo passou em undefined/infinity".
@@ -212,21 +213,85 @@ export async function criarFornecedor(projetoId: string, formData: FormData): Pr
   });
 }
 
-// Aprova esta cotação e recusa as outras do mesmo item, numa transação só (RPC da 0004).
-export async function aprovarFornecedor(id: string): Promise<ActionResult> {
+// Escolher a cotação = os pagamentos "A Pagar" (sinal + parcelas), a tarefa de acompanhamento, esta Aprovada e as
+// outras do item Recusadas, numa transação só (RPC da 0021, que tem as travas). O formulário só diz como pagar: o
+// total vem da cotação lida aqui e o plano é refeito no servidor, nunca aceito pronto do navegador.
+export async function escolherCotacao(id: string, formData: FormData): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
-    const { error } = await supabase.rpc("aprovar_fornecedor", {
+    const categoriaId = texto(formData, "categoriaId");
+    const formaId = texto(formData, "formaId");
+    const etapaId = opcional(formData, "etapaId"); // vazio = sem etapa
+    if (!ehUuid(id)) return falha("Cotação inválida.");
+    if (!ehUuid(categoriaId)) return falha("Escolha a categoria.");
+    if (!ehUuid(formaId)) return falha("Escolha a forma de pagamento.");
+    if (etapaId !== null && !ehUuid(etapaId)) return falha("Etapa inválida.");
+
+    const { data: cotacao, error: erroLeitura } = await supabase
+      .from("projeto_fornecedores")
+      .select("valor")
+      .eq("id", id)
+      .eq("household_id", ctx.householdId)
+      .maybeSingle<{ valor: number }>();
+    if (erroLeitura) return falha("Não foi possível escolher a cotação.");
+    if (!cotacao) return falha("Cotação não encontrada.");
+
+    const plano = planoDePagamento({
+      total: Number(cotacao.valor),
+      sinal: numero(formData, "sinal"),
+      dataSinal: opcional(formData, "dataSinal"),
+      parcelas: numero(formData, "parcelas"),
+      primeiroVencimento: texto(formData, "primeiroVencimento"),
+    });
+    if (!plano.ok) return falha(plano.erro);
+
+    const { error } = await supabase.rpc("escolher_cotacao", {
       p_id: id,
       p_household_id: ctx.householdId,
+      p_categoria_id: categoriaId,
+      p_forma_id: formaId,
+      p_etapa_id: etapaId,
+      p_parcelas: plano.parcelas,
     });
-    if (error) return falha(msgErro(error, "Não foi possível aprovar a cotação."));
-    revalidarProjetos();
+    if (error) return falha(msgErro(error, "Não foi possível escolher a cotação."));
+    revalidarGastoDaCotacao();
     return OK;
   });
 }
 
+// Desfazer apaga só o que não aconteceu (parcelas a pagar sem comprovante e a tarefa não concluída); o pago fica
+// no projeto e as cotações do item voltam a Pendente. Parcela com comprovante fica: a página avisa o que fazer.
+export async function desfazerEscolha(id: string): Promise<ActionResult> {
+  return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(id)) return falha("Cotação inválida.");
+    const { error } = await supabase.rpc("desfazer_escolha", { p_id: id, p_household_id: ctx.householdId });
+    if (error) return falha(msgErro(error, "Não foi possível desfazer a escolha."));
+    revalidarGastoDaCotacao();
+    return OK;
+  });
+}
+
+// As parcelas da cotação entram no Extrato, no Início e no gasto do projeto.
+function revalidarGastoDaCotacao() {
+  revalidarProjetos();
+  revalidatePath("/lancamentos");
+  revalidatePath("/dashboard");
+}
+
 export async function excluirFornecedor(id: string): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(id)) return falha("Cotação inválida.");
+    // Cotação que virou gasto (0021) não sai: as parcelas ficariam soltas e o item aceitaria outra escolha, com o
+    // compromisso em dobro. Só a tela escondia o botão; uma tela antiga do outro ainda o tinha. Antes da 0021 a
+    // coluna não existe (42703) e nenhuma cotação virou gasto.
+    const { data: gasto, error: erroGasto } = await supabase
+      .from("lancamentos")
+      .select("id")
+      .eq("household_id", ctx.householdId)
+      .eq("cotacao_id", id)
+      .limit(1);
+    if (erroGasto && erroGasto.code !== "42703") return falha(msgErro(erroGasto, "Não foi possível excluir a cotação."));
+    if (gasto?.length) return falha("Esta cotação já virou gasto: desfaça a escolha antes de excluir.");
+
     const { error } = await supabase
       .from("projeto_fornecedores")
       .delete()

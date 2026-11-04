@@ -56,6 +56,8 @@ export interface Lancamento {
   parcela_total: number | null;
   recorrente_id: string | null;
   projeto_id: string | null;
+  // Cotação que virou este gasto (0021); ausente antes da migration.
+  cotacao_id?: string | null;
   // Comprovante no Storage: <família>/<lançamento>/<uuid>.<ext> (migration 0007).
   anexo_path: string | null;
   // Conta de onde saiu/para onde entrou (0008); null = sem conta.
@@ -151,6 +153,8 @@ export interface ProjetoFornecedor {
   fornecedor: string;
   valor: number;
   status: StatusFornecedor;
+  // Etapa do mesmo projeto (0021); ausente antes da migration.
+  etapa_id?: string | null;
   created_at: string;
 }
 
@@ -231,6 +235,8 @@ export interface Tarefa {
   atribuido_a: string | null;
   projeto_id: string | null;
   etapa_id: string | null;
+  // Tarefa de acompanhamento gerada pela escolha da cotação (0021); uma por cotação.
+  cotacao_id?: string | null;
   prazo: string | null;
   prioridade: PrioridadeTarefa;
   status: StatusTarefa;
