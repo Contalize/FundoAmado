@@ -4,6 +4,7 @@ import {
   categoriaSugerida,
   gastoPorProjeto,
   modeloDaChave,
+  painelDoProjeto,
   planoDePagamento,
   prazoPassou,
   prazoSugerido,
@@ -415,5 +416,174 @@ describe("temTarefaParaConferir", () => {
     // criada às 23h do dia 5 em Brasília (02h UTC do dia 6): prazo do dia 6 não nasceu "de hoje"
     expect(temTarefaParaConferir([t({ prazo: "2026-11-06", created_at: "2026-11-06T02:00:00+00:00" })])).toBe(false);
     expect(temTarefaParaConferir([t({ prazo: "2026-11-05", created_at: "2026-11-06T02:00:00+00:00" })])).toBe(true);
+  });
+});
+
+describe("painelDoProjeto", () => {
+  const HOJE = "2026-11-05";
+  // o Intl separa "R$" do número com espaço não separável
+  const brl = (s: string) => s.replace(/ /g, " ");
+  const vazio = { cotacoes: [], parcelas: [], lancamentos: [], tarefas: [], orcamento: 0, hoje: HOJE };
+  const painel = (extra: Partial<Parameters<typeof painelDoProjeto>[0]>) => painelDoProjeto({ ...vazio, ...extra });
+  const cot = (id: string, item: string, valor: number, status = "Pendente") => ({ id, item, valor, status });
+  const conta = (id: string, data_pagamento: string | null, extra: object = {}) => ({
+    id,
+    descricao: `Conta ${id}`,
+    valor: 100,
+    tipo: "Despesa" as const,
+    status_pagamento: "A Pagar" as const,
+    data_pagamento,
+    ...extra,
+  });
+  const tarefa = (id: string, prazo: string | null, extra: object = {}) => ({
+    id,
+    titulo: `Tarefa ${id}`,
+    status: "Pendente" as const,
+    prazo,
+    prioridade: "Média" as const,
+    modelo_chave: null,
+    ...extra,
+  });
+
+  it("tudo vazio: nenhum bloco e sem progresso", () => {
+    expect(painel({})).toEqual({
+      decidir: { itens: [], mais: 0 },
+      vence: { itens: [], mais: 0, total: 0 },
+      tarefas: { itens: [], mais: 0 },
+      progresso: null,
+    });
+  });
+
+  describe("para decidir", () => {
+    it("item com 2+ cotações e nenhuma escolhida, com o nome como digitado e a faixa de valores", () => {
+      const p = painel({
+        cotacoes: [cot("a", "Buffet ", 8000), cot("b", "buffet", 9500), cot("c", "Buffet", 12000), cot("d", "Som", 900)],
+      });
+      expect(p.decidir.itens.map((d) => ({ ...d, detalhe: brl(d.detalhe) }))).toEqual([
+        { item: "Buffet", cotacao: "a", detalhe: "3 cotações · de R$ 8.000,00 a R$ 12.000,00" },
+      ]); // "Som" tem uma cotação só: não há o que comparar
+    });
+
+    it("mesmo valor nas cotações: um valor só, sem \"de X a X\"", () => {
+      expect(brl(painel({ cotacoes: [cot("a", "Doces", 500), cot("b", "Doces", 500)] }).decidir.itens[0].detalhe)).toBe(
+        "2 cotações · R$ 500,00",
+      );
+    });
+
+    it("com uma escolhida (Aprovada) ou parcela a pagar em curso, não entra", () => {
+      const p = painel({
+        cotacoes: [cot("a", "Buffet", 1, "Aprovada"), cot("b", "Buffet", 2, "Recusada"), cot("c", "Som", 1), cot("d", "Som", 2)],
+        // Som: escolha desfeita, mas a parcela com comprovante ficou a pagar (resolver antes de escolher de novo)
+        parcelas: [{ cotacao_id: "c", status_pagamento: "A Pagar", valor: 1 }],
+      });
+      expect(p.decidir.itens).toEqual([]);
+    });
+
+    it("escolha desfeita depois de pagar o sinal: volta a ser decisão", () => {
+      const p = painel({
+        cotacoes: [cot("a", "Buffet", 1000), cot("b", "Buffet", 2000)],
+        parcelas: [{ cotacao_id: "a", status_pagamento: "Pago", valor: 300 }],
+      });
+      expect(p.decidir.itens.map((d) => d.item)).toEqual(["Buffet"]);
+    });
+
+    it("sem a 0021 (parcelas null) continua: decide pelo status", () => {
+      const p = painel({ cotacoes: [cot("a", "Som", 1), cot("b", "Som", 2)], parcelas: null });
+      expect(p.decidir.itens.map((d) => d.item)).toEqual(["Som"]);
+    });
+  });
+
+  describe("vence", () => {
+    it("só despesa a pagar com vencimento até 30 dias; atrasadas primeiro, em tom neutro", () => {
+      const p = painel({
+        lancamentos: [
+          conta("hoje", HOJE),
+          conta("depois", "2026-12-05"), // hoje + 30: entra
+          conta("longe", "2026-12-06"), // passa dos 30 dias
+          conta("atrasada", "2026-10-20"),
+          conta("sem-data", null), // sem vencimento: fica de fora, como no Início
+          conta("paga", "2026-11-01", { status_pagamento: "Pago" }),
+          conta("receita", "2026-11-01", { tipo: "Receita" }),
+        ],
+      });
+      expect(p.vence.itens.map((v) => [v.id, v.detalhe])).toEqual([
+        ["atrasada", "venceu em 20/10"],
+        ["hoje", "vence hoje"],
+        ["depois", "vence em 05/12"],
+      ]);
+      expect(p.vence.total).toBe(300);
+    });
+
+    it("de outro ano, a data leva o ano", () => {
+      const p = painel({ lancamentos: [conta("velha", "2025-12-20")] });
+      expect(p.vence.itens[0].detalhe).toBe("venceu em 20/12/2025");
+    });
+
+    it("até 4 à vista e o resto em \"e mais N\"; o total soma todas, em centavos", () => {
+      const datas = ["2026-11-06", "2026-11-07", "2026-11-08", "2026-11-09", "2026-11-10", "2026-11-11"];
+      const p = painel({ lancamentos: datas.map((d, i) => conta(String(i), d, { valor: 0.1 })) });
+      expect(p.vence.itens).toHaveLength(4);
+      expect(p.vence.mais).toBe(2);
+      expect(p.vence.total).toBe(0.6);
+    });
+  });
+
+  describe("próximas tarefas", () => {
+    it("as não concluídas por prazo (sem prazo por último), com a prioridade desempatando", () => {
+      const p = painel({
+        tarefas: [
+          tarefa("sem", null),
+          tarefa("baixa", "2026-11-20", { prioridade: "Baixa" }),
+          tarefa("alta", "2026-11-20", { prioridade: "Alta" }),
+          tarefa("passou", "2026-11-01"),
+          tarefa("hoje", HOJE, { status: "Em andamento" }),
+          tarefa("feita", "2026-10-01", { status: "Concluída" }),
+        ],
+      });
+      expect(p.tarefas.itens.map((t) => [t.id, t.detalhe])).toEqual([
+        ["passou", "era para 01/11"],
+        ["hoje", "hoje"],
+        ["alta", "até 20/11"],
+        ["baixa", "até 20/11"],
+      ]);
+      expect(p.tarefas.mais).toBe(1);
+    });
+
+    it("prazo de modelo sem fonte vem marcado; sem prazo, não", () => {
+      const p = painel({
+        tarefas: [
+          tarefa("sugerido", "2027-01-10", { modelo_chave: "casamento.teto" }), // fonte null
+          tarefa("com-fonte", "2027-01-11", { modelo_chave: "casamento.espaco" }), // F3
+          tarefa("sem-prazo", null, { modelo_chave: "casamento.teto" }),
+        ],
+      });
+      expect(p.tarefas.itens.map((t) => t.detalhe)).toEqual([
+        "até 10/01/2027 (prazo sugerido)",
+        "até 11/01/2027",
+        "sem prazo",
+      ]);
+    });
+  });
+
+  describe("progresso", () => {
+    it("tarefas feitas de todas, e contratado = soma das cotações escolhidas (Aprovadas)", () => {
+      const p = painel({
+        cotacoes: [cot("a", "Buffet", 8000.1, "Aprovada"), cot("b", "Buffet", 9000, "Recusada"), cot("c", "Som", 0.2, "Aprovada")],
+        tarefas: [tarefa("1", null, { status: "Concluída" }), tarefa("2", null), tarefa("3", null)],
+        orcamento: 50000,
+      });
+      expect(p.progresso).toEqual({ feitas: 1, tarefas: 3, contratado: 8000.3, orcamento: 50000 });
+    });
+
+    it("sem a 0021 não há contratado; sem tarefas e nada contratado, o bloco some", () => {
+      expect(painel({ cotacoes: [cot("a", "Buffet", 8000, "Aprovada")], parcelas: null }).progresso).toBeNull();
+      expect(painel({ cotacoes: [cot("a", "Buffet", 8000)], orcamento: 1000 }).progresso).toBeNull();
+      expect(painel({ tarefas: [tarefa("1", null)], parcelas: null }).progresso).toEqual({
+        feitas: 0,
+        tarefas: 1,
+        contratado: null,
+        orcamento: 0,
+      });
+    });
   });
 });

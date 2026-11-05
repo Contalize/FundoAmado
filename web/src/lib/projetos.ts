@@ -2,6 +2,7 @@ import { fmtBRL, fmtDataBR } from "./format";
 import { dataNaFaixa } from "./lancamentos";
 import { ehModelo, ehSugerido, type ModeloProjeto } from "./modelos";
 import { rangeDoMes, somarDias } from "./periodo";
+import { porPrazoEPrioridade } from "./tarefas";
 import type { Categoria, Lancamento, Projeto, ProjetoEtapa, Tarefa } from "./supabase/types";
 
 export interface GastoProjeto {
@@ -249,4 +250,111 @@ export function temTarefaParaConferir(
       !!t.prazo &&
       t.prazo <= new Date(t.created_at).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }),
   );
+}
+
+// ── Painel de decisão (Fase 3, sem migração) ──
+
+const NO_PAINEL = 4; // Ψ9: até ~4 por bloco; o resto vira "e mais N"
+
+export interface BlocoDoPainel<T> {
+  itens: T[];
+  mais: number; // quantos ficaram de fora
+}
+
+export interface PainelDoProjeto {
+  decidir: BlocoDoPainel<{ item: string; cotacao: string; detalhe: string }>; // cotacao: a 1ª do item (âncora)
+  vence: BlocoDoPainel<{ id: string; descricao: string; valor: number; detalhe: string }> & { total: number };
+  tarefas: BlocoDoPainel<{ id: string; titulo: string; detalhe: string }>;
+  // null: nada a mostrar (sem tarefas e nada contratado). contratado null: sem a 0021 ou nada contratado ainda.
+  progresso: { feitas: number; tarefas: number; contratado: number | null; orcamento: number } | null;
+}
+
+const blocoDoPainel = <T>(lista: T[]): BlocoDoPainel<T> => ({
+  itens: lista.slice(0, NO_PAINEL),
+  mais: Math.max(0, lista.length - NO_PAINEL),
+});
+
+// dd/mm; de outro ano, com o ano (parcela antiga ou tarefa do ano que vem não fica ambígua).
+const diaDoPainel = (d: string, hoje: string) =>
+  d.slice(0, 4) === hoje.slice(0, 4) ? fmtDataBR(d).slice(0, 5) : fmtDataBR(d);
+
+// O topo da página do projeto: o que precisa de vocês agora, em blocos de até 4 (Ψ9), em tom neutro (Ψ8).
+// - Para decidir: item com 2+ cotações e nada em curso — nenhuma Aprovada e nenhuma parcela a pagar (a mesma regra
+//   do botão Escolher na página; o pago de uma escolha desfeita não impede).
+// - Vence: despesa "A Pagar" do projeto com vencimento (data_pagamento) até daqui a 30 dias, atrasadas primeiro.
+//   Sem data de vencimento fica de fora, como no Início.
+// - Próximas tarefas: as não concluídas, por prazo e prioridade; prazo de modelo sem fonte vem "(prazo sugerido)".
+// - Progresso (Ψ7): tarefas feitas e contratado (soma das cotações escolhidas, as Aprovadas; a desfeita não conta,
+//   mesmo com sinal pago, que já está em Pago). `parcelas` null = sem a 0021: sem contratado.
+export function painelDoProjeto(args: {
+  cotacoes: { id: string; item: string; valor: number; status: string }[];
+  parcelas: { cotacao_id: string | null; status_pagamento: string; valor: number }[] | null;
+  lancamentos: Pick<Lancamento, "id" | "descricao" | "valor" | "tipo" | "status_pagamento" | "data_pagamento">[];
+  tarefas: Pick<Tarefa, "id" | "titulo" | "status" | "prazo" | "prioridade" | "modelo_chave">[];
+  orcamento: number;
+  hoje: string;
+}): PainelDoProjeto {
+  const { cotacoes, parcelas, lancamentos, tarefas, orcamento, hoje } = args;
+
+  const aPagarPorItem = new Map(situacaoDasCotacoes(cotacoes, parcelas ?? []).map((s) => [s.item, s.parcelasAPagar]));
+  const porItem = new Map<string, typeof cotacoes>();
+  for (const c of cotacoes) {
+    const chave = c.item.trim().toLowerCase(); // a mesma chave de situacaoDasCotacoes
+    porItem.set(chave, [...(porItem.get(chave) ?? []), c]);
+  }
+  const decidir = [...porItem.entries()]
+    .filter(([chave, cs]) => cs.length >= 2 && !aPagarPorItem.get(chave) && !cs.some((c) => c.status === "Aprovada"))
+    .map(([, cs]) => {
+      const valores = cs.map((c) => c.valor);
+      const [menor, maior] = [Math.min(...valores), Math.max(...valores)];
+      const faixa = menor === maior ? fmtBRL(menor) : `de ${fmtBRL(menor)} a ${fmtBRL(maior)}`;
+      return { item: cs[0].item.trim(), cotacao: cs[0].id, detalhe: `${cs.length} cotações · ${faixa}` };
+    });
+
+  const limite = somarDias(hoje, 30);
+  const vencendo = lancamentos
+    .flatMap((l) =>
+      l.tipo === "Despesa" && l.status_pagamento === "A Pagar" && l.data_pagamento && l.data_pagamento <= limite
+        ? [{ ...l, vence: l.data_pagamento }]
+        : [],
+    )
+    .sort((a, b) => a.vence.localeCompare(b.vence));
+  const vence = vencendo.map((l) => ({
+    id: l.id,
+    descricao: l.descricao,
+    valor: l.valor,
+    detalhe:
+      l.vence < hoje
+        ? `venceu em ${diaDoPainel(l.vence, hoje)}`
+        : l.vence === hoje
+          ? "vence hoje"
+          : `vence em ${diaDoPainel(l.vence, hoje)}`,
+  }));
+
+  const proximas = tarefas
+    .filter((t) => t.status !== "Concluída")
+    .sort(porPrazoEPrioridade)
+    .map((t) => {
+      let quando = "sem prazo";
+      if (t.prazo === hoje) quando = "hoje";
+      else if (t.prazo && t.prazo < hoje) quando = `era para ${diaDoPainel(t.prazo, hoje)}`;
+      else if (t.prazo) quando = `até ${diaDoPainel(t.prazo, hoje)}`;
+      return {
+        id: t.id,
+        titulo: t.titulo,
+        detalhe: t.prazo && prazoSugerido(t.modelo_chave) ? `${quando} (prazo sugerido)` : quando,
+      };
+    });
+
+  const somaAprovadas = cotacoes.filter((c) => c.status === "Aprovada").reduce((s, c) => s + centavos(c.valor), 0);
+  const contratado = parcelas !== null && somaAprovadas > 0 ? somaAprovadas / 100 : null;
+  const feitas = tarefas.length - proximas.length;
+
+  return {
+    decidir: blocoDoPainel(decidir),
+    vence: { ...blocoDoPainel(vence), total: vencendo.reduce((s, l) => s + centavos(l.valor), 0) / 100 },
+    tarefas: blocoDoPainel(proximas),
+    progresso:
+      tarefas.length > 0 || contratado !== null ? { feitas, tarefas: tarefas.length, contratado, orcamento } : null,
+  };
 }

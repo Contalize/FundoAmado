@@ -15,6 +15,7 @@ import {
   categoriaSugerida,
   gastoPorProjeto,
   modeloDaChave,
+  painelDoProjeto,
   prazoPassou,
   prazoSugerido,
   SEM_GASTO,
@@ -24,6 +25,7 @@ import {
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
 import { EscolherCotacao } from "@/components/projetos/EscolherCotacao";
+import { PainelDeDecisao } from "@/components/projetos/PainelDeDecisao";
 import { Progresso } from "@/components/projetos/Progresso";
 import type {
   Categoria,
@@ -58,7 +60,16 @@ const ABAS: { id: Aba; label: string }[] = [
 
 type LancamentoLinha = Pick<
   Lancamento,
-  "id" | "data" | "descricao" | "valor" | "tipo" | "status_pagamento" | "projeto_id" | "categoria_id" | "forma_pagamento_id"
+  | "id"
+  | "data"
+  | "descricao"
+  | "valor"
+  | "tipo"
+  | "status_pagamento"
+  | "data_pagamento"
+  | "projeto_id"
+  | "categoria_id"
+  | "forma_pagamento_id"
 >;
 type ParcelaDeCotacao = { cotacao_id: string; status_pagamento: string; valor: number };
 
@@ -88,25 +99,27 @@ async function parcelasDasCotacoes(
   return sem0021.valor ? null : linhas;
 }
 
-type TarefaGerada = Pick<Tarefa, "status" | "prazo" | "created_at" | "modelo_chave">;
+type TarefaDoProjeto = Pick<Tarefa, "id" | "titulo" | "status" | "prazo" | "prioridade" | "created_at" | "modelo_chave">;
 
-// Tarefas que um modelo gerou no projeto (0022): contam na linha "Montado com o modelo" e no convite de marcar as já
-// feitas. Cabem numa consulta (até 80 por modelo). Antes da 0022 a coluna não existe (42703, tratado só aqui, como
-// a 0021 acima): null, e a página segue sem nada do modelo.
-async function tarefasGeradas(
+// Tarefas do projeto (as que o RLS deixa ver), para o painel e para o que um modelo gerou (0022: a linha "Montado
+// com o modelo" e o convite de marcar as já feitas). Cabem numa consulta (até 80 por modelo, mais as feitas à mão).
+// Antes da 0022 a coluna modelo_chave não existe (42703, tratado só aqui, como a 0021 acima): lê de novo sem ela, e
+// com0022 = false faz a página seguir sem nada do modelo.
+async function tarefasDoProjeto(
   supabase: Awaited<ReturnType<typeof createClient>>,
   projetoId: string,
   householdId: string,
-): Promise<TarefaGerada[] | null> {
-  const resultado = await supabase
-    .from("tarefas")
-    .select("status, prazo, created_at, modelo_chave")
-    .eq("projeto_id", projetoId)
-    .eq("household_id", householdId)
-    .not("modelo_chave", "is", null)
-    .returns<TarefaGerada[]>();
-  if (resultado.error?.code === "42703") return null;
-  return unwrap(resultado);
+): Promise<{ tarefas: TarefaDoProjeto[]; com0022: boolean }> {
+  const ler = (campos: string) =>
+    supabase
+      .from("tarefas")
+      .select(campos)
+      .eq("projeto_id", projetoId)
+      .eq("household_id", householdId)
+      .returns<TarefaDoProjeto[]>();
+  const resultado = await ler("id, titulo, status, prazo, prioridade, created_at, modelo_chave");
+  if (resultado.error?.code !== "42703") return { tarefas: unwrap(resultado), com0022: true };
+  return { tarefas: unwrap(await ler("id, titulo, status, prazo, prioridade, created_at")), com0022: false };
 }
 
 const MODELOS_IDS = Object.keys(MODELOS) as ModeloProjeto[];
@@ -140,7 +153,7 @@ export default async function ProjetoPage({
   const aba: Aba = ABAS.some((a) => a.id === sp.aba) ? (sp.aba as Aba) : "etapas";
 
   const supabase = await createClient();
-  const [resProjeto, resEtapas, resFornecedores, linhas, resCategorias, resFormas, parcelas, geradas] = await Promise.all([
+  const [resProjeto, resEtapas, resFornecedores, linhas, resCategorias, resFormas, parcelas, doProjeto] = await Promise.all([
     supabase
       .from("projetos")
       .select("*")
@@ -166,7 +179,9 @@ export default async function ProjetoPage({
     todasAsLinhas<LancamentoLinha>((de, ate) =>
       supabase
         .from("lancamentos")
-        .select("id, data, descricao, valor, tipo, status_pagamento, projeto_id, categoria_id, forma_pagamento_id")
+        .select(
+          "id, data, descricao, valor, tipo, status_pagamento, data_pagamento, projeto_id, categoria_id, forma_pagamento_id",
+        )
         .eq("projeto_id", id)
         .eq("household_id", ctx.householdId)
         .order("data", { ascending: false })
@@ -189,7 +204,7 @@ export default async function ProjetoPage({
       .order("nome")
       .returns<Pick<FormaPagamento, "id" | "nome">[]>(),
     parcelasDasCotacoes(supabase, id, ctx.householdId),
-    tarefasGeradas(supabase, id, ctx.householdId),
+    tarefasDoProjeto(supabase, id, ctx.householdId),
   ]);
 
   // maybeSingle: null é "não existe/não é seu" de verdade (não erro de leitura) -> 404, não boundary.
@@ -222,6 +237,7 @@ export default async function ProjetoPage({
   const formaPadrao = formas.find((f) => f.id === ultimoGasto?.forma_pagamento_id)?.id ?? "";
 
   // Modelo aplicado (0022); geradas === null = migration ainda não aplicada, e nada do modelo aparece.
+  const geradas = doProjeto.com0022 ? doProjeto.tarefas.filter((t) => !!t.modelo_chave) : null;
   const modelo = ehModelo(projeto.modelo) ? projeto.modelo : null;
   const doModelo = (chave: string | null | undefined) => !!modelo && modeloDaChave(chave) === modelo;
   const etapasDoModelo = etapas.filter((e) => doModelo(e.modelo_chave)).length;
@@ -229,6 +245,15 @@ export default async function ProjetoPage({
   // Aplicar só em projeto ativo e com prazo pela frente: com o prazo passado tudo nasceria para hoje, e a pergunta
   // de concluir ou prorrogar vem antes.
   const ofereceModelo = geradas !== null && !modelo && projeto.status === "Ativo" && !passou;
+  // Painel de decisão (Fase 3): só com o que a página já leu; sem a 0021, parcelas null tira o "contratado".
+  const painel = painelDoProjeto({
+    cotacoes: fornecedores,
+    parcelas,
+    lancamentos: linhas,
+    tarefas: doProjeto.tarefas,
+    orcamento: projeto.orcamento_total,
+    hoje,
+  });
 
   return (
     <>
@@ -249,8 +274,14 @@ export default async function ProjetoPage({
             Voltar
           </Link>
         </div>
+      </div>
+
+      {/* Logo depois do nome, o que precisa de vocês agora; os números e a gestão do projeto vêm em seguida. */}
+      <PainelDeDecisao painel={painel} projetoId={id} />
+
+      <div className="card">
         {/* Gasto = pago + a pagar, separados: o "a pagar" já está comprometido, mas ainda não saiu. */}
-        <div className="kpi-grid" style={{ marginTop: 14, marginBottom: 0 }}>
+        <div className="kpi-grid" style={{ marginBottom: 0 }}>
           <div className="kpi">
             <div className="kpi-label">Pago</div>
             <div className="kpi-val">{fmtBRL(pago)}</div>
@@ -584,7 +615,8 @@ export default async function ProjetoPage({
               const podeEscolher = !!s && s.parcelasAPagar === 0 && !cotacoes.some((c) => c.status === "Aprovada");
               const parcelasDoItem = s ? s.parcelasAPagar + s.parcelasPagas : 0;
               return (
-                <div className="card" key={chave}>
+                // id: âncora do "Para decidir" do painel (a 1ª cotação do item, a mesma que painelDoProjeto usa).
+                <div className="card painel-ancora" key={chave} id={`item-${cotacoes[0].id}`}>
                   <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>{cotacoes[0].item}</div>
                   {cotacoes.map((f) => {
                     const escolhida = parcelas !== null && !podeEscolher && s?.escolhida === f.id;

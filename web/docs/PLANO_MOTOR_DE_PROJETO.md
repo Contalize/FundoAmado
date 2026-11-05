@@ -60,7 +60,11 @@ quem marcou como pago.
 - Fontes: casamento [F3][F4][F5][F15]; reforma [F16][F17]; imóvel [F21][F22]; viagem [F15] e o legado. Prazos
   sem fonte: **conteúdo a confirmar**.
 
-## Fase 3 — painel de decisão (sem migração)
+## Fase 3 — painel de decisão (sem migração) — **feita no código em 05/11**
+
+> `painelDoProjeto` (src/lib/projetos.ts) + `PainelDeDecisao.tsx`: Para decidir (mesma regra do "Escolher"), Vence
+> (atrasadas e 30 dias, "Marcar pago"), Próximas tarefas ("Concluir"; "prazo sugerido"), Progresso (tarefas e
+> contratado × orçamento). Bloco vazio some. Funciona antes da 0021/0022 (sem "contratado"/sem modelo).
 
 `painelDoProjeto`: até 4 por bloco (Ψ9) — "Para decidir" (item com 2+ cotações e nenhuma escolhida), "Vence",
 "Próximas tarefas"; progresso de tarefas e contratado × orçamento (Ψ7).

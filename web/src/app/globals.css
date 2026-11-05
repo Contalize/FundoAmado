@@ -2548,3 +2548,28 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
     max-width: 600px;
   }
 }
+
+/* ── Painel de decisão do projeto (projetos/[id], Fase 3) ────────── */
+/* Linha do "Para decidir" é um link inteiro: herda a cor do texto, a seta discreta. */
+.painel-projeto a.list-row {
+  color: inherit;
+  text-decoration: none;
+}
+.painel-projeto a.list-row > svg {
+  flex: none;
+  color: var(--ink-3);
+}
+/* Âncora do "Para decidir" na aba Fornecedores: não para embaixo do cabeçalho fixo. */
+.painel-ancora {
+  scroll-margin-top: 84px;
+}
+/* Celular: um bloco embaixo do outro. Desktop: grade de 2 colunas. */
+@media (min-width: 1024px) {
+  .painel-projeto {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0 16px;
+    align-items: start;
+  }
+}
+/* ── fim do painel de decisão do projeto ── */

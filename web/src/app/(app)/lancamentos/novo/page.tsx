@@ -13,10 +13,12 @@ export const metadata: Metadata = { title: "Novo lançamento" };
 export default async function NovoLancamentoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ copiar?: string; compra?: string; valor?: string }>;
+  searchParams: Promise<{ copiar?: string; compra?: string; valor?: string; tipo?: string }>;
 }) {
   const ctx = await exigirHousehold();
-  const { copiar, compra, valor } = await searchParams;
+  const { copiar, compra, valor, tipo } = await searchParams;
+  // "Lance a renda" (Início): ?tipo=Receita abre já em Receita. Só os dois tipos valem; qualquer outro se ignora.
+  const tipoInicial = tipo === "Receita" || tipo === "Despesa" ? tipo : undefined;
 
   const supabase = await createClient();
   const [{ data: categorias }, { data: formasPagamento }, { data: projetos }, { data: contas }, { data: recentes }] =
@@ -107,6 +109,7 @@ export default async function NovoLancamentoPage({
       action={criarLancamento}
       modelo={modelo ?? undefined}
       inicial={inicial}
+      tipoInicial={tipoInicial}
       submitLabel="Salvar lançamento"
       titulo={modelo ? "Repetir lançamento" : inicial ? "Fechar a compra" : "Novo lançamento"}
     />

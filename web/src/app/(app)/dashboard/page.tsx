@@ -341,8 +341,13 @@ export default async function DashboardPage({
   const novoDesde = `${somarDias(hoje, -7)}T00:00:00`;
   const ehFixoNovo = (l: LancamentoVencimento) => autoAtivo && !!l.recorrente_id && l.created_at >= novoDesde;
   // Fixo de valor que varia (água, luz) entra com o valor do último mês: o recém-lançado pede "confira na conta".
-  // Uma consulta, só quando há fixo novo; se falhar, só o aviso some.
-  const historicoNovos = (await historicoDosFixos(supabase, ctx.householdId, vencimentos.filter(ehFixoNovo))).data ?? [];
+  // O de débito automático entra já "Pago" e nunca passa pelos vencimentos (só "A Pagar"): vem do mês, à parte.
+  // Uma consulta para os dois, só quando há fixo novo; se falhar, só o aviso some.
+  const fixosNovosPagos = lista.filter((l) => l.status_pagamento === "Pago" && ehFixoNovo(l));
+  const historicoNovos =
+    (await historicoDosFixos(supabase, ctx.householdId, [...vencimentos.filter(ehFixoNovo), ...fixosNovosPagos])).data ??
+    [];
+  const pagosAConferir = fixosNovosPagos.filter((l) => pedeConferencia(l, historicoNovos));
   // Fixos ativos que são do usuário (o individual do parceiro nem deveria chegar aqui; é a segunda trava).
   const fixosAtivos = unwrap(resRecorrentes).filter((r) => fixoEhDoUsuario(r, ctx.memberId));
   // Cobertos = já têm lançamento no mês, do próprio fixo ou lançado à mão (senão a despesa dobraria na
@@ -534,7 +539,7 @@ export default async function DashboardPage({
               </span>
             </Indicador>
           ) : semRenda ? (
-            <Indicador rotulo="Sobra do mês" href="/lancamentos/novo">
+            <Indicador rotulo="Sobra do mês" href="/lancamentos/novo?tipo=Receita">
               <span className="inicio-ind-chamada">Lance a renda para ver a sobra</span>
               <span className="inicio-ind-sub">
                 {proj ? "nenhuma renda lançada nos últimos 3 meses" : `nenhuma renda lançada em ${nomeMes}`}
@@ -835,6 +840,17 @@ export default async function DashboardPage({
                 )}
               </div>
             )}
+
+            {/* Fixo novo que já entrou pago (débito automático) com o valor do último mês: não está nos vencimentos,
+                então o aviso vira uma linha discreta que abre o lançamento para acertar o valor. */}
+            {pagosAConferir.map((l) => (
+              <p key={l.id} className="inicio-discreto">
+                <Repeat size={16} aria-hidden />
+                <Link href={`/lancamentos/${l.id}/editar`}>
+                  Conferir: {l.descricao} entrou com {fmtBRL(l.valor)} (valor do último mês)
+                </Link>
+              </p>
+            ))}
 
             {vencimentos.length > 0 && (
               <div className="card inicio-vence" id="vence">

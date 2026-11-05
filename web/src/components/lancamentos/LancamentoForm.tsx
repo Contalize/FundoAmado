@@ -52,6 +52,8 @@ interface Props {
   modelo?: Lancamento;
   // Começo sugerido (ex.: fechar a compra do mercado): descrição, categoria e, se houver, o valor ("123.45").
   inicial?: { descricao: string; categoriaId?: string; valor?: string };
+  // Tipo com que um lançamento novo abre (ex.: "Lance a renda" no Início abre em Receita); sem ele, Despesa.
+  tipoInicial?: TipoLancamento;
   submitLabel: string;
   titulo: string;
 }
@@ -93,6 +95,7 @@ export function LancamentoForm({
   lancamento,
   modelo,
   inicial,
+  tipoInicial,
   submitLabel,
   titulo,
 }: Props) {
@@ -102,7 +105,7 @@ export function LancamentoForm({
   const [serverError, setServerError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  const [tipo, setTipo] = useState<TipoLancamento>(base?.tipo ?? "Despesa");
+  const [tipo, setTipo] = useState<TipoLancamento>(base?.tipo ?? tipoInicial ?? "Despesa");
   const [respType, setRespType] = useState<ResponsavelTipo>(base?.resp_type ?? (inicial ? "casal" : "member"));
   // A divisão do casal não alimenta nenhum número do app (a Divisão da casa usa a parte combinada de cada um): não se
   // pergunta. Ela segue no envio porque o banco a exige em todo gasto do casal: novo = 50/50 (100 se estiver sozinho na
