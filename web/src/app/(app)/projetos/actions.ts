@@ -4,9 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { HouseholdContext } from "@/lib/household";
 import { comContexto, falha, OK, revalidarProjetos, type ActionResult } from "@/lib/actions";
+import { ausenteNoBanco } from "@/lib/consulta";
 import { msgErro } from "@/lib/erros";
 import { ehUuid, numero, opcional, texto } from "@/lib/form";
 import { dataNaFaixa } from "@/lib/lancamentos";
+import { ehModelo, gerarCronograma, type ModeloProjeto } from "@/lib/modelos";
 import { hojeSP } from "@/lib/periodo";
 import { planoDePagamento } from "@/lib/projetos";
 
@@ -29,28 +31,147 @@ function lerEscopo(formData: FormData, ctx: HouseholdContext) {
 }
 
 // ── Projetos ────────────────────────────────────────────────────
+// Com modelo, o projeto nasce com as etapas e tarefas dele, contadas para trás a partir do prazo (Fase 2, 0022).
 export async function criarProjeto(formData: FormData): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
     const nome = texto(formData, "nome");
     const orcamento = numero(formData, "orcamento");
     const escopo = lerEscopo(formData, ctx);
+    const campoModelo = texto(formData, "modelo");
+    const modelo = ehModelo(campoModelo) ? campoModelo : null; // outro valor = projeto livre
     if (!nome) return falha("Informe o nome do projeto.");
     if (!Number.isFinite(orcamento) || orcamento < 0) return falha("Orçamento inválido.");
     if (!escopo) return falha("Responsável inválido.");
     const dataLimite = dataOpcional(formData, "dataLimite");
     if (dataLimite === undefined) return falha(DATA_INVALIDA);
+    if (modelo && !dataLimite) return falha("Informe a data para montar o cronograma.");
+    if (modelo && dataLimite) {
+      const problema = problemaDaAncora(modelo, dataLimite);
+      if (problema) return falha(problema);
+    }
 
-    const { error } = await supabase.from("projetos").insert({
-      household_id: ctx.householdId,
-      nome,
-      icone: texto(formData, "icone") || "📁",
-      orcamento_total: orcamento,
-      data_limite: dataLimite,
-      created_by: ctx.userId,
-      ...escopo,
-    });
+    const { data: criado, error } = await supabase
+      .from("projetos")
+      .insert({
+        household_id: ctx.householdId,
+        nome,
+        icone: texto(formData, "icone") || "📁",
+        orcamento_total: orcamento,
+        data_limite: dataLimite,
+        created_by: ctx.userId,
+        ...escopo,
+      })
+      .select("id")
+      .single<{ id: string }>();
     if (error) return falha(msgErro(error, "Não foi possível criar o projeto."));
-    revalidarProjetos();
+    if (!modelo || !dataLimite) {
+      revalidarProjetos();
+      return OK;
+    }
+
+    const { error: erroModelo } = await supabase.rpc(
+      "aplicar_modelo",
+      argsDoModelo(criado.id, ctx.householdId, modelo, dataLimite),
+    );
+    revalidarModelo();
+    if (erroModelo) {
+      // O formulário continua preenchido depois de um erro: deixar o projeto criado faria cada reenvio gravar outro.
+      // Erro do banco = a RPC voltou atrás inteira e o projeto está vazio, então ele sai. Sem código (rede) não dá
+      // para saber se a RPC gravou: leva ao projeto, sem apagar nada (lá há "Aplicar modelo").
+      if (!erroModelo.code) redirect(`/projetos/${criado.id}`);
+      const { error: erroApagar } = await supabase
+        .from("projetos")
+        .delete()
+        .eq("id", criado.id)
+        .eq("household_id", ctx.householdId);
+      if (erroApagar) redirect(`/projetos/${criado.id}`);
+      return falha(
+        ausenteNoBanco(erroModelo)
+          ? "Falta aplicar a migration 0022 no banco para usar os modelos (veja o README)."
+          : msgErro(erroModelo, "Não foi possível montar o modelo. Tente de novo."),
+      );
+    }
+    return OK;
+  });
+}
+
+// A âncora (prazo) que serve para montar o cronograma: no futuro, e com todos os prazos gerados dentro de 2000–2100
+// (a etapa "depois" do casamento fica depois da âncora). Assim a RPC não recusa sempre a mesma data.
+function problemaDaAncora(modelo: ModeloProjeto, ancora: string): string | null {
+  const hoje = hojeSP();
+  if (ancora < hoje) return "Essa data já passou: escolha uma data futura para montar o cronograma.";
+  const { etapas, tarefas } = gerarCronograma(modelo, ancora, hoje);
+  if ([...etapas, ...tarefas].some((item) => !dataNaFaixa(item.prazo))) {
+    return "Com essa data o cronograma passaria de 2100: escolha uma data anterior.";
+  }
+  return null;
+}
+
+// Argumentos de aplicar_modelo (RPC da 0022, que confere e grava numa transação): o cronograma sai de
+// lib/modelos.ts e do prazo, calculado aqui; nada dele é aceito pronto do formulário.
+function argsDoModelo(projetoId: string, householdId: string, modelo: ModeloProjeto, ancora: string) {
+  const { etapas, tarefas } = gerarCronograma(modelo, ancora, hojeSP());
+  return {
+    p_projeto_id: projetoId,
+    p_household_id: householdId,
+    p_modelo: modelo,
+    p_etapas: etapas,
+    p_tarefas: tarefas,
+  };
+}
+
+// As etapas ficam no projeto; as tarefas aparecem também em Tarefas e no Início.
+function revalidarModelo() {
+  revalidarProjetos();
+  revalidatePath("/tarefas");
+  revalidatePath("/dashboard");
+}
+
+// Projeto que já existe: a âncora é o prazo gravado nele, não uma data do formulário.
+export async function aplicarModelo(projetoId: string, formData: FormData): Promise<ActionResult> {
+  return comContexto(async (ctx, supabase) => {
+    const modelo = texto(formData, "modelo");
+    if (!ehUuid(projetoId)) return falha("Projeto inválido.");
+    if (!ehModelo(modelo)) return falha("Escolha um modelo.");
+
+    const { data: projeto, error: erroLeitura } = await supabase
+      .from("projetos")
+      .select("data_limite, modelo, status")
+      .eq("id", projetoId)
+      .eq("household_id", ctx.householdId)
+      .maybeSingle<{ data_limite: string | null; modelo: string | null; status: string }>();
+    if (erroLeitura) return falha("Não foi possível aplicar o modelo.");
+    if (!projeto) return falha("Projeto não encontrado.");
+    if (projeto.modelo) return falha("Este projeto já tem um modelo: desfaça antes de aplicar outro.");
+    if (!projeto.data_limite) return falha("Defina o prazo do projeto para aplicar um modelo.");
+    // A tela só oferece em projeto Ativo e com prazo pela frente; uma aba antiga não pode passar disso.
+    if (projeto.status !== "Ativo") return falha("Projeto concluído: reabra o projeto para aplicar um modelo.");
+    const problema = problemaDaAncora(modelo, projeto.data_limite);
+    if (problema) {
+      return falha(problema.startsWith("Essa data já passou") ? "O prazo do projeto já passou: prorrogue antes de aplicar um modelo." : problema);
+    }
+
+    const { error } = await supabase.rpc(
+      "aplicar_modelo",
+      argsDoModelo(projetoId, ctx.householdId, modelo, projeto.data_limite),
+    );
+    if (error) return falha(msgErro(error, "Não foi possível aplicar o modelo."));
+    revalidarModelo();
+    return OK;
+  });
+}
+
+// Desfazer apaga só o que ninguém mexeu (tarefa gerada ainda Pendente, etapa gerada sem avanço nem ligação); o resto
+// fica no projeto com a chave, e aplicar de novo não duplica (0022).
+export async function desfazerModelo(projetoId: string): Promise<ActionResult> {
+  return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(projetoId)) return falha("Projeto inválido.");
+    const { error } = await supabase.rpc("desfazer_modelo", {
+      p_projeto_id: projetoId,
+      p_household_id: ctx.householdId,
+    });
+    if (error) return falha(msgErro(error, "Não foi possível desfazer o modelo."));
+    revalidarModelo();
     return OK;
   });
 }

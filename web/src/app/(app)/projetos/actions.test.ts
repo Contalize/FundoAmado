@@ -31,11 +31,12 @@ vi.mock("@/lib/supabase/server", () => ({
           if (prop === "then") {
             return (ok: (v: unknown) => unknown, ko: (e: unknown) => unknown) => {
               estado.chamadas.push(chamada);
-              const data = chamada.op === "select" ? estado.leitura : null;
+              // insert com .select() devolve a linha criada (o id do projeto novo)
+              const data = chamada.op === "select" || chamada.op === "insert" ? estado.leitura : null;
               return Promise.resolve({ data, error: estado.erro }).then(ok, ko);
             };
           }
-          if (prop === "update" || prop === "delete") {
+          if (prop === "insert" || prop === "update" || prop === "delete") {
             return (arg?: unknown) => {
               chamada.op = prop;
               chamada.arg = arg;
@@ -56,7 +57,9 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-import { concluirProjeto, criarProjeto, desfazerEscolha, editarProjeto, escolherCotacao, excluirFornecedor, excluirProjeto, prorrogarPrazo } from "./actions";
+import { gerarCronograma } from "@/lib/modelos";
+import { hojeSP } from "@/lib/periodo";
+import { aplicarModelo, concluirProjeto, criarProjeto, desfazerEscolha, desfazerModelo, editarProjeto, escolherCotacao, excluirFornecedor, excluirProjeto, prorrogarPrazo } from "./actions";
 
 const PROJETO = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const ctx = { userId: "u1", householdId: "h1", memberId: "m1", members: [{ id: "m1" }] };
@@ -303,5 +306,156 @@ describe("excluirFornecedor", () => {
     estado.chamadas = [];
     expect((await excluirFornecedor("x")).error).toBe("Cotação inválida.");
     expect(estado.chamadas).toHaveLength(0);
+  });
+});
+
+describe("modelo de projeto (Fase 2)", () => {
+  const ANCORA = "2027-06-12";
+  const form = (campos: Record<string, string>) => {
+    const f = new FormData();
+    for (const [k, v] of Object.entries(campos)) f.set(k, v);
+    return f;
+  };
+  const novo = (extra: Record<string, string> = {}) =>
+    form({ nome: "Casamento", orcamento: "0", escopo: "casal", dataLimite: ANCORA, modelo: "casamento", ...extra });
+  const aplicacao = (ancora: string) => {
+    const { etapas, tarefas } = gerarCronograma("casamento", ancora, hojeSP());
+    return { p_projeto_id: PROJETO, p_household_id: "h1", p_modelo: "casamento", p_etapas: etapas, p_tarefas: tarefas };
+  };
+
+  beforeEach(() => {
+    estado.leitura = { id: PROJETO }; // o insert devolve o projeto novo
+  });
+
+  it("sem sessão nada vai ao banco", async () => {
+    estado.ctx = null;
+    expect((await criarProjeto(novo())).error).toBe("Sessão inválida.");
+    expect((await aplicarModelo(PROJETO, form({ modelo: "casamento" }))).error).toBe("Sessão inválida.");
+    expect((await desfazerModelo(PROJETO)).error).toBe("Sessão inválida.");
+    expect(estado.chamadas).toHaveLength(0);
+    expect(estado.rpcs).toHaveLength(0);
+  });
+
+  describe("criarProjeto com modelo", () => {
+    it("cria na família do contexto e manda o cronograma calculado no servidor", async () => {
+      // família e cronograma no formulário são ignorados
+      const f = novo({ householdId: "h2", p_household_id: "h2", p_etapas: "[]", p_tarefas: "[]" });
+      expect((await criarProjeto(f)).error).toBeNull();
+      expect(estado.chamadas).toHaveLength(1);
+      expect(estado.chamadas[0]).toMatchObject({
+        tabela: "projetos",
+        op: "insert",
+        arg: { household_id: "h1", created_by: "u1", data_limite: ANCORA, resp_type: "casal" },
+      });
+      expect(estado.chamadas[0].arg).not.toHaveProperty("modelo"); // quem marca o modelo é a rpc
+      expect(estado.rpcs).toEqual([{ nome: "aplicar_modelo", args: aplicacao(ANCORA) }]);
+    });
+
+    it.each(["lixo", "Casamento", "casamento ; drop", ""])("modelo %j é ignorado: projeto livre, sem data obrigatória", async (modelo) => {
+      expect((await criarProjeto(novo({ modelo, dataLimite: "" }))).error).toBeNull();
+      expect(estado.chamadas.map((c) => c.op)).toEqual(["insert"]);
+      expect(estado.rpcs).toHaveLength(0);
+    });
+
+    it("com modelo e sem data: falha sem insert", async () => {
+      expect((await criarProjeto(novo({ dataLimite: "" }))).error).toBe("Informe a data para montar o cronograma.");
+      expect(estado.chamadas).toHaveLength(0);
+      expect(estado.rpcs).toHaveLength(0);
+    });
+
+    it("erro do insert não chama a rpc", async () => {
+      estado.erro = { code: "42501", message: "permission denied for table projetos" };
+      expect((await criarProjeto(novo())).error).toBe("Não foi possível criar o projeto.");
+      expect(estado.rpcs).toHaveLength(0);
+    });
+
+    it("erro do banco na rpc depois do insert: o projeto vazio sai (reenviar não duplica) e a mensagem diz o motivo", async () => {
+      estado.erroRpc = { code: "P0001", message: "Confira os prazos do modelo." };
+      expect((await criarProjeto(novo())).error).toBe("Confira os prazos do modelo.");
+      expect(estado.chamadas.map((c) => c.op)).toEqual(["insert", "delete"]);
+      expect(estado.chamadas[1]).toMatchObject({ tabela: "projetos" });
+
+      // antes da 0022 a função não existe
+      estado.chamadas = [];
+      estado.erroRpc = { code: "PGRST202", message: "Could not find the function public.aplicar_modelo" };
+      expect((await criarProjeto(novo())).error).toBe(
+        "Falta aplicar a migration 0022 no banco para usar os modelos (veja o README).",
+      );
+
+      estado.erroRpc = { code: "23505", message: "duplicate key value violates unique constraint tarefas_modelo_chave_uk" };
+      expect((await criarProjeto(novo())).error).toBe("Não foi possível montar o modelo. Tente de novo.");
+    });
+
+    it("falha sem código (rede): não apaga nada e leva ao projeto criado", async () => {
+      estado.erroRpc = { message: "fetch failed" } as never;
+      await expect(criarProjeto(novo())).rejects.toThrow(/REDIRECT \/projetos\//);
+      expect(estado.chamadas.filter((c) => c.op === "delete")).toHaveLength(0);
+    });
+
+    it("data passada ou perto demais de 2100 barra antes de criar", async () => {
+      expect((await criarProjeto(novo({ dataLimite: "2001-01-01" }))).error).toMatch(/já passou/);
+      expect((await criarProjeto(novo({ dataLimite: "2100-12-01" }))).error).toMatch(/2100/);
+      expect(estado.chamadas).toHaveLength(0);
+    });
+  });
+
+  describe("aplicarModelo", () => {
+    it("lê o prazo do projeto escopado pela família e monta a partir dele, não do formulário", async () => {
+      estado.leitura = { data_limite: ANCORA, modelo: null, status: "Ativo" };
+      const f = form({ modelo: "casamento", dataLimite: "2030-01-01", householdId: "h2" });
+      expect((await aplicarModelo(PROJETO, f)).error).toBeNull();
+      expect(estado.chamadas).toEqual([{ tabela: "projetos", op: "select", arg: undefined, filtros: escopo }]);
+      expect(estado.rpcs).toEqual([{ nome: "aplicar_modelo", args: aplicacao(ANCORA) }]);
+    });
+
+    it.each([
+      ["sem prazo", { data_limite: null, modelo: null, status: "Ativo" }, "Defina o prazo do projeto para aplicar um modelo."],
+      ["já com modelo", { data_limite: ANCORA, modelo: "reforma", status: "Ativo" }, "Este projeto já tem um modelo: desfaça antes de aplicar outro."],
+      ["concluído (aba antiga)", { data_limite: ANCORA, modelo: null, status: "Concluído" }, "Projeto concluído: reabra o projeto para aplicar um modelo."],
+      ["prazo já passou", { data_limite: "2001-01-01", modelo: null, status: "Ativo" }, "O prazo do projeto já passou: prorrogue antes de aplicar um modelo."],
+      ["que não é da família (ou não existe)", null, "Projeto não encontrado."],
+    ])("projeto %s: não chama a rpc", async (_, leitura, msg) => {
+      estado.leitura = leitura;
+      expect((await aplicarModelo(PROJETO, form({ modelo: "casamento" }))).error).toBe(msg);
+      expect(estado.rpcs).toHaveLength(0);
+    });
+
+    it.each([
+      ["projeto", "1 or 1=1", "casamento", "Projeto inválido."],
+      ["modelo", PROJETO, "festa", "Escolha um modelo."],
+      ["modelo vazio", PROJETO, "", "Escolha um modelo."],
+    ])("%s inválido: nada vai ao banco", async (_, id, modelo, msg) => {
+      expect((await aplicarModelo(id, form({ modelo }))).error).toBe(msg);
+      expect(estado.chamadas).toHaveLength(0);
+      expect(estado.rpcs).toHaveLength(0);
+    });
+
+    it("trava da rpc aparece como veio; outro erro vira a mensagem genérica", async () => {
+      estado.leitura = { data_limite: ANCORA, modelo: null, status: "Ativo" };
+      estado.erroRpc = { code: "P0001", message: "Este projeto já tem um modelo: desfaça antes de aplicar outro." };
+      expect((await aplicarModelo(PROJETO, form({ modelo: "casamento" }))).error).toBe(
+        "Este projeto já tem um modelo: desfaça antes de aplicar outro.",
+      );
+      estado.erroRpc = { code: "42501", message: "permission denied for table tarefas" };
+      expect((await aplicarModelo(PROJETO, form({ modelo: "casamento" }))).error).toBe("Não foi possível aplicar o modelo.");
+    });
+  });
+
+  describe("desfazerModelo", () => {
+    it("chama desfazer_modelo com a família do contexto", async () => {
+      expect((await desfazerModelo(PROJETO)).error).toBeNull();
+      expect(estado.rpcs).toEqual([{ nome: "desfazer_modelo", args: { p_projeto_id: PROJETO, p_household_id: "h1" } }]);
+      expect(estado.chamadas).toHaveLength(0);
+    });
+
+    it("id que não é uuid não vai ao banco", async () => {
+      expect((await desfazerModelo("x")).error).toBe("Projeto inválido.");
+      expect(estado.rpcs).toHaveLength(0);
+    });
+
+    it("trava da rpc aparece como veio", async () => {
+      estado.erroRpc = { code: "P0001", message: "Este projeto não tem modelo para desfazer." };
+      expect((await desfazerModelo(PROJETO)).error).toBe("Este projeto não tem modelo para desfazer.");
+    });
   });
 });

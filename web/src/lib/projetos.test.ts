@@ -3,11 +3,14 @@ import {
   avisoExclusao,
   categoriaSugerida,
   gastoPorProjeto,
+  modeloDaChave,
   planoDePagamento,
   prazoPassou,
+  prazoSugerido,
   proximaEtapaPorProjeto,
   resumoDoPlano,
   situacaoDasCotacoes,
+  temTarefaParaConferir,
 } from "./projetos";
 
 const P = "projeto-1";
@@ -365,5 +368,52 @@ describe("categoriaSugerida", () => {
 
   it("grupo Casa pelo nivel2", () => {
     expect(categoriaSugerida([lista[3], cat("tinta", "Tinta", "Despesa Variável", "Casa")], null)).toBe("tinta");
+  });
+});
+
+describe("modeloDaChave e prazoSugerido", () => {
+  it("o modelo sai do prefixo da chave; feito à mão ou chave estranha, nenhum", () => {
+    expect(modeloDaChave("reforma.cacamba")).toBe("reforma");
+    expect(modeloDaChave("viagem.seguro")).toBe("viagem");
+    for (const chave of [null, undefined, "", "festa.espaco", "Casamento.espaco"]) {
+      expect(modeloDaChave(chave), String(chave)).toBeNull();
+    }
+  });
+
+  it("sugerido só quando a entrada do modelo não tem fonte", () => {
+    expect(prazoSugerido("casamento.teto")).toBe(true); // fonte null
+    expect(prazoSugerido("casamento.espaco")).toBe(false); // F3
+    expect(prazoSugerido("imovel.credito")).toBe(false); // F21
+    expect(prazoSugerido("casamento.nao-existe")).toBe(false);
+    expect(prazoSugerido(null)).toBe(false);
+    expect(prazoSugerido(undefined)).toBe(false);
+  });
+});
+
+describe("temTarefaParaConferir", () => {
+  const t =(extra: Partial<{ modelo_chave: string | null; status: "Pendente" | "Concluída" | "Em andamento"; prazo: string | null; created_at: string }>) => ({
+    modelo_chave: "casamento.teto",
+    status: "Pendente" as const,
+    prazo: "2026-11-05",
+    created_at: "2026-11-05T15:00:00+00:00",
+    ...extra,
+  });
+
+  it("gerada, pendente e com o prazo do dia em que nasceu (ou antes): convida", () => {
+    expect(temTarefaParaConferir([t({})])).toBe(true);
+    expect(temTarefaParaConferir([t({ prazo: "2026-11-01" })])).toBe(true);
+  });
+
+  it("prazo depois do dia em que nasceu, já mexida, feita à mão ou sem prazo: não convida", () => {
+    expect(temTarefaParaConferir([t({ prazo: "2026-11-06" })])).toBe(false);
+    expect(temTarefaParaConferir([t({ status: "Concluída" }), t({ status: "Em andamento" })])).toBe(false);
+    expect(temTarefaParaConferir([t({ modelo_chave: null }), t({ prazo: null })])).toBe(false);
+    expect(temTarefaParaConferir([])).toBe(false);
+  });
+
+  it("o dia de criação é o de Brasília, não o UTC", () => {
+    // criada às 23h do dia 5 em Brasília (02h UTC do dia 6): prazo do dia 6 não nasceu "de hoje"
+    expect(temTarefaParaConferir([t({ prazo: "2026-11-06", created_at: "2026-11-06T02:00:00+00:00" })])).toBe(false);
+    expect(temTarefaParaConferir([t({ prazo: "2026-11-05", created_at: "2026-11-06T02:00:00+00:00" })])).toBe(true);
   });
 });

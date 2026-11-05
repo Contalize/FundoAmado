@@ -42,7 +42,14 @@ quem marcou como pago.
   "Virou gasto: N parcelas · Desfazer"). Sai `aprovarFornecedor` (fica órfão).
 - **Publicar só com a 0021 aplicada** (o código chama colunas e RPC dela), como a 0020.
 
-## Fase 2 — modelos com data-âncora (migração 0022)
+## Fase 2 — modelos com data-âncora (migração 0022) — **feita no código em 05/11; 0022 NÃO aplicada**
+
+> Revisada (0022 e actions). Conteúdo em `src/lib/modelos.ts`: casamento 8 etapas/41 tarefas (quase tudo com fonte
+> F3/F4/F5), reforma 11/20, imóvel 8/18 e viagem 4/13 (datas sugeridas; a ordem tem fonte, registrada no código).
+> `fonte` = a DATA tem fonte. Chaves `<modelo>.<nome>`. Além do plano: tarefa que muda de projeto perde a chave
+> (gatilho `tarefas_solta_modelo`); se o modelo falha por erro do banco, o projeto vazio é apagado (reenviar não
+> duplica); âncora no passado ou que levaria prazo além de 2100 é barrada antes; "Aplicar modelo" só em projeto Ativo
+> com prazo pela frente (também na action).
 
 - `projetos.modelo` (casamento/reforma/imovel/viagem), `modelo_chave` em etapas e tarefas (únicos por projeto),
   RPC `aplicar_modelo` (≤ 20 etapas, ≤ 80 tarefas, idempotente).

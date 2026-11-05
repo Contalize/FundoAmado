@@ -1,43 +1,69 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { ActionForm } from "@/components/ActionForm";
 import { EscopoField } from "@/components/projetos/EscopoField";
 import { criarProjeto } from "@/app/(app)/projetos/actions";
+import { MODELOS, type ModeloProjeto } from "@/lib/modelos";
 
-// Atalho de um toque: preenche só nome e ícone. Orçamento e prazo ficam com quem cria: um valor
-// "sugerido" sem base viraria o teto do projeto sem ninguém ter decidido.
-const MODELOS = [
-  { nome: "Casamento", icone: "💍" },
-  { nome: "Reforma", icone: "🔨" },
-  { nome: "Imóvel", icone: "🏠" },
-  { nome: "Viagem", icone: "✈️" },
-];
+// Atalho de um toque: preenche nome e ícone e escolhe o modelo, que monta etapas e tarefas contando para trás a
+// partir do prazo (por isso o prazo vira obrigatório e ganha o nome do dia que conta). Orçamento fica com quem cria:
+// um valor "sugerido" sem base viraria o teto do projeto sem ninguém ter decidido.
+const IDS = Object.keys(MODELOS) as ModeloProjeto[];
+const ANCORA: Record<ModeloProjeto, string> = {
+  casamento: "Data do casamento",
+  reforma: "Fim da obra",
+  imovel: "Entrega das chaves",
+  viagem: "Data da partida",
+};
 
 export function FormNovoProjeto({ familia }: { familia: string }) {
   // Campos não controlados: o "limpar ao criar" do ActionForm (form.reset) zera tudo, inclusive o que o modelo
-  // preencheu; com value controlado o nome do projeto criado ficaria no formulário.
+  // preencheu; com value controlado o nome do projeto criado ficaria no formulário. O modelo é estado (muda o
+  // rótulo do prazo) e volta a "sem modelo" no mesmo reset.
   const nome = useRef<HTMLInputElement>(null);
   const icone = useRef<HTMLInputElement>(null);
+  const [modelo, setModelo] = useState<ModeloProjeto | null>(null);
 
-  function usarModelo(m: (typeof MODELOS)[number]) {
-    if (nome.current) nome.current.value = m.nome;
-    if (icone.current) icone.current.value = m.icone;
+  function usarModelo(m: ModeloProjeto) {
+    if (nome.current) nome.current.value = MODELOS[m].nome;
+    if (icone.current) icone.current.value = MODELOS[m].icone;
+    setModelo(m);
     nome.current?.focus();
   }
 
   return (
-    <ActionForm action={criarProjeto} resetOnSuccess style={{ marginTop: 14 }}>
+    <ActionForm action={criarProjeto} resetOnSuccess onReset={() => setModelo(null)} style={{ marginTop: 14 }}>
+      <input type="hidden" name="modelo" value={modelo ?? ""} />
       <div className="form-group">
         <span className="form-label">
           Começar por um modelo <span>(opcional)</span>
         </span>
         <div className="chips" role="group" aria-label="Começar por um modelo">
-          {MODELOS.map((m) => (
-            <button key={m.nome} type="button" className="chip" onClick={() => usarModelo(m)}>
-              {m.icone} {m.nome}
+          {IDS.map((m) => (
+            <button
+              key={m}
+              type="button"
+              className="chip"
+              aria-pressed={modelo === m}
+              onClick={() => usarModelo(m)}
+            >
+              {MODELOS[m].icone} {MODELOS[m].nome}
             </button>
           ))}
+          {modelo && (
+            // o botão some ao tirar o modelo: o foco vai para o nome, como ao escolher um
+            <button
+              type="button"
+              className="chip outra"
+              onClick={() => {
+                setModelo(null);
+                nome.current?.focus();
+              }}
+            >
+              Sem modelo
+            </button>
+          )}
         </div>
       </div>
       <div className="form-group">
@@ -77,9 +103,22 @@ export function FormNovoProjeto({ familia }: { familia: string }) {
       </div>
       <div className="form-group">
         <label className="form-label" htmlFor="proj-limite">
-          Data limite <span>(opcional)</span>
+          {modelo ? ANCORA[modelo] : "Data limite"} {!modelo && <span>(opcional)</span>}
         </label>
-        <input id="proj-limite" name="dataLimite" type="date" className="form-control" />
+        <input
+          id="proj-limite"
+          name="dataLimite"
+          type="date"
+          required={!!modelo}
+          aria-describedby={modelo ? "proj-limite-modelo" : undefined}
+          className="form-control"
+        />
+        {modelo && (
+          <p id="proj-limite-modelo" className="form-hint">
+            Vamos montar {MODELOS[modelo].etapas.length} etapas e {MODELOS[modelo].tarefas.length} tarefas contando
+            para trás a partir dessa data; dá para desfazer.
+          </p>
+        )}
       </div>
       <EscopoField id="proj-escopo" familia={familia} />
       <button type="submit" className="btn-submit">

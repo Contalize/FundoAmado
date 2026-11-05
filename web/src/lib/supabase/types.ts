@@ -128,6 +128,8 @@ export interface Projeto {
   status: "Ativo" | "Concluído";
   resp_type: ResponsavelTipo;
   resp_member_id: string | null;
+  // Modelo aplicado (0022): casamento, reforma, imovel ou viagem; ausente antes da migration.
+  modelo?: string | null;
   created_by: string;
   created_at: string;
 }
@@ -140,6 +142,8 @@ export interface ProjetoEtapa {
   orcado: number;
   pct_fisico: number;
   prazo: string | null;
+  // Chave no modelo que gerou a etapa (0022); nula = criada à mão.
+  modelo_chave?: string | null;
   created_at: string;
 }
 
@@ -237,6 +241,8 @@ export interface Tarefa {
   etapa_id: string | null;
   // Tarefa de acompanhamento gerada pela escolha da cotação (0021); uma por cotação.
   cotacao_id?: string | null;
+  // Chave no modelo que gerou a tarefa (0022); nula = criada à mão.
+  modelo_chave?: string | null;
   prazo: string | null;
   prioridade: PrioridadeTarefa;
   status: StatusTarefa;

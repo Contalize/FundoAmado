@@ -9,13 +9,17 @@ import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { hojeSP } from "@/lib/periodo";
 import { ehUuid } from "@/lib/form";
 import { categoriaServeTipo } from "@/lib/lancamentos";
+import { ehModelo, MODELOS, type ModeloProjeto } from "@/lib/modelos";
 import {
   avisoExclusao,
   categoriaSugerida,
   gastoPorProjeto,
+  modeloDaChave,
   prazoPassou,
+  prazoSugerido,
   SEM_GASTO,
   situacaoDasCotacoes,
+  temTarefaParaConferir,
 } from "@/lib/projetos";
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
@@ -28,13 +32,16 @@ import type {
   Projeto,
   ProjetoEtapa,
   ProjetoFornecedor,
+  Tarefa,
 } from "@/lib/supabase/types";
 import {
+  aplicarModelo,
   atualizarEtapa,
   concluirProjeto,
   criarEtapa,
   criarFornecedor,
   desfazerEscolha,
+  desfazerModelo,
   editarProjeto,
   excluirEtapa,
   excluirFornecedor,
@@ -81,6 +88,30 @@ async function parcelasDasCotacoes(
   return sem0021.valor ? null : linhas;
 }
 
+type TarefaGerada = Pick<Tarefa, "status" | "prazo" | "created_at" | "modelo_chave">;
+
+// Tarefas que um modelo gerou no projeto (0022): contam na linha "Montado com o modelo" e no convite de marcar as já
+// feitas. Cabem numa consulta (até 80 por modelo). Antes da 0022 a coluna não existe (42703, tratado só aqui, como
+// a 0021 acima): null, e a página segue sem nada do modelo.
+async function tarefasGeradas(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  projetoId: string,
+  householdId: string,
+): Promise<TarefaGerada[] | null> {
+  const resultado = await supabase
+    .from("tarefas")
+    .select("status, prazo, created_at, modelo_chave")
+    .eq("projeto_id", projetoId)
+    .eq("household_id", householdId)
+    .not("modelo_chave", "is", null)
+    .returns<TarefaGerada[]>();
+  if (resultado.error?.code === "42703") return null;
+  return unwrap(resultado);
+}
+
+const MODELOS_IDS = Object.keys(MODELOS) as ModeloProjeto[];
+const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
+
 // O status da etapa é derivado do andamento físico (não há coluna de status).
 function statusEtapa(pct: number): string {
   if (pct >= 100) return "Concluída";
@@ -109,7 +140,7 @@ export default async function ProjetoPage({
   const aba: Aba = ABAS.some((a) => a.id === sp.aba) ? (sp.aba as Aba) : "etapas";
 
   const supabase = await createClient();
-  const [resProjeto, resEtapas, resFornecedores, linhas, resCategorias, resFormas, parcelas] = await Promise.all([
+  const [resProjeto, resEtapas, resFornecedores, linhas, resCategorias, resFormas, parcelas, geradas] = await Promise.all([
     supabase
       .from("projetos")
       .select("*")
@@ -121,6 +152,7 @@ export default async function ProjetoPage({
       .select("*")
       .eq("projeto_id", id)
       .eq("household_id", ctx.householdId)
+      .order("prazo") // as geradas por um modelo nascem juntas, com o mesmo created_at
       .order("created_at")
       .returns<ProjetoEtapa[]>(),
     supabase
@@ -157,6 +189,7 @@ export default async function ProjetoPage({
       .order("nome")
       .returns<Pick<FormaPagamento, "id" | "nome">[]>(),
     parcelasDasCotacoes(supabase, id, ctx.householdId),
+    tarefasGeradas(supabase, id, ctx.householdId),
   ]);
 
   // maybeSingle: null é "não existe/não é seu" de verdade (não erro de leitura) -> 404, não boundary.
@@ -187,6 +220,15 @@ export default async function ProjetoPage({
   const ultimoGasto = linhas.find((l) => l.tipo === "Despesa"); // linhas vêm da data mais recente
   const categoriaPadrao = categoriaSugerida(categoriasDeDespesa, ultimoGasto?.categoria_id ?? null);
   const formaPadrao = formas.find((f) => f.id === ultimoGasto?.forma_pagamento_id)?.id ?? "";
+
+  // Modelo aplicado (0022); geradas === null = migration ainda não aplicada, e nada do modelo aparece.
+  const modelo = ehModelo(projeto.modelo) ? projeto.modelo : null;
+  const doModelo = (chave: string | null | undefined) => !!modelo && modeloDaChave(chave) === modelo;
+  const etapasDoModelo = etapas.filter((e) => doModelo(e.modelo_chave)).length;
+  const tarefasDoModelo = (geradas ?? []).filter((t) => doModelo(t.modelo_chave)).length;
+  // Aplicar só em projeto ativo e com prazo pela frente: com o prazo passado tudo nasceria para hoje, e a pergunta
+  // de concluir ou prorrogar vem antes.
+  const ofereceModelo = geradas !== null && !modelo && projeto.status === "Ativo" && !passou;
 
   return (
     <>
@@ -256,6 +298,73 @@ export default async function ProjetoPage({
               </div>
             </ActionForm>
           </div>
+        )}
+
+        {/* Modelo: o que ele montou fica à vista, com Desfazer (Ψ1, Ψ12); sem modelo, aplicar um a partir do prazo. */}
+        {geradas !== null && modelo && (
+          <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--card-bd)" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+              <p style={{ fontSize: 13, margin: 0, minWidth: 0 }}>
+                Montado com o modelo {MODELOS[modelo].nome} · {plural(etapasDoModelo, "etapa", "etapas")} e{" "}
+                {plural(tarefasDoModelo, "tarefa", "tarefas")}
+              </p>
+              <ActionButton
+                label="Desfazer"
+                confirmMsg="Desfazer o modelo? Saem as etapas e tarefas geradas que ninguém mexeu; o que vocês marcaram ou editaram fica."
+                action={desfazerModelo.bind(null, id)}
+              />
+            </div>
+            {/* Prazo que caía antes do dia de aplicar virou esse dia: é provável que já tenha sido feito (Ψ7). */}
+            {temTarefaParaConferir(geradas) && (
+              <>
+                <p className="form-hint">Algumas já devem estar feitas: marque as que vocês já fizeram.</p>
+                <Link href="/tarefas" className="card-link">
+                  Ver tarefas
+                </Link>
+              </>
+            )}
+          </div>
+        )}
+        {ofereceModelo && !projeto.data_limite && (
+          <p className="form-hint">Defina o prazo do projeto para aplicar um modelo.</p>
+        )}
+        {ofereceModelo && projeto.data_limite && (
+          <details style={{ marginTop: 12 }}>
+            <summary style={{ fontWeight: 600, fontSize: 12, cursor: "pointer", color: "var(--ink-2)" }}>
+              Aplicar modelo
+            </summary>
+            <ActionForm action={aplicarModelo.bind(null, id)} style={{ marginTop: 12 }}>
+              <div className="form-group">
+                <label className="form-label" htmlFor="mod-modelo">
+                  Modelo
+                </label>
+                {/* Projeto criado pelo atalho antigo (só nome e ícone) já vem com o modelo do ícone marcado. */}
+                <select
+                  id="mod-modelo"
+                  name="modelo"
+                  required
+                  defaultValue={MODELOS_IDS.find((m) => MODELOS[m].icone === projeto.icone) ?? ""}
+                  className="form-control"
+                >
+                  <option value="" disabled>
+                    Escolha
+                  </option>
+                  {MODELOS_IDS.map((m) => (
+                    <option key={m} value={m}>
+                      {MODELOS[m].icone} {MODELOS[m].nome} · {MODELOS[m].etapas.length} etapas e{" "}
+                      {MODELOS[m].tarefas.length} tarefas
+                    </option>
+                  ))}
+                </select>
+                <p className="form-hint">
+                  Conta para trás a partir do prazo do projeto ({fmtDataBR(projeto.data_limite)}); dá para desfazer.
+                </p>
+              </div>
+              <button type="submit" className="btn-submit">
+                Aplicar modelo
+              </button>
+            </ActionForm>
+          </details>
         )}
 
         <details style={{ marginTop: 12 }}>
@@ -381,6 +490,9 @@ export default async function ProjetoPage({
                     <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>
                       {statusEtapa(e.pct_fisico)}
                       {e.prazo && ` · até ${fmtDataBR(e.prazo)}`}
+                      {e.prazo && prazoSugerido(e.modelo_chave) && (
+                        <span style={{ fontSize: 11 }}> (prazo sugerido)</span>
+                      )}
                     </div>
                   </div>
                   <div style={{ textAlign: "right", flexShrink: 0 }}>

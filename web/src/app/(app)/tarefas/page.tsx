@@ -5,6 +5,7 @@ import { exigirHousehold, type HouseholdContext } from "@/lib/household";
 import { unwrap } from "@/lib/consulta";
 import { fmtDataBR, fmtDataTs } from "@/lib/format";
 import { hojeSP } from "@/lib/periodo";
+import { prazoSugerido } from "@/lib/projetos";
 import {
   porPrazoEPrioridade,
   STATUS_ABERTOS,
@@ -82,6 +83,8 @@ function Cartao({ t, ctx, hoje, projetos, etapas }: CartaoProps) {
           <span style={atrasada ? { color: "var(--red)", fontWeight: 600 } : undefined}>
             {atrasada ? "Atrasada · " : ""}
             {t.prazo === hoje ? "Hoje" : fmtDataBR(t.prazo)}
+            {/* gerada por um modelo, sem fonte para esse prazo (o modelo sai da chave: sem consulta a mais) */}
+            {prazoSugerido(t.modelo_chave) && " (prazo sugerido)"}
           </span>
         )}
         {projeto && (

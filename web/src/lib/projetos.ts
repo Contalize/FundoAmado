@@ -1,7 +1,8 @@
 import { fmtBRL, fmtDataBR } from "./format";
 import { dataNaFaixa } from "./lancamentos";
+import { ehModelo, ehSugerido, type ModeloProjeto } from "./modelos";
 import { rangeDoMes, somarDias } from "./periodo";
-import type { Categoria, Lancamento, Projeto, ProjetoEtapa } from "./supabase/types";
+import type { Categoria, Lancamento, Projeto, ProjetoEtapa, Tarefa } from "./supabase/types";
 
 export interface GastoProjeto {
   pago: number;
@@ -219,4 +220,33 @@ export function categoriaSugerida(
   if (ultimaDoProjeto && categorias.some((c) => c.id === ultimaDoProjeto)) return ultimaDoProjeto;
   const daCasa = categorias.filter((c) => [c.nivel2, c.nome].some((t) => /^(casa|moradia)\b/i.test(t)));
   return (daCasa.find((c) => c.nivel1 !== "Despesa Fixa") ?? daCasa[0])?.id ?? "";
+}
+
+// ── Modelos de projeto (Fase 2, migração 0022) ──
+
+// A chave do que um modelo gerou é "<modelo>.<nome>" (lib/modelos.ts, com teste): o modelo sai dela, sem ler o
+// projeto. Vale também para o que ficou no projeto depois de um Desfazer. Chave nula (feito à mão) → null.
+export function modeloDaChave(chave: string | null | undefined): ModeloProjeto | null {
+  const modelo = chave?.split(".")[0];
+  return ehModelo(modelo) ? modelo : null;
+}
+
+// "prazo sugerido" ao lado do prazo: item gerado cuja entrada no modelo não tem fonte.
+export function prazoSugerido(chave: string | null | undefined): boolean {
+  const modelo = modeloDaChave(chave);
+  return !!modelo && !!chave && ehSugerido(modelo, chave);
+}
+
+// Convite depois de aplicar o modelo (Ψ7): gerarCronograma põe em hoje o prazo que caía antes, então tarefa gerada
+// ainda Pendente com prazo até o dia em que nasceu provavelmente já foi feita. O dia é o de Brasília, como hojeSP.
+export function temTarefaParaConferir(
+  tarefas: Pick<Tarefa, "modelo_chave" | "status" | "prazo" | "created_at">[],
+): boolean {
+  return tarefas.some(
+    (t) =>
+      !!t.modelo_chave &&
+      t.status === "Pendente" &&
+      !!t.prazo &&
+      t.prazo <= new Date(t.created_at).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }),
+  );
 }
