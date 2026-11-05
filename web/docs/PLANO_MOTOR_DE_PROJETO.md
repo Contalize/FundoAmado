@@ -22,7 +22,7 @@ quem marcou como pago.
 - `parcela_grupo_id`/`num`/`total` e o limite de 48 (0018). **Não** reaproveitar `gerarParcelas` (é regra de cartão);
   nova função pura `planoDePagamento` (competência = vencimento de cada parcela).
 
-## Fase 1 — a cotação vira parcelas (migração 0021) — **feita no código em 04/11; 0021 NÃO aplicada**
+## Fase 1 — a cotação vira parcelas (migração 0021) — **feita no código em 04/11; 0021 aplicada no banco real em 05/11**
 
 > Revisada duas vezes pelo revisor de segurança (fechada). Além do plano: `aprovar_fornecedor` reescrita com a trava
 > (o app antigo ainda a chama), gatilho que impede mudar item/valor/projeto de cotação que virou gasto, agrupamento
@@ -42,7 +42,7 @@ quem marcou como pago.
   "Virou gasto: N parcelas · Desfazer"). Sai `aprovarFornecedor` (fica órfão).
 - **Publicar só com a 0021 aplicada** (o código chama colunas e RPC dela), como a 0020.
 
-## Fase 2 — modelos com data-âncora (migração 0022) — **feita no código em 05/11; 0022 NÃO aplicada**
+## Fase 2 — modelos com data-âncora (migração 0022) — **feita no código em 05/11; 0022 aplicada no banco real em 05/11**
 
 > Revisada (0022 e actions). Conteúdo em `src/lib/modelos.ts`: casamento 8 etapas/41 tarefas (quase tudo com fonte
 > F3/F4/F5), reforma 11/20, imóvel 8/18 e viagem 4/13 (datas sugeridas; a ordem tem fonte, registrada no código).
