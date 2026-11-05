@@ -104,9 +104,10 @@ begin
   end if;
 
   -- ── as parcelas (antes de travar qualquer linha) ──
-  -- CASE: jsonb_array_length só roda em array (o OR não garante a ordem de avaliação)
-  if case when jsonb_typeof(p_parcelas) = 'array' then jsonb_array_length(p_parcelas) not between 1 and 48
-          else true end then
+  -- CASE: jsonb_array_length só roda em array (o OR não garante a ordem de avaliação). Entre parênteses: sem
+  -- eles o PL/pgSQL encerra a condição do IF no primeiro THEN, o de dentro do CASE (erro 42601 em 05/11).
+  if (case when jsonb_typeof(p_parcelas) = 'array' then jsonb_array_length(p_parcelas) not between 1 and 48
+           else true end) then
     raise exception 'Informe de 1 a 48 parcelas.';
   end if;
   begin
