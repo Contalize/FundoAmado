@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useSyncExternalStore, useTransition } from "react";
-import { Check, ChevronDown, ChevronUp, Clock, SlidersHorizontal, TrendingDown, TrendingUp, User, Users } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Clock, TrendingDown, TrendingUp, User, Users } from "lucide-react";
 import type {
   Categoria,
   Conta,
@@ -97,13 +97,13 @@ export function LancamentoForm({
   const [pending, startTransition] = useTransition();
 
   const [tipo, setTipo] = useState<TipoLancamento>(base?.tipo ?? tipoInicial ?? "Despesa");
-  const [respType, setRespType] = useState<ResponsavelTipo>(
-    base?.resp_type ?? (tipoInicial !== "Receita" && members.length > 1 ? "casal" : "member"),
-  );
-  const [splitPct, setSplitPct] = useState<number>(
-    lancamento?.split_pct ?? (members.length > 1 ? 50 : 100),
-  );
-  const [alterarDivisaoAberto, setAlterarDivisaoAberto] = useState(false);
+  // Padrão "eu" (decisão D6): o que é privado não vai para o parceiro sem a pessoa escolher. `inicial` vem de uma lista da
+  // casa (ex.: compra do Mercado), que já é da família.
+  const [respType, setRespType] = useState<ResponsavelTipo>(base?.resp_type ?? (inicial ? "casal" : "member"));
+  // A divisão do casal não alimenta nenhum número do app (a Divisão da casa usa a parte combinada de cada um): não se
+  // pergunta. Ela segue no envio porque o banco a exige em todo gasto do casal: novo = 50/50 (100 se estiver sozinho na
+  // família); numa edição, o que já estava gravado.
+  const splitPct = lancamento?.split_pct ?? (members.length > 1 ? 50 : 100);
 
   const formaRecente = useSyncExternalStore(semAssinatura, lerFormaRecente, () => "");
   const formaPadrao = useMemo(() => {
@@ -367,6 +367,30 @@ export function LancamentoForm({
           <input type="hidden" name="categoriaId" value={categoriaId} />
         </div>
 
+        <div className="form-group">
+          <label className="form-label">
+            {tipo === "Receita" ? "De quem é esta receita?" : "De quem é este gasto?"}
+          </label>
+          <div className="resp-grid">
+            <button
+              type="button"
+              className={`resp-btn ${respType === "member" ? "active-afonso" : ""}`}
+              onClick={() => setRespType("member")}
+            >
+              <User size={18} aria-hidden /> {eu?.profiles?.display_name ?? "Eu"}
+            </button>
+            <button
+              type="button"
+              className={`resp-btn ${respType === "casal" ? "active-casal" : ""}`}
+              onClick={() => setRespType("casal")}
+            >
+              <Users size={18} aria-hidden /> {familia}
+            </button>
+          </div>
+          <input type="hidden" name="respType" value={respType} />
+          {respType === "casal" && <input type="hidden" name="splitPct" value={splitPct} />}
+        </div>
+
         {/* Quem pagou: sempre visível em gastos do casal, com 1 toque e inicial do parceiro */}
         {perguntaPagador && (
           <div className="form-group">
@@ -405,85 +429,6 @@ export function LancamentoForm({
             <input type="hidden" name="pago_por" value={pagoPor} />
           </div>
         )}
-
-        {/* Divisão com Progressive Disclosure ("Alterar"). Com um membro só não há o que escolher; os hidden seguem enviados. */}
-        <div className="form-group">
-          {members.length > 1 && (
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-            <span className="form-label" style={{ marginBottom: 0 }}>
-              {tipo === "Receita" ? "De quem é" : "Divisão"}:{" "}
-              <strong>
-                {respType === "casal"
-                  ? tipo === "Receita"
-                    ? familia
-                    : splitPct === 50
-                      ? `${familia}, metade cada`
-                      : `${familia} (${splitPct}/${100 - splitPct})`
-                  : `Só ${eu?.profiles?.display_name ?? "meu"}`}
-              </strong>
-            </span>
-            <button
-              type="button"
-              className="chip"
-              onClick={() => setAlterarDivisaoAberto((v) => !v)}
-              style={{ fontSize: 12, padding: "4px 10px" }}
-            >
-              <SlidersHorizontal size={13} aria-hidden /> {alterarDivisaoAberto ? "Ocultar" : "Alterar"}
-            </button>
-          </div>
-          )}
-          {alterarDivisaoAberto && members.length > 1 && (
-            <div className="chips" role="group" aria-label="Regra de divisão" style={{ marginTop: 8 }}>
-              <button
-                type="button"
-                className="chip"
-                aria-pressed={respType === "casal" && splitPct === 50}
-                onClick={() => {
-                  setRespType("casal");
-                  setSplitPct(50);
-                }}
-              >
-                <Users size={14} aria-hidden /> {tipo === "Receita" ? familia : `${familia}, metade cada`}
-              </button>
-              {tipo === "Despesa" && (
-                <>
-                  <button
-                    type="button"
-                    className="chip"
-                    aria-pressed={respType === "casal" && splitPct === 60}
-                    onClick={() => {
-                      setRespType("casal");
-                      setSplitPct(60);
-                    }}
-                  >
-                    Proporcional 60/40
-                  </button>
-                  <button
-                    type="button"
-                    className="chip"
-                    aria-pressed={respType === "casal" && splitPct === 70}
-                    onClick={() => {
-                      setRespType("casal");
-                      setSplitPct(70);
-                    }}
-                  >
-                    Proporcional 70/30
-                  </button>
-                </>
-              )}
-              <button
-                type="button"
-                className="chip"
-                aria-pressed={respType === "member"}
-                onClick={() => setRespType("member")}
-              >
-                <User size={14} aria-hidden /> Só {eu?.profiles?.display_name ?? "Eu"}
-              </button>
-            </div>
-          )}
-          <input type="hidden" name="respType" value={respType} />
-          {respType === "casal" && <input type="hidden" name="splitPct" value={splitPct} />}
-        </div>
 
         <div className="form-group">
           <label className="form-label">{tipo === "Receita" ? "Forma de recebimento" : "Forma de pagamento"}</label>

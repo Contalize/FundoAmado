@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, useTransition, type FormEvent } from "react";
-import { QrCode, ShoppingBag, SlidersHorizontal, User, Users, X, Zap } from "lucide-react";
+import { QrCode, ShoppingBag, User, Users, X, Zap } from "lucide-react";
 import { finalizarCompraNoMercado, processarCupomAutomatico } from "@/app/(app)/compras/actions";
 import { excluirLancamento } from "@/app/(app)/lancamentos/actions";
 import { avisar } from "@/lib/avisos";
@@ -23,7 +23,7 @@ interface Props {
 }
 
 // Fechamento de Compra Fricção Zero:
-// - Smart Defaults: Casal (50/50), pago por mim (toggle 1 toque com inicial do parceiro), categoria Mercado e Pix/Cartão pré-selecionados.
+// - Smart Defaults: da família, pago por mim (toggle 1 toque com inicial do parceiro), categoria Mercado e Pix/Cartão pré-selecionados.
 // - Chips clicáveis em vez de <select> escondido.
 // - Máscara automática de moeda estilo app de banco (inputMode="numeric", da direita para a esquerda).
 // - Cupom Fiscal NFC-e faz tudo sozinho em background com Toast + "Desfazer".
@@ -54,8 +54,6 @@ export function FinalizarCompraModal({
   const [formaPagamentoId, setFormaPagamentoId] = useState(formaPadrao);
   const [respType, setRespType] = useState<ResponsavelTipo>(members.length > 1 ? "casal" : "member");
   const [pagoPor, setPagoPor] = useState(meuMembroId);
-  const [splitPct, setSplitPct] = useState("50");
-  const [mostrarDivisaoAvancada, setMostrarDivisaoAvancada] = useState(false);
   const [cupomTexto, setCupomTexto] = useState("");
 
   function abrir() {
@@ -102,7 +100,6 @@ export function FinalizarCompraModal({
     dados.set("formaPagamentoId", formaPagamentoId);
     dados.set("respType", respType);
     dados.set("pago_por", pagoPor);
-    dados.set("splitPct", splitPct);
 
     startTransition(async () => {
       const { error } = await chamarAction(() => finalizarCompraNoMercado(listaId, dados));
@@ -234,39 +231,18 @@ export function FinalizarCompraModal({
             </div>
           )}
 
-          {/* Divisão com Progressive Disclosure */}
+          {/* De quem é. A proporção não se pergunta: a Divisão da casa usa a parte combinada de cada um, e o servidor
+              grava 50/50 só porque o banco exige o campo em gasto da família. */}
           <div className="form-group">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span className="form-label" style={{ marginBottom: 4 }}>
-                Divisão
-              </span>
-              {respType === "casal" && members.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => setMostrarDivisaoAvancada((v) => !v)}
-                  style={{
-                    background: "none",
-                    border: "none",
-                    fontSize: 12,
-                    color: "var(--ink-3)",
-                    cursor: "pointer",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 4,
-                  }}
-                >
-                  <SlidersHorizontal size={12} aria-hidden /> Alterar divisão ({splitPct}/{100 - Number(splitPct)})
-                </button>
-              )}
-            </div>
-            <div className="chips" role="group" aria-label="Regra de divisão">
+            <span className="form-label">De quem é</span>
+            <div className="chips" role="group" aria-label="De quem é">
               <button
                 type="button"
                 className="chip"
                 aria-pressed={respType === "casal"}
                 onClick={() => setRespType("casal")}
               >
-                <Users size={14} aria-hidden /> Casal ({splitPct}/{100 - Number(splitPct)})
+                <Users size={14} aria-hidden /> Da família
               </button>
               <button
                 type="button"
@@ -277,21 +253,6 @@ export function FinalizarCompraModal({
                 <User size={14} aria-hidden /> Individual (só meu)
               </button>
             </div>
-            {mostrarDivisaoAvancada && respType === "casal" && (
-              <div className="chips" style={{ marginTop: 8 }} role="group" aria-label="Proporção do casal">
-                {["50", "60", "70", "100"].map((pct) => (
-                  <button
-                    key={pct}
-                    type="button"
-                    className="chip"
-                    aria-pressed={splitPct === pct}
-                    onClick={() => setSplitPct(pct)}
-                  >
-                    {pct}% / {100 - Number(pct)}%
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
 
           {/* Forma de Pagamento em Chips */}
