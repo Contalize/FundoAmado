@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DiagnosticoEstrategicoOutput",
+  "description": "Contrato de saída estruturada da skill /diagnostico (5 pilares / 21 ferramentas)",
+  "type": "object",
+  "required": ["meta", "summary", "facts", "root_causes", "action_items", "decisions_pending"],
+  "properties": {
+    "meta": {
+      "type": "object",
+      "required": ["question", "question_type", "done_when", "tools_used", "tools_skipped_reason", "commit_ref"],
+      "properties": {
+        "question": { "type": "string" },
+        "question_type": { "type": "integer", "minimum": 1, "maximum": 7 },
+        "done_when": { "type": "string" },
+        "tools_used": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "MECE", "Teste de Hipotese", "RCA", "5 Porques", "Ishikawa",
+              "Eisenhower", "Matriz de Decisao", "Custo-Beneficio", "Campo de Forcas",
+              "SWOT", "5 Forcas de Porter", "Ansoff", "BCG", "Oceano Azul",
+              "Primeiros Principios", "Pensamento Lateral", "Seis Chapeus",
+              "Pre-Mortem", "Cenarios", "OODA", "Caminho Critico (CPM)"
+            ]
+          }
+        },
+        "tools_skipped_reason": { "type": "string" },
+        "commit_ref": { "type": "string" },
+        "limits": { "type": "string" }
+      }
+    },
+    "summary": {
+      "type": "array",
+      "maxItems": 5,
+      "items": { "type": "string" }
+    },
+    "facts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "bucket", "statement", "source", "kind"],
+        "properties": {
+          "id": { "type": "string" },
+          "bucket": { "type": "string" },
+          "statement": { "type": "string" },
+          "source": { "type": "string" },
+          "kind": { "type": "string", "enum": ["fato", "hipotese", "decisao"] }
+        }
+      }
+    },
+    "root_causes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["symptom", "immediate_cause", "root_cause", "evidence", "fix_target"],
+        "properties": {
+          "symptom": { "type": "string" },
+          "immediate_cause": { "type": "string" },
+          "root_cause": { "type": "string" },
+          "whys_chain": { "type": "array", "items": { "type": "string" } },
+          "evidence": { "type": "string" },
+          "fix_target": { "type": "string" }
+        }
+      }
+    },
+    "action_items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "quadrant_eisenhower", "priority_fg", "effort", "execution_mode", "success_signal"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "quadrant_eisenhower": {
+            "type": "string",
+            "enum": ["fazer_agora", "agendar", "automatizar_delegar", "eliminar"]
+          },
+          "priority_fg": { "type": "integer", "minimum": 1, "maximum": 12 },
+          "effort": { "type": "string", "enum": ["P", "M", "G"] },
+          "depends_on": { "type": "array", "items": { "type": "string" } },
+          "critical_path": { "type": "boolean" },
+          "execution_mode": {
+            "type": "string",
+            "enum": ["auto_doc", "requires_human_approval"]
+          },
+          "target_files": { "type": "array", "items": { "type": "string" } },
+          "success_signal": { "type": "string" }
+        }
+      }
+    },
+    "decisions_pending": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "question", "recommendation", "alternatives"],
+        "properties": {
+          "id": { "type": "string" },
+          "question": { "type": "string" },
+          "recommendation": { "type": "string" },
+          "alternatives": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
+  }
+}

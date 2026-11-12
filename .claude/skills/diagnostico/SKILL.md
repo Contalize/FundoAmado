@@ -11,7 +11,8 @@ description: >
   muita coisa pendente"), decidir se vale construir algo, definir rumo de
   produto/mercado/monetização, planejar uma fase grande ou revisar a saúde do
   sistema ("oportunidades de melhoria", "profissionalizar", "/diagnostico").
-  Só lê e recomenda; não muda código.
+  Fluxo agêntico com trava Human-in-the-Loop: grava diagnósticos/docs direto e
+  propõe alterações de código/schema aguardando aprovação em 1 passo.
 ---
 
 # Diagnóstico — achar a causa, escolher o caminho, planejar sem surpresa
@@ -103,10 +104,12 @@ Com 2 usuários, contagem do banco é observação, não estatística. Dizer iss
 - **Corte:** P6 ("cada módulo entra completo ou não entra"). Toda recomendação de adicionar algo responde
   "o que deixa de existir ou fica mais simples por causa disso?".
 
-## 6. Entrega
+## 6. Entrega e Fluxo Agêntico (Human-in-the-Loop)
 
 Resposta curta (tipos 1, 3 e 6, quando cabe numa tela): no chat. Diagnóstico maior: salvar em
 `web/docs/DIAGNOSTICO_<TEMA>.md` (ex.: `DIAGNOSTICO_GERAL_2026-11.md`) e resumir no chat em 5–10 linhas.
+Quando solicitado output estruturado para automação ou integração, seguir o contrato em
+`references/schema.json`.
 
 Formato do arquivo:
 
@@ -120,12 +123,19 @@ Formato do arquivo:
 ## 3. Causa raiz / leitura          <- uma seção por ferramenta usada, só o resultado
 ## 4. Opções e decisão recomendada  <- tabela com F×G, esforço, custo-benefício
 ## 5. Riscos (pré-mortem) e plano   <- caminho crítico e critério de "funcionou" por item
-## 6. Decisões para o Afonso         <- numeradas, cada uma com a recomendação
+## 6. Decisões e Ações Propostas    <- numeradas, separando gravação automática de mudanças com aprovação
 ```
+
+### Trava de Segurança (O que gravar direto vs. O que pede confirmação)
+
+1. **Execução Automática (sem bloqueio):**
+   - Gravar ou atualizar o relatório em `web/docs/DIAGNOSTICO_<TEMA>.md`.
+   - Atualizar listas de backlog/pendências documentais quando o escopo for apenas registro de diagnóstico.
+2. **Aprovação Human-in-the-Loop (1 confirmação do Afonso antes de alterar):**
+   - Qualquer alteração em código (`web/src/`, `Código.gs`), regras de negócio ou migrations (`web/supabase/migrations/`).
+   - O agente já entrega no fim do diagnóstico o **plano de ação executável** (arquivos-alvo, mudança exata e verificação `npm run check`) e pergunta se pode aplicar imediatamente.
+   - Após aplicar mudanças em migrações, actions, auth ou funções expostas do `Código.gs`, rodar obrigatoriamente o subagente `revisor-seguranca` (regra do `CLAUDE.md`) e registrar a decisão em `VISAO_PRODUTO.md` §6.
 
 Regras da entrega:
 - A recomendação vem primeiro e é uma só; alternativas, se houver, numa linha cada.
 - Não repetir achado que já está em outro doc: citar o código (`A07`, item da Fase 4) e dizer o que muda.
-- Nenhum código é alterado. Se a decisão for implementar, esse é outro passo, com o plano aprovado; mudanças
-  em migrações, actions ou auth depois passam pelo subagente `revisor-seguranca` (regra do `CLAUDE.md`).
-- Decisão tomada pelo Afonso vai para `VISAO_PRODUTO.md` §6 ("Decisões tomadas em <data>").
