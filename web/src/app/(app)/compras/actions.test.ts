@@ -73,6 +73,8 @@ import {
   excluirItem,
   excluirLista,
   fecharCompra,
+  atualizarPrecoQuantidade,
+  finalizarCompraNoMercado,
   limparComprados,
   repetirUltimaCompra,
 } from "./actions";
@@ -504,5 +506,76 @@ describe("fecharCompra", () => {
   it("lista inválida não chega ao banco nem redireciona", async () => {
     expect((await fecharCompra("x")).error).toBe("Lista inválida.");
     expect(estado.chamadas).toHaveLength(0);
+  });
+});
+
+
+describe("atualizarPrecoQuantidade", () => {
+  it("atualiza quantidade e preco unitario direto do card", async () => {
+    const r = await atualizarPrecoQuantidade(ITEM, form({ quantidade: "3 un", preco: "7,45" }));
+    expect(r.error).toBeNull();
+    expect(gravacoes()[0]).toMatchObject({
+      tabela: "itens_compra",
+      op: "update",
+      arg: { quantidade: "3 un", preco: 7.45 },
+    });
+  });
+
+  it("rejeita id ou preco invalido", async () => {
+    expect((await atualizarPrecoQuantidade("x", form({ preco: "5" }))).error).toBe("Item inválido.");
+    expect((await atualizarPrecoQuantidade(ITEM, form({ preco: "-1" }))).error).toBe("Preço inválido.");
+  });
+});
+
+describe("finalizarCompraNoMercado", () => {
+  const CAT = "33333333-3333-4333-8333-333333333333";
+  const FORMA = "44444444-4444-4444-8444-444444444444";
+
+  it("arquiva comprados, atualiza catalogo, abastece despensa e cria lancamento dividido", async () => {
+    estado.leituras["nivel1"] = { data: { nivel1: "Essenciais" }, error: null };
+    estado.leituras["id"] = { data: { id: FORMA }, error: null };
+    estado.leituras["id, name, barcode_ean, quantity"] = { data: [], error: null };
+    estado.escrita = {
+      data: [{ id: ITEM, nome: "Leite", quantidade: "2 un", preco: 6.5, ean: "7891000100103" }],
+      error: null,
+    };
+
+    const r = await finalizarCompraNoMercado(
+      LISTA,
+      form({
+        descricao: "Mercado",
+        valor: "13,00",
+        categoriaId: CAT,
+        formaPagamentoId: FORMA,
+        respType: "casal",
+        splitPct: "50",
+        fornecedor: "Atacadão",
+        abastecerDespensa: "1",
+      }),
+    );
+
+    expect(r.error).toBeNull();
+    const tabelasGravadas = gravacoes().map((g) => g.tabela);
+    expect(tabelasGravadas).toEqual(["itens_compra", "products_catalog", "pantry_items", "lancamentos"]);
+    const despensaInsert = gravacoes().find((g) => g.tabela === "pantry_items")?.arg;
+    expect(despensaInsert).toMatchObject({
+      household_id: "h1",
+      name: "Leite",
+      barcode_ean: "7891000100103",
+      quantity: 2,
+      unit: "un",
+    });
+    const lanc = gravacoes().find((g) => g.tabela === "lancamentos")?.arg;
+    expect(lanc).toMatchObject({
+      household_id: "h1",
+      descricao: "Mercado",
+      valor: 13,
+      categoria_id: CAT,
+      forma_pagamento_id: FORMA,
+      resp_type: "casal",
+      split_pct: 50,
+      status_pagamento: "Pago",
+      fornecedor: "Atacadão",
+    });
   });
 });

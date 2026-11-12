@@ -1,14 +1,18 @@
 "use client";
 
 import { useState, useTransition, type ComponentProps, type FormEvent } from "react";
+import { avisar } from "@/lib/avisos";
+import { chamarAction } from "@/lib/chamar-action";
 
 interface Props extends Omit<ComponentProps<"form">, "action" | "onSubmit"> {
   action: (formData: FormData) => Promise<{ error: string | null }>;
   // Limpa os campos só se der certo; com erro, o que foi digitado fica.
   resetOnSuccess?: boolean;
+  // Aviso depois de dar certo, quando o resultado aparece longe do botão (ex.: "Orçamento salvo.").
+  okMsg?: string;
 }
 
-export function ActionForm({ action, resetOnSuccess, children, ...props }: Props) {
+export function ActionForm({ action, resetOnSuccess, okMsg, children, ...props }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -18,9 +22,10 @@ export function ActionForm({ action, resetOnSuccess, children, ...props }: Props
     const form = e.currentTarget;
     const formData = new FormData(form);
     startTransition(async () => {
-      const result = await action(formData);
+      const result = await chamarAction(() => action(formData));
       setError(result.error);
       if (!result.error && resetOnSuccess) form.reset();
+      if (!result.error && okMsg) avisar(okMsg);
     });
   }
 

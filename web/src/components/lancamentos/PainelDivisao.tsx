@@ -5,7 +5,7 @@ import { ActionForm } from "@/components/ActionForm";
 import { excluirAcerto, registrarAcerto, salvarPartes } from "@/app/(app)/lancamentos/divisao/actions";
 import { fmtBRL, fmtDataBR, MONTH_NAMES } from "@/lib/format";
 import { hojeSP } from "@/lib/periodo";
-import type { DespesaDivisao, MembroDivisao, ResultadoDivisao } from "@/lib/divisao";
+import { sugerirAcertosGrupo, type DespesaDivisao, type MembroDivisao, type ResultadoDivisao } from "@/lib/divisao";
 import type { Recorrente } from "@/lib/supabase/types";
 
 interface Props {
@@ -16,37 +16,54 @@ interface Props {
   fixosSemPagador: Pick<Recorrente, "id" | "descricao">[];
   mes: number;
   ano: number;
+  // Gastos só seus do mês em categorias onde a casa também gasta (indício de "De quem é" esquecido em "eu").
+  seusComCaraDeCasal?: { qtd: number; total: number };
 }
 
 const pct = (p: number) => `${p.toLocaleString("pt-BR")}%`;
 
 // A divisão da casa (R12). Tom neutro (Ψ8): o app mostra a conta e o caminho para equilibrar, sem cobrar ninguém.
-export function PainelDivisao({ resultado, membros, nomeDaCategoria, semPagador, fixosSemPagador, mes, ano }: Props) {
+export function PainelDivisao({ resultado, membros, nomeDaCategoria, semPagador, fixosSemPagador, mes, ano, seusComCaraDeCasal }: Props) {
   const { total, porMembro, porCategoria, partes, saldo, sugestao, equilibrado, acertosDoMes } = resultado;
   const nomes = new Map(membros.map((m) => [m.id, m.nome]));
   const nome = (id: string) => nomes.get(id) ?? "Alguém";
   const mesAno = `${MONTH_NAMES[mes - 1].toLowerCase()} de ${ano}`;
   const maiorBarra = Math.max(...porMembro.flatMap((m) => [m.pagou, m.parte]), 0.01);
   const largura = (v: number) => ({ width: `${((v / maiorBarra) * 100).toFixed(0)}%` });
-  // Com 3 ou mais não há um acerto único: o formulário já vem de quem tem o menor saldo para quem tem o maior.
+  // Para 2, 3 (trisal) ou N pessoas: calcula os acertos exatos com mínimo de transferências.
+  const sugestoesGrupo = sugerirAcertosGrupo(membros, saldo);
   const porSaldo = [...membros].sort((a, b) => saldo[a.id] - saldo[b.id]);
-  const proposta = sugestao ?? { de: porSaldo[0].id, para: porSaldo[porSaldo.length - 1].id, valor: null };
+  const proposta = sugestao ?? sugestoesGrupo[0] ?? { de: porSaldo[0].id, para: porSaldo[porSaldo.length - 1].id, valor: null };
+
+  const seus = seusComCaraDeCasal && seusComCaraDeCasal.qtd > 0 ? seusComCaraDeCasal : null;
 
   return (
     <>
+      {seus && (
+        <div className="card">
+          <p className="list-meta" style={{ margin: 0 }}>
+            {seus.qtd} {seus.qtd === 1 ? "conta estrutural sua" : "contas estruturais suas"} ({fmtBRL(seus.total)}) em {mesAno}{" "}
+            {seus.qtd === 1 ? "está" : "estão"} em categoria da casa (ex.: água, luz, moradia) e {seus.qtd === 1 ? "ficou" : "ficaram"} só
+            com você, fora do rateio. Gastos privados (como restaurante com amigos) nunca entram aqui.
+          </p>
+          <Link href={`/lancamentos?mes=${mes}&ano=${ano}`} className="card-link">
+            Ver no Extrato <ArrowRight size={16} aria-hidden />
+          </Link>
+        </div>
+      )}
       <div className="card">
         <div className="card-title">
           <Scale size={18} aria-hidden />
           {equilibrado ? "Está equilibrado" : "Para equilibrar"}
         </div>
-        {sugestao && (
-          <div className="bar-head">
+        {sugestoesGrupo.map((s, idx) => (
+          <div key={`${s.de}-${s.para}-${idx}`} className="bar-head">
             <span className="bar-head-nome">
-              {nome(sugestao.de)} → {nome(sugestao.para)}
+              {nome(s.de)} → {nome(s.para)}
             </span>
-            <span className="bar-head-valor">{fmtBRL(sugestao.valor)}</span>
+            <span className="bar-head-valor">{fmtBRL(s.valor)}</span>
           </div>
-        )}
+        ))}
         {!sugestao &&
           !equilibrado &&
           membros.map((m) => (
@@ -69,28 +86,26 @@ export function PainelDivisao({ resultado, membros, nomeDaCategoria, semPagador,
           >
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
               <div className="form-group">
-                <label className="form-label" htmlFor="acerto-de">
-                  Quem passou
-                </label>
-                <select id="acerto-de" name="de" defaultValue={proposta.de} className="form-control">
+                <span className="form-label">Quem passou</span>
+                <div className="chips" role="radiogroup" aria-label="Quem passou">
                   {membros.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.nome}
-                    </option>
+                    <label key={m.id} className="chip">
+                      <input type="radio" name="de" value={m.id} defaultChecked={m.id === proposta.de} />
+                      <span>{m.nome}</span>
+                    </label>
                   ))}
-                </select>
+                </div>
               </div>
               <div className="form-group">
-                <label className="form-label" htmlFor="acerto-para">
-                  Para quem
-                </label>
-                <select id="acerto-para" name="para" defaultValue={proposta.para} className="form-control">
+                <span className="form-label">Para quem</span>
+                <div className="chips" role="radiogroup" aria-label="Para quem">
                   {membros.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.nome}
-                    </option>
+                    <label key={m.id} className="chip">
+                      <input type="radio" name="para" value={m.id} defaultChecked={m.id === proposta.para} />
+                      <span>{m.nome}</span>
+                    </label>
                   ))}
-                </select>
+                </div>
               </div>
               <div className="form-group">
                 <label className="form-label" htmlFor="acerto-valor">
@@ -268,7 +283,7 @@ export function PainelDivisao({ resultado, membros, nomeDaCategoria, semPagador,
                 <div className="list-side">
                   <span className="list-amount">{fmtBRL(d.valor)}</span>
                   <Link
-                    href={`/lancamentos/${d.id}/editar`}
+                    href={`/lancamentos/${d.id}/editar?voltar=${encodeURIComponent(`/lancamentos/divisao?mes=${mes}&ano=${ano}`)}`}
                     className="row-action-btn"
                     aria-label={`Dizer quem pagou ${d.descricao}`}
                   >

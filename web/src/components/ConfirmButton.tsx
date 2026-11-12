@@ -9,6 +9,8 @@ interface Props {
   disabled?: boolean;
   // Nome do botão quando o texto some (ex.: só ícone no desktop); também vira dica do mouse.
   label?: string;
+  // Ação que não apaga nada (ex.: marcar como pago): o "Confirmar" não fica vermelho.
+  neutro?: boolean;
   children: ReactNode;
 }
 
@@ -19,6 +21,7 @@ export function ConfirmButton({
   className = "row-action-btn",
   disabled,
   label,
+  neutro,
   children,
 }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -60,7 +63,7 @@ export function ConfirmButton({
           </button>
           <button
             type="button"
-            className="row-action-btn excluir"
+            className={neutro ? "row-action-btn pago" : "row-action-btn excluir"}
             onClick={() => ref.current?.close("ok")}
           >
             Confirmar

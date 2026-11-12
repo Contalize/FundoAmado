@@ -113,7 +113,7 @@ export default async function ConvitesPage() {
                   </div>
                   <div
                     style={{
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: 600,
                       flexShrink: 0,
                       color: ROTULO[estado].cor,

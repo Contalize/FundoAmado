@@ -91,7 +91,8 @@ export async function criarProjeto(formData: FormData): Promise<ActionResult> {
           : msgErro(erroModelo, "Não foi possível montar o modelo. Tente de novo."),
       );
     }
-    return OK;
+    // Leva ao projeto montado: lá está o aviso de quantas etapas e tarefas vieram, com o Desfazer.
+    redirect(`/projetos/${criado.id}`);
   });
 }
 

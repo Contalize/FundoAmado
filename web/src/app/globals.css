@@ -24,8 +24,8 @@
   --mariana-bg: rgba(219, 39, 119, 0.09);
 
   /* ── Semantic ── */
-  --casal: #059669;
-  --amber: #d97706;
+  --casal: #047857; /* 5,5:1 no branco (o #059669 dava 3,8:1 como texto) */
+  --amber: #b45309; /* 5,0:1 no branco (o #d97706 dava 3,2:1 como texto) */
   --red: #dc2626;
   --red-bg: rgba(220, 38, 38, 0.09);
   --purple: #7c3aed;
@@ -193,7 +193,7 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 54px;
+  width: 44px;
   height: 30px;
   border-radius: 15px;
   transition: background 0.15s;
@@ -265,6 +265,14 @@ body {
 @media (max-width: 1023.98px) {
   /* Só o primeiro módulo ativo cabe na barra de baixo; os outros ficam no "Mais" (que se marca quando a pessoa está
      num deles). No desktop a barra lateral mostra todos. */
+  .tab-item .label,
+  .tab-add-texto {
+    font-size: 11px;
+  }
+  .tab-add {
+    width: 46px;
+    height: 46px;
+  }
   .tab-item--desktop {
     display: none;
   }
@@ -315,9 +323,11 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow-y: auto; /* tela baixa ou teclado aberto: o cartão rola em vez de ficar cortado */
   padding: 24px;
 }
 .login-card {
+  margin: auto; /* centraliza sem cortar o topo quando é mais alto que a tela */
   width: 100%;
   max-width: 340px;
   text-align: center;
@@ -340,7 +350,7 @@ body {
 }
 .login-error {
   font-size: 12.5px;
-  color: var(--red);
+  color: #b91c1c; /* 5,6:1 sobre o fundo rosado (o --red dava 4,2:1) */
   background: var(--red-bg);
   border-radius: 10px;
   padding: 9px 12px;
@@ -358,19 +368,29 @@ body {
   font-weight: 600;
   text-decoration: none;
 }
+@media (hover: hover) {
 .login-switch a:hover,
 .login-switch-link:hover {
   text-decoration: underline;
 }
+}
+.login-switch a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 6px;
+}
 .login-switch-link {
-  display: inline-block;
-  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 8px;
+  margin-top: 0;
   background: none;
   border: none;
   font-family: inherit;
   font-size: inherit;
   cursor: pointer;
-  padding: 0;
 }
 
 /* Aceite dos termos (cadastro e /aceitar-termos): a caixa e o texto inteiros são clicáveis, com alvo de 44px. */
@@ -495,8 +515,8 @@ body {
     box-shadow 0.15s;
 }
 .form-control::placeholder {
-  color: var(--ink-3);
-  opacity: 0.8;
+  color: var(--nav-idle);
+  opacity: 1; /* 5,5:1 (com --ink-3 a 80% dava 4,3:1) */
 }
 .form-control:focus {
   border-color: var(--teal-dk);
@@ -524,8 +544,10 @@ body {
   color: var(--ink-3);
   cursor: pointer;
 }
+@media (hover: hover) {
 .password-toggle:hover {
   color: var(--ink);
+}
 }
 
 /* ── Buttons ─────────────────────────────────────────────────── */
@@ -546,14 +568,16 @@ body {
     background 0.15s,
     transform 0.1s;
 }
+@media (hover: hover) {
 .btn-submit:hover {
   background: #6e423d;
+}
 }
 .btn-submit:active {
   transform: scale(0.98);
 }
 .btn-submit:disabled {
-  opacity: 0.38;
+  opacity: 0.6;
   cursor: not-allowed;
   transform: none;
   box-shadow: none;
@@ -814,8 +838,10 @@ body {
   color: var(--ink);
   cursor: pointer;
 }
+@media (hover: hover) {
 .cat-item:hover {
   background: rgba(171, 129, 124, 0.08);
+}
 }
 .cat-item.active {
   background: var(--teal-lt, rgba(171, 129, 124, 0.13));
@@ -994,7 +1020,7 @@ body {
   background: rgba(5, 150, 105, 0.09);
 }
 .row-action-btn.excluir {
-  color: var(--red);
+  color: #b91c1c;
   border-color: rgba(220, 38, 38, 0.25);
   background: var(--red-bg);
 }
@@ -1292,8 +1318,10 @@ body {
   font-weight: 700;
   color: var(--ink-3);
 }
+@media (hover: hover) {
 a.inicio-ind-item:hover .inicio-ind-rotulo {
   color: var(--teal-dk);
+}
 }
 .inicio-ind-valor {
   font-size: 20px;
@@ -1379,9 +1407,6 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
   .inicio-grafico,
   .inicio-comprometido {
     order: 4;
-  }
-  .inicio-analise {
-    order: 5;
   }
   .inicio-rodape {
     order: 6;
@@ -1531,6 +1556,7 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
 }
 .lote {
   display: flex;
+  gap: 8px;
   justify-content: flex-end;
   padding-top: 10px;
   border-top: 1px solid var(--card-bd);
@@ -1585,7 +1611,7 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 6px;
+  gap: 8px;
   flex: none;
 }
 .passos {
@@ -2044,6 +2070,9 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
   display: none;
 }
 .menu-mais-painel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
@@ -2054,6 +2083,21 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
   border-radius: var(--radius-sm);
   background: #fff;
   box-shadow: 0 12px 32px rgba(34, 33, 31, 0.22);
+}
+/* Celular: as ações ficam à esquerda da linha, então o painel ancorado à direita do ⋯ sairia da tela (~100px nas
+   linhas pagas). Ancora na linha de ações inteira e ocupa a largura dela. */
+@media (max-width: 1023px) {
+  .row-actions {
+    position: relative;
+  }
+  .row-actions > .menu-mais {
+    position: static;
+  }
+  .row-actions > .menu-mais > .menu-mais-painel {
+    left: 0;
+    right: auto;
+    max-width: 100%;
+  }
 }
 .menu-item {
   display: flex;
@@ -2073,8 +2117,10 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
   text-decoration: none;
   cursor: pointer;
 }
+@media (hover: hover) {
 .menu-item:hover {
   background: rgba(171, 129, 124, 0.08);
+}
 }
 .menu-item:disabled {
   opacity: 0.5;
@@ -2251,8 +2297,10 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
   color: var(--ink-3);
   cursor: pointer;
 }
+@media (hover: hover) {
 .compra-remover:hover {
   color: var(--red);
+}
 }
 .compra-total {
   margin-left: auto;
@@ -2403,11 +2451,21 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
 .importar-linha.fora {
   opacity: 0.55;
 }
+/* A caixa continua de 22px; a área de toque (o <label>) tem 44px. */
+.importar-marca-area {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: -10px 0 -10px -10px;
+  cursor: pointer;
+}
 .importar-marca {
   flex: none;
   width: 22px;
   height: 22px;
-  margin-top: 2px;
   accent-color: var(--teal-dk);
 }
 .importar-corpo {
@@ -2467,6 +2525,21 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
 .aviso span {
   flex: 1;
   overflow-wrap: anywhere;
+}
+.aviso-acao {
+  flex: none;
+  min-height: 44px;
+  margin: -10px 0;
+  padding: 0 12px;
+  background: none;
+  border: none;
+  border-radius: 10px;
+  color: #fff;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
 }
 .aviso-fechar {
   flex: none;
@@ -2573,3 +2646,24 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
   }
 }
 /* ── fim do painel de decisão do projeto ── */
+
+/* ── Alvos, toque e foco (auditoria de UX, 06/11/2026) ─────────────── */
+/* <summary> sem classe própria (Filtros, Nova tarefa, Editar…): 15–17px de altura viravam alvo de 44px. */
+summary {
+  min-height: 44px;
+  padding-block: 13px;
+  cursor: pointer;
+}
+/* O realce nativo do toque está desligado: sem isto, tocar numa aba não dava sinal até a rota chegar. */
+.tab-item:active,
+.plan-pill:active,
+.card-link:active,
+.link-linha:active,
+.menu-item:active {
+  opacity: 0.6;
+}
+/* Foco por teclado visível em qualquer controle (o anel de 20% do campo dava 1,3:1). */
+:focus-visible {
+  outline: 3px solid var(--teal-dk);
+  outline-offset: 2px;
+}

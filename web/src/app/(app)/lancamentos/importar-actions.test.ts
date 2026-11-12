@@ -8,6 +8,7 @@ const estado = vi.hoisted(() => ({
   forma: { data: null as unknown, error: null as Erro | null },
   existentes: new Set<string>(), // chaves que "já existem": o upsert as pula (ON CONFLICT DO NOTHING)
   chavesNoBanco: [] as { import_chave: string }[],
+  manuaisNoBanco: [] as { data: string; valor: number; tipo: string }[],
   erroNoUpsert: null as null | { numero: number; erro: Erro }, // falha no n-ésimo upsert (1 = o primeiro)
   removidos: [] as { id: string }[],
   erroNoDelete: null as Erro | null,
@@ -39,6 +40,8 @@ vi.mock("@/lib/supabase/server", () => ({
                 }
               } else if (chamada.op === "delete") resultado = { data: estado.removidos, error: estado.erroNoDelete };
               else if (chamada.filtros.some(([coluna]) => coluna === "anexo_path")) resultado = { data: estado.comAnexo, error: null };
+              else if (chamada.filtros.some(([coluna, resto]) => coluna === "import_chave" && resto[0] === null))
+                resultado = { data: estado.manuaisNoBanco, error: null };
               else resultado = { data: estado.chavesNoBanco, error: estado.erroNaLeituraDeChaves };
               return Promise.resolve(resultado).then(ok, ko);
             };
@@ -57,7 +60,7 @@ vi.mock("@/lib/supabase/server", () => ({
               return proxy;
             };
           }
-          if (["eq", "in", "not", "gte", "lte"].includes(prop)) {
+          if (["eq", "in", "not", "is", "gte", "lte"].includes(prop)) {
             return (coluna: string, ...resto: unknown[]) => {
               chamada.filtros.push([coluna, resto]);
               return proxy;
@@ -109,6 +112,7 @@ beforeEach(() => {
   estado.forma = { data: { id: FORMA }, error: null };
   estado.existentes = new Set();
   estado.chavesNoBanco = [];
+  estado.manuaisNoBanco = [];
   estado.erroNoUpsert = null;
   estado.removidos = [];
   estado.erroNoDelete = null;
@@ -304,7 +308,7 @@ describe("chavesJaImportadas", () => {
   it("devolve as chaves do período, só da família", async () => {
     estado.chavesNoBanco = [{ import_chave: "a" }, { import_chave: "b" }];
     const r = await chavesJaImportadas("2026-01-01", "2026-01-31");
-    expect(r).toEqual({ error: null, chaves: ["a", "b"] });
+    expect(r).toEqual({ error: null, chaves: ["a", "b"], manuais: [] });
     const [c] = estado.chamadas;
     expect(c.filtros).toEqual(
       expect.arrayContaining([
@@ -314,6 +318,15 @@ describe("chavesJaImportadas", () => {
         ["data", ["2026-01-31"]],
       ]),
     );
+  });
+
+  it("devolve (data, valor, tipo) dos lançamentos à mão do período, de qualquer pessoa da família", async () => {
+    estado.manuaisNoBanco = [{ data: "2026-01-05", valor: 42.5, tipo: "Despesa" }];
+    const r = await chavesJaImportadas("2026-01-01", "2026-01-31");
+    expect(r.manuais).toEqual([{ data: "2026-01-05", valor: 42.5, tipo: "Despesa" }]);
+    const consulta = estado.chamadas.find((c) => c.filtros.some(([coluna, resto]) => coluna === "import_chave" && resto[0] === null))!;
+    expect(consulta.filtros).toEqual(expect.arrayContaining([["household_id", ["h1"]]]));
+    expect(consulta.filtros.some(([coluna]) => coluna === "created_by")).toBe(false);
   });
 
   it("período inválido ou invertido", async () => {

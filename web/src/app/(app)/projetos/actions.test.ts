@@ -340,7 +340,8 @@ describe("modelo de projeto (Fase 2)", () => {
     it("cria na família do contexto e manda o cronograma calculado no servidor", async () => {
       // família e cronograma no formulário são ignorados
       const f = novo({ householdId: "h2", p_household_id: "h2", p_etapas: "[]", p_tarefas: "[]" });
-      expect((await criarProjeto(f)).error).toBeNull();
+      // sucesso leva ao projeto montado (lá está o aviso de quantas etapas e tarefas vieram, com o Desfazer)
+      await expect(criarProjeto(f)).rejects.toThrow(/REDIRECT \/projetos\//);
       expect(estado.chamadas).toHaveLength(1);
       expect(estado.chamadas[0]).toMatchObject({
         tabela: "projetos",

@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
 import { ehUuid } from "@/lib/form";
 import { categoriaDoMercado } from "@/lib/compras";
-import { categoriaServeTipo, sugestoesDeCategoria, sugestoesDeTexto } from "@/lib/lancamentos";
+import { categoriaServeTipo, sugestoesDeCategoria, sugestoesDeTexto, ultimosValoresPorDescricao } from "@/lib/lancamentos";
 import { LancamentoForm, type ContaOpcao, type ProjetoOpcao } from "@/components/lancamentos/LancamentoForm";
 import { criarLancamento } from "../actions";
 import type { Categoria, FormaPagamento, Lancamento } from "@/lib/supabase/types";
@@ -51,14 +51,14 @@ export default async function NovoLancamentoPage({
         .eq("arquivada", false)
         .order("nome")
         .returns<ContaOpcao[]>(),
-      // Base das sugestões de conta, fornecedor (datalist) e categoria (atalhos).
+      // Base das sugestões de fornecedor (datalist), categoria (atalhos) e último preço pago.
       supabase
         .from("lancamentos")
-        .select("conta, fornecedor, descricao, categoria_id, tipo")
+        .select("fornecedor, descricao, categoria_id, tipo, valor")
         .eq("household_id", ctx.householdId)
         .order("created_at", { ascending: false })
         .limit(500)
-        .returns<Pick<Lancamento, "conta" | "fornecedor" | "descricao" | "categoria_id" | "tipo">[]>(),
+        .returns<Pick<Lancamento, "fornecedor" | "descricao" | "categoria_id" | "tipo" | "valor">[]>(),
     ]);
 
   // "Repetir": ?copiar=<id> preenche o formulário com um lançamento da família (só uuid vai à consulta).
@@ -103,9 +103,9 @@ export default async function NovoLancamentoPage({
       members={ctx.members}
       meuMembroId={ctx.memberId}
       familia={ctx.householdName}
-      sugestoesConta={sugestoesDeTexto((recentes ?? []).map((l) => l.conta))}
       sugestoesFornecedor={sugestoesDeTexto((recentes ?? []).map((l) => l.fornecedor))}
       sugestoesCategoria={sugestoesDeCategoria(recentes ?? [])}
+      ultimosValores={ultimosValoresPorDescricao(recentes ?? [])}
       action={criarLancamento}
       modelo={modelo ?? undefined}
       inicial={inicial}

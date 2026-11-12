@@ -17,6 +17,13 @@ const TABELA: Record<string, string> = {
   formas_pagamento: "forma de pagamento",
   household_members: "membro da família",
   acertos: "acerto",
+  products_catalog: "produto do catálogo",
+  pantry_items: "item da despensa",
+  home_inventory: "item da casa",
+  chore_schedules: "rotina doméstica",
+  couple_events: "evento do casal",
+  date_ideas: "ideia de programa",
+  wedding_guests: "convidado do casamento",
 };
 
 const ACAO: Record<Auditoria["acao"], string> = { INSERT: "Criou", UPDATE: "Alterou", DELETE: "Excluiu" };
@@ -57,10 +64,39 @@ const CAMPO: Record<string, string> = {
   dia_vencimento: "dia do vencimento",
   pago_por: "quem pagou",
   parte_pct: "parte na divisão",
+  name: "nome",
+  title: "título",
+  quantity: "quantidade",
+  min_quantity: "estoque mínimo",
+  unit: "unidade",
+  last_paid_price: "último preço",
+  last_market_name: "último mercado",
+  room: "cômodo",
+  kind: "tipo",
+  price: "preço",
+  every_days: "intervalo (dias)",
+  assigned_member_id: "responsável",
+  next_due_on: "próxima data",
+  starts_on: "data",
+  done_on: "concluído em",
+  invoice_path: "nota fiscal",
+  purchased_on: "comprado em",
+  warranty_until: "garantia até",
+  last_done_on: "última vez feito",
+  expires_on: "validade",
+  barcode_ean: "código de barras",
+  notes: "observação",
+  url: "link",
+  group_name: "grupo/família",
+  side: "origem",
+  adults: "adultos",
+  children: "crianças",
+  dietary_notes: "restrições/mesa",
+  meta_id: "meta",
 };
 
 // Campos em que o valor não ajuda (é um caminho) ou precisa de tradução.
-const SEM_VALOR = new Set(["anexo_path"]);
+const SEM_VALOR = new Set(["anexo_path", "invoice_path"]);
 const VALOR_RESP: Record<string, string> = { casal: "casal", member: "individual" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

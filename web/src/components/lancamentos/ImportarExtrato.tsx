@@ -21,9 +21,11 @@ import {
 } from "@/lib/importar";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { ConfirmButton } from "@/components/ConfirmButton";
+import { chamarAction } from "@/lib/chamar-action";
+import { extratoDoMes } from "@/lib/periodo";
 import { Chips } from "./Chips";
 import { LinhaDaPrevia } from "./LinhaDaPrevia";
-import { chavesJaImportadas, desfazerImportacao, importarLancamentos } from "@/app/(app)/lancamentos/importar-actions";
+import { chavesJaImportadas, desfazerImportacao, importarLancamentos, type LancamentoManual } from "@/app/(app)/lancamentos/importar-actions";
 
 interface Props {
   categorias: Categoria[];
@@ -37,6 +39,9 @@ const TAMANHO_MAXIMO = 5 * 1024 * 1024; // 5 MB: um extrato de texto é bem meno
 
 type Responsavel = "eu" | "casal";
 
+// Identifica um lançamento por data, centavos e tipo: o que o banco informa e o que se digita à mão têm em comum.
+const chaveManual = (l: Pick<LancamentoManual, "data" | "valor" | "tipo">) => `${l.data}|${Math.round(l.valor * 100)}|${l.tipo}`;
+
 // Importar extrato: escolhe o arquivo, confere a prévia (categoria sugerida pelo histórico, o que já foi
 // importado vem desmarcado) e grava de uma vez. "Desfazer importação" apaga só aquele lote.
 export function ImportarExtrato({ categorias, formasPagamento, sugestoes, disponivel }: Props) {
@@ -47,6 +52,9 @@ export function ImportarExtrato({ categorias, formasPagamento, sugestoes, dispon
   const [lidas, setLidas] = useState<LinhaImportada[]>([]);
   const [avisos, setAvisos] = useState<string[]>([]);
   const [jaExistem, setJaExistem] = useState<Set<string>>(new Set());
+  // Lançamentos digitados à mão no período: a linha igual vem desmarcada (possível duplicata) até a pessoa marcar.
+  const [manuais, setManuais] = useState<Set<string>>(new Set());
+  const [confirmadas, setConfirmadas] = useState<Set<string>>(new Set());
   const [inverter, setInverter] = useState(false);
   const [desmarcadas, setDesmarcadas] = useState<Set<string>>(new Set());
   const [escolhidas, setEscolhidas] = useState<Record<string, string>>({}); // chave → categoria escolhida à mão
@@ -54,6 +62,8 @@ export function ImportarExtrato({ categorias, formasPagamento, sugestoes, dispon
   const [resp, setResp] = useState<Responsavel>("eu");
   const [erro, setErro] = useState<string | null>(null);
   const [resultado, setResultado] = useState<ResultadoImportacao | null>(null);
+  // O Extrato do mês do arquivo (a prévia some ao importar, então guarda antes).
+  const [extratoDoImportado, setExtratoDoImportado] = useState("/lancamentos");
   const [desfeitas, setDesfeitas] = useState<number | null>(null);
 
   const linhas = useMemo(() => (inverter ? inverterTipos(lidas) : lidas), [inverter, lidas]);
@@ -82,7 +92,10 @@ export function ImportarExtrato({ categorias, formasPagamento, sugestoes, dispon
     return { id: categoriaPadrao.generica(l.tipo), sugerida: false };
   }
 
-  const selecionadas = linhas.filter((l) => !jaExistem.has(l.chave) && !desmarcadas.has(l.chave));
+  const possivelDuplicata = (l: LinhaImportada) => !jaExistem.has(l.chave) && manuais.has(chaveManual(l));
+  const marcadaNaPrevia = (l: LinhaImportada) =>
+    !jaExistem.has(l.chave) && !desmarcadas.has(l.chave) && (!possivelDuplicata(l) || confirmadas.has(l.chave));
+  const selecionadas = linhas.filter(marcadaNaPrevia);
   const resumo = resumirLinhas(selecionadas);
   const semCategoria = selecionadas.some((l) => !categoriaDe(l).id);
 
@@ -91,6 +104,8 @@ export function ImportarExtrato({ categorias, formasPagamento, sugestoes, dispon
     setLidas([]);
     setAvisos([]);
     setJaExistem(new Set());
+    setManuais(new Set());
+    setConfirmadas(new Set());
     setInverter(false);
     setDesmarcadas(new Set());
     setEscolhidas({});
@@ -114,22 +129,29 @@ export function ImportarExtrato({ categorias, formasPagamento, sugestoes, dispon
       setAvisos(leitura.avisos);
       if (leitura.linhas.length === 0) return;
       const datas = leitura.linhas.map((l) => l.data).sort();
-      const { error, chaves } = await chavesJaImportadas(datas[0], datas[datas.length - 1]);
-      if (error) setErro(error);
-      else setJaExistem(new Set(chaves));
+      const r = await chamarAction(() => chavesJaImportadas(datas[0], datas[datas.length - 1]));
+      if (r.error) setErro(r.error);
+      else if ("chaves" in r) {
+        setJaExistem(new Set(r.chaves));
+        setManuais(new Set(r.manuais.map(chaveManual)));
+      }
     });
   }
 
   function importar() {
     setErro(null);
     startTransition(async () => {
-      const r = await importarLancamentos({
-        linhas: selecionadas.map((l) => ({ ...l, categoriaId: categoriaDe(l).id })),
-        formaPagamentoId: formaId,
-        respType: resp,
-      });
+      const r = await chamarAction(() =>
+        importarLancamentos({
+          linhas: selecionadas.map((l) => ({ ...l, categoriaId: categoriaDe(l).id })),
+          formaPagamentoId: formaId,
+          respType: resp,
+        }),
+      );
       if (r.error) setErro(r.error);
-      if (!r.error || r.importId) {
+      // Sem rede a prévia fica na tela; importar de novo é seguro (o que já entrou é reconhecido pela chave).
+      if ("importId" in r && (!r.error || r.importId)) {
+        setExtratoDoImportado(extratoDoMes(resumo.de ?? ""));
         setResultado(r);
         setLidas([]);
       }
@@ -139,9 +161,9 @@ export function ImportarExtrato({ categorias, formasPagamento, sugestoes, dispon
   function desfazer() {
     if (!resultado?.importId) return;
     startTransition(async () => {
-      const r = await desfazerImportacao(resultado.importId!);
+      const r = await chamarAction(() => desfazerImportacao(resultado.importId!));
       if (r.error) setErro(r.error);
-      else setDesfeitas(r.removidos ?? 0);
+      else setDesfeitas("removidos" in r ? (r.removidos ?? 0) : 0);
     });
   }
 
@@ -166,7 +188,7 @@ export function ImportarExtrato({ categorias, formasPagamento, sugestoes, dispon
               </p>
             )}
             <div className="row-actions">
-              <Link href="/lancamentos" className="row-action-btn pago">
+              <Link href={extratoDoImportado} className="row-action-btn pago">
                 Ver no Extrato
               </Link>
               {resultado.importId && (
@@ -285,18 +307,21 @@ export function ImportarExtrato({ categorias, formasPagamento, sugestoes, dispon
                   key={l.chave}
                   linha={l}
                   existe={existe}
-                  marcada={!existe && !desmarcadas.has(l.chave)}
+                  marcada={marcadaNaPrevia(l)}
+                  possivelDuplicata={possivelDuplicata(l)}
                   categoriaId={id}
                   sugerida={sugerida}
                   opcoes={categoriaPadrao.serve(l.tipo)}
-                  onMarcar={(marcada) =>
-                    setDesmarcadas((atual) => {
+                  onMarcar={(marcada) => {
+                    const alterar = (atual: Set<string>, incluir: boolean) => {
                       const novo = new Set(atual);
-                      if (marcada) novo.delete(l.chave);
-                      else novo.add(l.chave);
+                      if (incluir) novo.add(l.chave);
+                      else novo.delete(l.chave);
                       return novo;
-                    })
-                  }
+                    };
+                    setDesmarcadas((atual) => alterar(atual, !marcada));
+                    setConfirmadas((atual) => alterar(atual, marcada));
+                  }}
                   onCategoria={(categoria) => setEscolhidas((atual) => ({ ...atual, [l.chave]: categoria }))}
                 />
               );

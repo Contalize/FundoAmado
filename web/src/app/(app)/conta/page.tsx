@@ -34,6 +34,9 @@ export default async function ContaPage() {
         <Link href="/convites" className="link-linha">
           Família e convites <ChevronRight size={18} aria-hidden />
         </Link>
+        <Link href="/conta/regime" className="link-linha">
+          Regime de bens e divisão familiar <ChevronRight size={18} aria-hidden />
+        </Link>
         <Link href="/conta/contas" className="link-linha">
           Contas e saldos <ChevronRight size={18} aria-hidden />
         </Link>

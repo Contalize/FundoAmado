@@ -18,7 +18,11 @@ export async function aceitarTermos(_prev: ActionResult, formData: FormData): Pr
   if (error) return { error: "Não foi possível registrar o aceite. Tente de novo." };
   // O proxy lê o aceite do token: sem renovar, o token antigo (sem o aceite) traria a pessoa de volta para cá.
   const { error: erroRenovar } = await supabase.auth.refreshSession();
-  if (erroRenovar) return { error: "Aceite registrado, mas a sessão não renovou. Entre de novo." };
+  // Recusada = sessão já encerrada no Supabase: sem sair, a pessoa ficaria presa aqui (ver salvarModulos).
+  if (erroRenovar) {
+    await supabase.auth.signOut({ scope: "local" });
+    redirect("/login");
+  }
 
   redirect("/dashboard");
 }

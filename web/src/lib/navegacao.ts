@@ -11,3 +11,14 @@ export function periodoDaUrl(mes: string | null, ano: string | null): { mes: num
   const a = Number(ano);
   return m >= 1 && m <= 12 && a >= 2000 && a <= 2100 ? { mes: m, ano: a } : null;
 }
+
+// Para onde "Salvar" volta depois de editar um lançamento aberto a partir de outra tela (?voltar=). Lista FECHADA de
+// destinos do próprio app: nada de URL livre, então não há redirecionamento aberto ("//evil.com", "https:", "\evil"
+// e quebras de linha não casam). Query só com mes, ano e aba.
+const PAR = "(mes|ano|aba)=[a-z0-9_-]{1,20}";
+const UUID = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
+const DESTINO = new RegExp(`^/(dashboard|lancamentos/divisao|projetos/${UUID})([?]${PAR}(&${PAR}){0,2})?$`);
+
+export function caminhoDeVolta(bruto: unknown): string | null {
+  return typeof bruto === "string" && DESTINO.test(bruto) ? bruto : null;
+}

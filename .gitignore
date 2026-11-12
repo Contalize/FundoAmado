@@ -73,6 +73,13 @@ skills-lock.json
 # coverage / testes
 coverage/
 
+# Supabase CLI local (quando rodado na raiz em vez de web/)
+/supabase/
+
+# Arquivos temporários/rascunhos de editor
+Untitled-*.md
+*.tmp
+
 # OS
 .DS_Store
 Thumbs.db

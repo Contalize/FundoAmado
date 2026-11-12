@@ -38,6 +38,7 @@ export interface ResultadoDivisao {
   acertosDoMes: AcertoDivisao[];
   saldo: Record<string, number>; // acumulado até o fim do mês: Σ(pagou − parte) + acertos dados − acertos recebidos
   sugestao: { de: string; para: string; valor: number } | null;
+  sugestoes?: { de: string; para: string; valor: number }[];
   equilibrado: boolean; // saldo de todos = 0
 }
 
@@ -162,4 +163,57 @@ export function calcularDivisao({
     sugestao,
     equilibrado: saldo.every((s) => s === 0),
   };
+}
+
+// Algoritmo guloso de mínimo de transferências (para casal, trisal ou N membros): casa quem mais deve com quem
+// mais tem a receber até zerar os saldos em no máximo N-1 transferências.
+export function sugerirAcertosGrupo(
+  membros: { id: string }[],
+  saldoPorId: Record<string, number>,
+): { de: string; para: string; valor: number }[] {
+  const devedores = membros
+    .map((m) => ({ id: m.id, c: centavos(-(saldoPorId[m.id] ?? 0)) }))
+    .filter((x) => x.c > 0)
+    .sort((a, b) => b.c - a.c);
+  const credores = membros
+    .map((m) => ({ id: m.id, c: centavos(saldoPorId[m.id] ?? 0) }))
+    .filter((x) => x.c > 0)
+    .sort((a, b) => b.c - a.c);
+
+  const acertos: { de: string; para: string; valor: number }[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < devedores.length && j < credores.length) {
+    const v = Math.min(devedores[i].c, credores[j].c);
+    if (v > 0) {
+      acertos.push({ de: devedores[i].id, para: credores[j].id, valor: emReais(v) });
+    }
+    devedores[i].c -= v;
+    credores[j].c -= v;
+    if (devedores[i].c === 0) i++;
+    if (credores[j].c === 0) j++;
+  }
+  return acertos;
+}
+
+const CATEGORIA_LAZER_PRIVADO = /restaurante|bar\b|lazer|roupa|presente|pessoal|amigo|ifood|delivery|balada|cinema|jogo/i;
+
+// Gastos individuais (só seus) do mês em categorias estruturais onde a casa também tem gasto (ex.: água, luz,
+// condomínio): o "De quem é" que abre em "eu" e foi esquecido some da divisão sem aviso. Exclui categorias de
+// lazer/restaurante quando `nomePorCategoria` é informado, pois jantar com amigos não entra no rateio da casa.
+export function gastosSeusComCaraDeCasal(
+  seus: { categoria_id: string | null; valor: number }[],
+  categoriasDaCasa: Set<string>,
+  nomePorCategoria?: Map<string, string>,
+): { qtd: number; total: number } {
+  const alvo = seus.filter((l) => {
+    if (l.categoria_id === null || !categoriasDaCasa.has(l.categoria_id)) return false;
+    if (nomePorCategoria) {
+      const nome = nomePorCategoria.get(l.categoria_id) ?? "";
+      if (CATEGORIA_LAZER_PRIVADO.test(nome)) return false;
+    }
+    return true;
+  });
+  const centavos = alvo.reduce((soma, l) => soma + Math.round(l.valor * 100), 0);
+  return { qtd: alvo.length, total: centavos / 100 };
 }

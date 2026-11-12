@@ -1,0 +1,128 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { falha, OK, type ActionResult } from "@/lib/actions";
+import { msgErro } from "@/lib/erros";
+import { getHouseholdContext } from "@/lib/household";
+import {
+  categoriaServeTipo,
+  interpretarTextoLivre,
+  normalizarDescricao,
+  sugestoesDeCategoria,
+} from "@/lib/lancamentos";
+import { hojeSP } from "@/lib/periodo";
+import { createClient } from "@/lib/supabase/server";
+import type { Categoria, FormaPagamento, Lancamento, TipoLancamento } from "@/lib/supabase/types";
+
+export interface ResultadoLancamentoRapido extends ActionResult {
+  id?: string;
+  descricao?: string;
+  valor?: number;
+  categoria?: string;
+}
+
+// Quick Add em linha única ("Padaria 45,90", "Uber 24,50 pix"; com tipo "Receita": "Salário 5000"): interpreta descrição, valor, categoria e forma
+// de pagamento pelo histórico da família, aplica Smart Defaults (hoje, pago por mim, divisão padrão do casal)
+// e grava em 1 toque, devolvendo o ID para o botão "Desfazer" no Toast.
+export async function lancarGastoRapidoTextoLivre(
+  entradaBruta: string,
+  tipoBruto: TipoLancamento = "Despesa",
+): Promise<ResultadoLancamentoRapido> {
+  const tipo: TipoLancamento = tipoBruto === "Receita" ? "Receita" : "Despesa";
+  const ctx = await getHouseholdContext();
+  if (!ctx) return falha("Sessão inválida.");
+  const entrada = entradaBruta.trim();
+  if (!entrada) return falha("Digite a descrição e o valor (ex.: Padaria 45,90).");
+
+  const supabase = await createClient();
+  const [{ data: categorias }, { data: formas }, { data: recentes }] = await Promise.all([
+    supabase
+      .from("categorias")
+      .select("id, household_id, nome, nivel1, nivel2")
+      .eq("household_id", ctx.householdId)
+      .returns<Categoria[]>(),
+    supabase
+      .from("formas_pagamento")
+      .select("id, household_id, nome")
+      .eq("household_id", ctx.householdId)
+      .order("nome")
+      .returns<FormaPagamento[]>(),
+    supabase
+      .from("lancamentos")
+      .select("descricao, categoria_id, forma_pagamento_id, tipo, valor")
+      .eq("household_id", ctx.householdId)
+      .order("created_at", { ascending: false })
+      .limit(300)
+      .returns<Pick<Lancamento, "descricao" | "categoria_id" | "forma_pagamento_id" | "tipo" | "valor">[]>(),
+  ]);
+
+  const catsDoTipo = (categorias ?? []).filter((c) => categoriaServeTipo(c.nivel1, tipo));
+  const listaFormas = formas ?? [];
+  if (catsDoTipo.length === 0 || listaFormas.length === 0) {
+    return falha("Cadastre ao menos uma categoria e forma de pagamento.");
+  }
+
+  const sugestoes = sugestoesDeCategoria(recentes ?? []);
+  const interpretado = interpretarTextoLivre(entrada, {
+    formas: listaFormas,
+    categorias: catsDoTipo,
+    porDescricao: sugestoes.porDescricao,
+    tipo,
+  });
+
+  const descricao = interpretado.descricao || "Gasto rápido";
+  const descChave = normalizarDescricao(descricao);
+  const ultimoMesmaDesc = (recentes ?? []).find(
+    (l) => l.tipo === tipo && normalizarDescricao(l.descricao) === descChave,
+  );
+
+  // Se não digitou valor mas o item já existe no histórico (ex.: "Luz"), sugere o último valor pago.
+  const valor = interpretado.valor ?? ultimoMesmaDesc?.valor ?? null;
+  if (!valor || valor <= 0) {
+    return falha("Inclua o valor no texto (ex.: Padaria 45,90).");
+  }
+
+  const categoriaId =
+    interpretado.categoriaId ??
+    sugestoes.frequentes[tipo].find((id) => catsDoTipo.some((c) => c.id === id)) ??
+    catsDoTipo[0].id;
+
+  const formaPagamentoId =
+    interpretado.formaPagamentoId ??
+    (ultimoMesmaDesc && listaFormas.some((f) => f.id === ultimoMesmaDesc.forma_pagamento_id)
+      ? ultimoMesmaDesc.forma_pagamento_id
+      : undefined) ??
+    listaFormas.find((f) => normalizarDescricao(f.nome).includes("pix"))?.id ??
+    listaFormas[0].id;
+
+  const hoje = hojeSP();
+  // Despesa em casal nasce dividida 50/50, paga por quem lançou; receita nasce de quem lançou (como no formulário).
+  const emCasal = tipo === "Despesa" && ctx.members.length > 1;
+
+  const { data: inserido, error } = await supabase
+    .from("lancamentos")
+    .insert({
+      household_id: ctx.householdId,
+      data: hoje,
+      data_pagamento: hoje,
+      descricao: descricao.slice(0, 200),
+      categoria_id: categoriaId,
+      forma_pagamento_id: formaPagamentoId,
+      tipo,
+      resp_type: emCasal ? "casal" : "member",
+      resp_member_id: emCasal ? null : ctx.memberId,
+      split_pct: emCasal ? 50 : null,
+      pago_por: emCasal ? ctx.memberId : null,
+      valor,
+      status_pagamento: "Pago",
+      created_by: ctx.userId,
+    })
+    .select("id")
+    .single<{ id: string }>();
+
+  if (error || !inserido) return falha(msgErro(error, "Não foi possível salvar o lançamento rápido."));
+
+  revalidatePath("/dashboard");
+  revalidatePath("/lancamentos");
+  return { ...OK, id: inserido.id, descricao, valor, categoria: catsDoTipo.find((c) => c.id === categoriaId)?.nome };
+}

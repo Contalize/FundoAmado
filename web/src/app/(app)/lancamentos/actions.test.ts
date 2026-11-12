@@ -20,7 +20,12 @@ const estado = vi.hoisted(() => ({
 
 vi.mock("@/lib/household", () => ({ getHouseholdContext: async () => estado.ctx }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
-vi.mock("next/navigation", () => ({ redirect: () => {} }));
+const redirecionados = vi.hoisted(() => [] as string[]);
+vi.mock("next/navigation", () => ({
+  redirect: (url: string) => {
+    redirecionados.push(url);
+  },
+}));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     storage: {
@@ -107,6 +112,11 @@ beforeEach(() => {
 });
 
 describe("excluirLancamento", () => {
+  it("devolve o id do registro de exclusão da auditoria, para o Desfazer", async () => {
+    estado.leituras.auditoria = { id: 42 };
+    expect(await excluirLancamento(ID)).toEqual({ error: null, auditoriaId: 42 });
+  });
+
   it("lançamento de fixo: lembra o pulo do mês ANTES de excluir (Extrato e Início se comportam igual)", async () => {
     expect(await excluirLancamento(ID)).toEqual({ error: null });
     expect(estado.eventos).toEqual(["pulo", "excluir"]);
@@ -242,27 +252,43 @@ describe("criarLancamento e editarLancamento: quem pagou", () => {
   });
 
   it("editar sem o campo não mexe no pagador gravado", async () => {
-    await editarLancamento(ID, { error: null }, form());
+    await editarLancamento(ID, undefined, { error: null }, form());
     expect(estado.gravados[0]).toMatchObject({ tabela: "lancamentos", op: "update" });
     expect(gravado()).not.toHaveProperty("pago_por");
   });
 
   it("editar trocando o pagador, ou tirando", async () => {
-    await editarLancamento(ID, { error: null }, form({ pago_por: "m2" }));
+    await editarLancamento(ID, undefined, { error: null }, form({ pago_por: "m2" }));
     expect(gravado()).toMatchObject({ pago_por: "m2" });
 
     estado.gravados = [];
-    await editarLancamento(ID, { error: null }, form({ pago_por: "" }));
+    await editarLancamento(ID, undefined, { error: null }, form({ pago_por: "" }));
     expect(gravado()).toMatchObject({ pago_por: null });
   });
 
   it("editar para individual tira o pagador, mesmo sem o campo (o banco exige)", async () => {
-    await editarLancamento(ID, { error: null }, form({ respType: "member" }));
+    await editarLancamento(ID, undefined, { error: null }, form({ respType: "member" }));
     expect(gravado()).toMatchObject({ resp_type: "member", pago_por: null });
   });
 
+  const MES_ANO = new RegExp("^/lancamentos[?]mes=[0-9]{1,2}&ano=[0-9]{4}$");
+
+  it("editar volta para onde foi aberto (Divisão, Início, projeto) e ignora destino fora da lista", async () => {
+    redirecionados.length = 0;
+    await editarLancamento(ID, "/lancamentos/divisao?mes=11&ano=2026", { error: null }, form());
+    await editarLancamento(ID, "https://evil.com", { error: null }, form());
+    await editarLancamento(ID, "//evil.com", { error: null }, form());
+    await editarLancamento(ID, undefined, { error: null }, form());
+    expect(redirecionados).toEqual([
+      "/lancamentos/divisao?mes=11&ano=2026",
+      expect.stringMatching(MES_ANO),
+      expect.stringMatching(MES_ANO),
+      expect.stringMatching(MES_ANO),
+    ]);
+  });
+
   it("editar com pagador de fora da família: falha sem gravar", async () => {
-    const r = await editarLancamento(ID, { error: null }, form({ pago_por: "m9" }));
+    const r = await editarLancamento(ID, undefined, { error: null }, form({ pago_por: "m9" }));
     expect(r.error).toBe("Quem pagou não é da família.");
     expect(estado.gravados).toEqual([]);
   });

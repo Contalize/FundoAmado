@@ -3,6 +3,7 @@
 > **O que é:** a arquitetura de navegação do app inteiro (o menu como espinha), o inventário de telas
 > (o que cada uma contém e o que muda), as regras de comportamento e o sistema visual. Complementa
 > `VISAO_PRODUTO.md` (intenção, pesquisa, módulos) e `PLANO_PROFISSIONALIZACAO.md` (qualidade técnica).
+> A régua de revisão de tela pelas 18 Leis de UX, com fontes e crítica, está em `LEIS_UX.md`.
 > Criado em 08/10/2026 a pedido do Afonso: *"pensar o menu como o uso da aplicação por completo — um app
 > profissional, e ir além"*.
 >

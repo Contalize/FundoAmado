@@ -4,18 +4,23 @@ import {
   agruparPorSecao,
   categoriaDoMercado,
   ehSecao,
+  extrairUnidadeItem,
+  interpretarItemCompra,
   itensAcabando,
   itensFrequentes,
+  multiplicadorQuantidade,
   normalizar,
   precoValido,
   SECOES,
   separarItens,
   situacaoDoMercado,
   somarPrecos,
+  subtotalItens,
   sugerirSecao,
   totalSeTodosComPreco,
   ultimaCompra,
   ultimoPreco,
+  variacaoPreco,
   type ItemDeHistorico,
 } from "./compras";
 
@@ -46,6 +51,35 @@ describe("separarItens", () => {
 
   it("texto vazio não vira item", () => {
     expect(separarItens("  , ;\n ")).toEqual([]);
+  });
+});
+
+describe("interpretarItemCompra (Quick Add linguagem natural)", () => {
+  it("extrai quantidade, nome, preço e seção de '2 Leite Integral 5,90'", () => {
+    expect(interpretarItemCompra("2 Leite Integral 5,90")).toEqual({
+      nome: "Leite Integral",
+      quantidade: "2",
+      preco: 5.9,
+      secao: "Frios e laticínios",
+    });
+  });
+
+  it("extrai quantidade com unidade de '3kg Frango'", () => {
+    expect(interpretarItemCompra("3kg Frango")).toEqual({
+      nome: "Frango",
+      quantidade: "3 kg",
+      preco: null,
+      secao: "Açougue e peixes",
+    });
+  });
+
+  it("extrai preço com R$ sem quantidade em 'Café R$ 18,90'", () => {
+    expect(interpretarItemCompra("Café R$ 18,90")).toEqual({
+      nome: "Café",
+      quantidade: null,
+      preco: 18.9,
+      secao: "Mercearia",
+    });
   });
 });
 
@@ -106,6 +140,25 @@ describe("preço por item", () => {
     expect(somarPrecos([])).toBe(0);
   });
 
+  it("multiplicadorQuantidade e subtotalItens multiplicam quantidade numérica pelo preço unitário", () => {
+    expect(multiplicadorQuantidade(null)).toBe(1);
+    expect(multiplicadorQuantidade("3 un")).toBe(3);
+    expect(multiplicadorQuantidade("1,5 kg")).toBe(1.5);
+    expect(multiplicadorQuantidade("pacote")).toBe(1);
+    expect(extrairUnidadeItem("3 kg")).toBe("kg");
+    expect(extrairUnidadeItem("2")).toBe("un");
+    expect(extrairUnidadeItem(null)).toBe("un");
+    expect(extrairUnidadeItem("pacote")).toBe("pacote");
+    expect(
+      subtotalItens([
+        { preco: 10, quantidade: "2 un" },
+        { preco: 5.5, quantidade: null },
+        { preco: 20, quantidade: "1,5 kg" },
+        { preco: null, quantidade: "4" },
+      ]),
+    ).toBe(55.5);
+  });
+
   it("totalSeTodosComPreco: nada de total parcial", () => {
     expect(totalSeTodosComPreco([{ preco: 5 }, { preco: 2.5 }])).toBe(7.5);
     expect(totalSeTodosComPreco([{ preco: 5 }, { preco: null }])).toBeNull();
@@ -123,6 +176,13 @@ describe("preço por item", () => {
     expect(ultimoPreco(historico, "Café")).toBe(18.9);
     expect(ultimoPreco(historico, "Arroz")).toBeNull();
     expect(ultimoPreco([], "Café")).toBeNull();
+  });
+
+  it("variacaoPreco: detecta inflação >= 15% na gôndola e desconto <= -5%", () => {
+    expect(variacaoPreco(23, 20)).toEqual({ diffPct: 15, subiuMuito: true, maisBarato: false });
+    expect(variacaoPreco(18, 20)).toEqual({ diffPct: -10, subiuMuito: false, maisBarato: true });
+    expect(variacaoPreco(20, 20)).toBeNull();
+    expect(variacaoPreco(null, 20)).toBeNull();
   });
 });
 

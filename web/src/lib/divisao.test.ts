@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { calcularDivisao, type AcertoDivisao, type DespesaDivisao, type MembroDivisao } from "./divisao";
+import {
+  calcularDivisao,
+  gastosSeusComCaraDeCasal,
+  sugerirAcertosGrupo,
+  type AcertoDivisao,
+  type DespesaDivisao,
+  type MembroDivisao,
+} from "./divisao";
 
 const afonso: MembroDivisao = { id: "a", nome: "Afonso", partePct: null };
 const mariana: MembroDivisao = { id: "m", nome: "Mariana", partePct: null };
@@ -216,5 +223,49 @@ describe("calcularDivisao — leitura", () => {
     expect(umCentavo.saldo).toEqual({ a: -0.01, m: 0.01 });
     expect(umCentavo.equilibrado).toBe(false);
     expect(umCentavo.sugestao).toEqual({ de: "a", para: "m", valor: 0.01 });
+  });
+});
+
+describe("gastosSeusComCaraDeCasal", () => {
+  const casa = new Set(["mercado", "luz"]);
+
+  it("conta só os gastos seus em categorias onde a casa também gasta, somando em centavos", () => {
+    const seus = [
+      { categoria_id: "mercado", valor: 10.1 },
+      { categoria_id: "mercado", valor: 20.2 },
+      { categoria_id: "academia", valor: 99 },
+      { categoria_id: null, valor: 5 },
+    ];
+    expect(gastosSeusComCaraDeCasal(seus, casa)).toEqual({ qtd: 2, total: 30.3 });
+  });
+
+  it("nada em comum: zero", () => {
+    expect(gastosSeusComCaraDeCasal([{ categoria_id: "academia", valor: 50 }], casa)).toEqual({ qtd: 0, total: 0 });
+    expect(gastosSeusComCaraDeCasal([], casa)).toEqual({ qtd: 0, total: 0 });
+  });
+
+  it("ignora restaurante/lazer privado com amigos mesmo se a casa já usou a categoria", () => {
+    const casaComRest = new Set(["agua", "rest"]);
+    const nomes = new Map([
+      ["agua", "Conta de Água"],
+      ["rest", "Restaurante e Bar"],
+    ]);
+    const seus = [
+      { categoria_id: "agua", valor: 120 },
+      { categoria_id: "rest", valor: 185 }, // jantar com amigos não entra no rateio
+    ];
+    expect(gastosSeusComCaraDeCasal(seus, casaComRest, nomes)).toEqual({ qtd: 1, total: 120 });
+  });
+});
+
+describe("sugerirAcertosGrupo — casal, trisal e grupos", () => {
+  it("calcula acertos mínimos para trisal (3 pessoas)", () => {
+    const tereza: MembroDivisao = { id: "t", nome: "Tereza", partePct: null };
+    const r = calcular({ membros: [afonso, mariana, tereza], despesas: [despesa(300, "a")] });
+    const acertos = sugerirAcertosGrupo([afonso, mariana, tereza], r.saldo);
+    expect(acertos).toEqual([
+      { de: "m", para: "a", valor: 100 },
+      { de: "t", para: "a", valor: 100 },
+    ]);
   });
 });

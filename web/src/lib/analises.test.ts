@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { analisar, mesesDaSerie, serieDaCategoria, serieMensal } from "./analises";
+import {
+  analisar,
+  filtrarPorVisao,
+  historicoTresBaldesAnual,
+  mesesDaSerie,
+  resumirJornadaMes,
+  serieDaCategoria,
+  serieMensal,
+} from "./analises";
 
 describe("mesesDaSerie", () => {
   it("devolve os n meses terminando no atual, do mais antigo ao mais novo", () => {
@@ -172,5 +180,93 @@ describe("analisar: mês em andamento compara no mesmo período", () => {
 
   it("o total do mês continua sendo o do mês inteiro", () => {
     expect(analisar(lancamentos, 10, 2026, 9).atual.despesa).toBe(1050);
+  });
+});
+
+describe("filtrarPorVisao e resumirJornadaMes", () => {
+  const itens = [
+    { data: "2026-10-05", valor: 200, tipo: "Despesa", categoria_id: "agua", descricao: "Conta de água", resp_type: "casal", split_pct: 60 },
+    { data: "2026-10-10", valor: 150, tipo: "Despesa", categoria_id: "rest", descricao: "Jantar com amigos", resp_type: "member", resp_member_id: "m1" },
+    { data: "2026-10-12", valor: 800, tipo: "Despesa", categoria_id: "merc", descricao: "Supermercado", resp_type: "casal", split_pct: 50 },
+    { data: "2026-10-15", valor: 1200, tipo: "Despesa", categoria_id: "viag", descricao: "Passagens viagem", resp_type: "casal", projeto_id: "p1" },
+  ];
+
+  it("visão 'casa' isola somente o rateio compartilhado (sem jantar com amigos)", () => {
+    const casa = filtrarPorVisao(itens, "casa", { memberId: "m1", primeiroMemberId: "m1", totalMembros: 2 });
+    expect(casa.map((i) => i.descricao)).toEqual(["Conta de água", "Supermercado", "Passagens viagem"]);
+  });
+
+  it("visão 'privado' mostra só gastos individuais da pessoa", () => {
+    const priv = filtrarPorVisao(itens, "privado", { memberId: "m1", primeiroMemberId: "m1", totalMembros: 2 });
+    expect(priv.map((i) => i.descricao)).toEqual(["Jantar com amigos"]);
+  });
+
+  it("visão 'meu' soma 100% dos individuais + apenas a cota da pessoa no rateio", () => {
+    const meu = filtrarPorVisao(itens, "meu", { memberId: "m1", primeiroMemberId: "m1", totalMembros: 2 });
+    // Água: 60% de 200 = 120; Jantar: 150; Supermercado: 50% de 800 = 400; Viagem: 50% de 1200 = 600
+    expect(meu.map((i) => i.valor)).toEqual([120, 150, 400, 600]);
+  });
+
+  it("resumirJornadaMes separa Moradia, Mercado, Projetos/Viagens e Estilo de Vida", () => {
+    const nomes = new Map([
+      ["agua", "Água e Saneamento"],
+      ["rest", "Restaurante"],
+      ["merc", "Supermercado"],
+      ["viag", "Viagem"],
+    ]);
+    const nivel1 = new Map([
+      ["agua", "Despesa Fixa"],
+      ["rest", "Despesa Variável"],
+      ["merc", "Despesa Variável"],
+      ["viag", "Despesa Variável"],
+    ]);
+    const frentes = resumirJornadaMes(itens, nomes, nivel1);
+    expect(frentes.map((f) => [f.id, f.valor])).toEqual([
+      ["moradia", 200],
+      ["mercado", 800],
+      ["projetos", 1200],
+      ["estilo", 150],
+    ]);
+  });
+});
+
+describe("historicoTresBaldesAnual", () => {
+  const lancamentos = [
+    { data: "2026-09-01", valor: 10000, tipo: "Receita", categoria_id: "sal", descricao: "Salário" },
+    { data: "2026-09-05", valor: 3000, tipo: "Despesa", categoria_id: "alug", descricao: "Aluguel moradia", recorrente_id: "rec1" },
+    { data: "2026-09-10", valor: 2000, tipo: "Despesa", categoria_id: "proj", descricao: "Aporte Casamento", projeto_id: "p1" },
+    { data: "2026-09-15", valor: 2500, tipo: "Despesa", categoria_id: "var", descricao: "Compras e Lazer" },
+
+    { data: "2026-10-01", valor: 10000, tipo: "Receita", categoria_id: "sal", descricao: "Salário" },
+    { data: "2026-10-05", valor: 3000, tipo: "Despesa", categoria_id: "alug", descricao: "Aluguel moradia", recorrente_id: "rec1" },
+    { data: "2026-10-10", valor: 2000, tipo: "Despesa", categoria_id: "proj", descricao: "Aporte Casamento", projeto_id: "p1" },
+    { data: "2026-10-15", valor: 2000, tipo: "Despesa", categoria_id: "var", descricao: "Compras e Lazer" },
+  ];
+
+  it("calcula divisão dos 3 baldes (Fixos, Futuro, Flex) e taxa de poupança", () => {
+    const res = historicoTresBaldesAnual(lancamentos, 10, 2026, 2);
+    expect(res.meses).toHaveLength(2);
+
+    const set26 = res.meses[0];
+    expect(set26.receita).toBe(10000);
+    expect(set26.fixos).toBe(3000);
+    expect(set26.futuro).toBe(2000);
+    expect(set26.flex).toBe(2500);
+    expect(set26.totalDespesas).toBe(7500);
+    expect(set26.sobra).toBe(2500);
+    expect(set26.pctFixos).toBe(30);
+    expect(set26.pctFuturo).toBe(20);
+    expect(set26.pctFlex).toBe(25);
+    expect(set26.taxaPoupancaPct).toBe(25);
+
+    const out26 = res.meses[1];
+    expect(out26.totalDespesas).toBe(7000);
+    expect(out26.sobra).toBe(3000);
+    expect(out26.taxaPoupancaPct).toBe(30);
+
+    expect(res.totalReceitaAno).toBe(20000);
+    expect(res.totalDespesasAno).toBe(14500);
+    expect(res.totalPoupadoAno).toBe(5500);
+    expect(res.mediaTaxaPoupanca).toBe(27.5);
   });
 });

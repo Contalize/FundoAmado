@@ -80,7 +80,7 @@ export default async function ProjetosPage() {
           {p.orcamento_total > 0 && (
             <div style={{ textAlign: "right", flexShrink: 0 }}>
               <div style={{ fontWeight: 800, fontSize: 15 }}>{Math.round((total / p.orcamento_total) * 100)}%</div>
-              <div style={{ fontSize: 11, color: "var(--ink-3)" }}>de {fmtBRL(p.orcamento_total)}</div>
+              <div style={{ fontSize: 12, color: "var(--ink-3)" }}>de {fmtBRL(p.orcamento_total)}</div>
             </div>
           )}
         </div>

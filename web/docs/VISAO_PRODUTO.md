@@ -3,7 +3,7 @@
 > Documento vivo. Registra **a intenção do produto**, **o que a pesquisa encontrou** (com fonte) e **o que
 > vem a seguir**, para que nada disso dependa de memória de conversa. Criado em 08/10/2026 a partir do
 > pedido do Afonso. Plano técnico/fases: `README.md` e `PLANO_PROFISSIONALIZACAO.md` (esta pasta e a
-> anterior). **Navegação, telas e design:** `NAVEGACAO_E_EXPERIENCIA.md` (esta pasta). **Motor, regras e psicologia de uso:** `MOTOR_E_PSICOLOGIA.md`. **Apps de finanças (o que fazem e o que a pesquisa diz):** `PESQUISA_APPS_FINANCAS.md`. Regra de ouro: **fatos têm fonte; decisões e propostas são marcadas como tal.**
+> anterior). **Navegação, telas e design:** `NAVEGACAO_E_EXPERIENCIA.md` (esta pasta). **Motor, regras e psicologia de uso:** `MOTOR_E_PSICOLOGIA.md`. **Apps de finanças (o que fazem e o que a pesquisa diz):** `PESQUISA_APPS_FINANCAS.md`. **As 18 Leis de UX (régua de revisão de tela, com a força da evidência):** `LEIS_UX.md`. Regra de ouro: **fatos têm fonte; decisões e propostas são marcadas como tal.**
 
 ---
 

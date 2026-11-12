@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
 import { ehUuid } from "@/lib/form";
-import { sugestoesDeCategoria, sugestoesDeTexto } from "@/lib/lancamentos";
+import { caminhoDeVolta } from "@/lib/navegacao";
+import { sugestoesDeCategoria, sugestoesDeTexto, ultimosValoresPorDescricao } from "@/lib/lancamentos";
 import { LancamentoForm, type ContaOpcao, type ProjetoOpcao } from "@/components/lancamentos/LancamentoForm";
 import { editarLancamento } from "../../actions";
 import type { Categoria, FormaPagamento, Lancamento } from "@/lib/supabase/types";
@@ -12,10 +13,14 @@ export const metadata: Metadata = { title: "Editar lançamento" };
 
 export default async function EditarLancamentoPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ voltar?: string }>;
 }) {
   const { id } = await params;
+  // Aberto a partir da Divisão, do Início ou de um projeto: "Salvar" volta para lá. A action confere de novo.
+  const voltar = caminhoDeVolta((await searchParams).voltar) ?? undefined;
   if (!ehUuid(id)) notFound();
   const ctx = await exigirHousehold();
 
@@ -61,14 +66,14 @@ export default async function EditarLancamentoPage({
       .eq("household_id", ctx.householdId)
       .order("nome")
       .returns<ContaOpcao[]>(),
-    // Base das sugestões de conta, fornecedor (datalist) e categoria (atalhos).
+    // Base das sugestões de fornecedor (datalist), categoria (atalhos) e último valor pago.
     supabase
       .from("lancamentos")
-      .select("conta, fornecedor, descricao, categoria_id, tipo")
+      .select("fornecedor, descricao, categoria_id, tipo, valor")
       .eq("household_id", ctx.householdId)
       .order("created_at", { ascending: false })
       .limit(500)
-      .returns<Pick<Lancamento, "conta" | "fornecedor" | "descricao" | "categoria_id" | "tipo">[]>(),
+      .returns<Pick<Lancamento, "fornecedor" | "descricao" | "categoria_id" | "tipo" | "valor">[]>(),
   ]);
 
   if (!lancamento) notFound();
@@ -82,10 +87,10 @@ export default async function EditarLancamentoPage({
       members={ctx.members}
       meuMembroId={ctx.memberId}
       familia={ctx.householdName}
-      sugestoesConta={sugestoesDeTexto((recentes ?? []).map((l) => l.conta))}
       sugestoesFornecedor={sugestoesDeTexto((recentes ?? []).map((l) => l.fornecedor))}
       sugestoesCategoria={sugestoesDeCategoria(recentes ?? [])}
-      action={editarLancamento.bind(null, id)}
+      ultimosValores={ultimosValoresPorDescricao(recentes ?? [])}
+      action={editarLancamento.bind(null, id, voltar)}
       lancamento={lancamento}
       submitLabel="Salvar alterações"
       titulo="Editar lançamento"

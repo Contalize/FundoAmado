@@ -25,8 +25,12 @@ import {
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
 import { EscolherCotacao } from "@/components/projetos/EscolherCotacao";
+import { PainelConvidadosCasamento } from "@/components/projetos/PainelConvidadosCasamento";
+import { PainelSimuladorImovel } from "@/components/projetos/PainelSimuladorImovel";
+import { PainelSimuladorViagem } from "@/components/projetos/PainelSimuladorViagem";
 import { PainelDeDecisao } from "@/components/projetos/PainelDeDecisao";
 import { Progresso } from "@/components/projetos/Progresso";
+import { analisarFisicoFinanceiro, resumoConvidados, type ConvidadoGrupo } from "@/lib/convidados";
 import type {
   Categoria,
   FormaPagamento,
@@ -50,12 +54,15 @@ import {
   excluirProjeto,
   prorrogarPrazo,
 } from "../actions";
+import { distribuirOrcamentoAutomatico } from "../convidados-actions";
 
-type Aba = "etapas" | "fornecedores" | "lancamentos";
+type Aba = "etapas" | "fornecedores" | "lancamentos" | "convidados" | "simulador";
 const ABAS: { id: Aba; label: string }[] = [
   { id: "etapas", label: "Etapas" },
   { id: "fornecedores", label: "Fornecedores" },
   { id: "lancamentos", label: "Lançamentos" },
+  { id: "convidados", label: "Convidados" },
+  { id: "simulador", label: "Simulador de Imóvel" },
 ];
 
 type LancamentoLinha = Pick<
@@ -122,6 +129,23 @@ async function tarefasDoProjeto(
   return { tarefas: unwrap(await ler("id, titulo, status, prazo, prioridade, created_at")), com0022: false };
 }
 
+// Convidados do casamento (0025): se a tabela ainda não existir no banco, trata graciosamente sem derrubar a página.
+async function convidadosDoProjeto(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  projetoId: string,
+  householdId: string,
+): Promise<{ disponivel: boolean; grupos: ConvidadoGrupo[] }> {
+  const resultado = await supabase
+    .from("wedding_guests")
+    .select("id, group_name, side, adults, children, status, dietary_notes")
+    .eq("projeto_id", projetoId)
+    .eq("household_id", householdId)
+    .order("created_at")
+    .returns<ConvidadoGrupo[]>();
+  if (ausenteNoBanco(resultado.error)) return { disponivel: false, grupos: [] };
+  return { disponivel: true, grupos: unwrap(resultado) };
+}
+
 const MODELOS_IDS = Object.keys(MODELOS) as ModeloProjeto[];
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
@@ -153,59 +177,61 @@ export default async function ProjetoPage({
   const aba: Aba = ABAS.some((a) => a.id === sp.aba) ? (sp.aba as Aba) : "etapas";
 
   const supabase = await createClient();
-  const [resProjeto, resEtapas, resFornecedores, linhas, resCategorias, resFormas, parcelas, doProjeto] = await Promise.all([
-    supabase
-      .from("projetos")
-      .select("*")
-      .eq("id", id)
-      .eq("household_id", ctx.householdId)
-      .maybeSingle<Projeto>(),
-    supabase
-      .from("projeto_etapas")
-      .select("*")
-      .eq("projeto_id", id)
-      .eq("household_id", ctx.householdId)
-      .order("prazo") // as geradas por um modelo nascem juntas, com o mesmo created_at
-      .order("created_at")
-      .returns<ProjetoEtapa[]>(),
-    supabase
-      .from("projeto_fornecedores")
-      .select("*")
-      .eq("projeto_id", id)
-      .eq("household_id", ctx.householdId)
-      .order("valor")
-      .returns<ProjetoFornecedor[]>(),
-    // Em páginas: o gasto do projeto soma todos os lançamentos ligados, e o banco corta em ~1000 sem avisar.
-    todasAsLinhas<LancamentoLinha>((de, ate) =>
+  const [resProjeto, resEtapas, resFornecedores, linhas, resCategorias, resFormas, parcelas, doProjeto, convidados] =
+    await Promise.all([
       supabase
-        .from("lancamentos")
-        .select(
-          "id, data, descricao, valor, tipo, status_pagamento, data_pagamento, projeto_id, categoria_id, forma_pagamento_id",
-        )
+        .from("projetos")
+        .select("*")
+        .eq("id", id)
+        .eq("household_id", ctx.householdId)
+        .maybeSingle<Projeto>(),
+      supabase
+        .from("projeto_etapas")
+        .select("*")
         .eq("projeto_id", id)
         .eq("household_id", ctx.householdId)
-        .order("data", { ascending: false })
-        .order("id")
-        .range(de, ate)
-        .returns<LancamentoLinha[]>(),
-    ),
-    // Para a folha de escolher a cotação.
-    supabase
-      .from("categorias")
-      .select("id, nome, nivel1, nivel2")
-      .eq("household_id", ctx.householdId)
-      .order("nivel1")
-      .order("nome")
-      .returns<Pick<Categoria, "id" | "nome" | "nivel1" | "nivel2">[]>(),
-    supabase
-      .from("formas_pagamento")
-      .select("id, nome")
-      .eq("household_id", ctx.householdId)
-      .order("nome")
-      .returns<Pick<FormaPagamento, "id" | "nome">[]>(),
-    parcelasDasCotacoes(supabase, id, ctx.householdId),
-    tarefasDoProjeto(supabase, id, ctx.householdId),
-  ]);
+        .order("prazo") // as geradas por um modelo nascem juntas, com o mesmo created_at
+        .order("created_at")
+        .returns<ProjetoEtapa[]>(),
+      supabase
+        .from("projeto_fornecedores")
+        .select("*")
+        .eq("projeto_id", id)
+        .eq("household_id", ctx.householdId)
+        .order("valor")
+        .returns<ProjetoFornecedor[]>(),
+      // Em páginas: o gasto do projeto soma todos os lançamentos ligados, e o banco corta em ~1000 sem avisar.
+      todasAsLinhas<LancamentoLinha>((de, ate) =>
+        supabase
+          .from("lancamentos")
+          .select(
+            "id, data, descricao, valor, tipo, status_pagamento, data_pagamento, projeto_id, categoria_id, forma_pagamento_id",
+          )
+          .eq("projeto_id", id)
+          .eq("household_id", ctx.householdId)
+          .order("data", { ascending: false })
+          .order("id")
+          .range(de, ate)
+          .returns<LancamentoLinha[]>(),
+      ),
+      // Para a folha de escolher a cotação.
+      supabase
+        .from("categorias")
+        .select("id, nome, nivel1, nivel2")
+        .eq("household_id", ctx.householdId)
+        .order("nivel1")
+        .order("nome")
+        .returns<Pick<Categoria, "id" | "nome" | "nivel1" | "nivel2">[]>(),
+      supabase
+        .from("formas_pagamento")
+        .select("id, nome")
+        .eq("household_id", ctx.householdId)
+        .order("nome")
+        .returns<Pick<FormaPagamento, "id" | "nome">[]>(),
+      parcelasDasCotacoes(supabase, id, ctx.householdId),
+      tarefasDoProjeto(supabase, id, ctx.householdId),
+      convidadosDoProjeto(supabase, id, ctx.householdId),
+    ]);
 
   // maybeSingle: null é "não existe/não é seu" de verdade (não erro de leitura) -> 404, não boundary.
   const projeto = unwrap(resProjeto);
@@ -255,6 +281,26 @@ export default async function ProjetoPage({
     hoje,
   });
 
+  const termometro =
+    etapas.length > 0 && (pago > 0 || etapas.some((e) => e.pct_fisico > 0))
+      ? analisarFisicoFinanceiro(etapas, pago, projeto.orcamento_total)
+      : null;
+  const temEtapaZerada = projeto.orcamento_total > 0 && etapas.some((e) => e.orcado === 0);
+  const resumoConv = resumoConvidados(convidados.grupos);
+  const membrosNomes = ctx.members
+    .map((m) => m.profiles?.display_name?.trim())
+    .filter((n): n is string => !!n);
+
+  const ehImovel = modelo === "imovel" || /im[oó]vel|casa|apartamento|apto|financiamento/i.test(projeto.nome);
+  const ehViagem = modelo === "viagem" || /viagem|f[ée]rias|exterior|lua\s*de\s*mel|euro|trip/i.test(projeto.nome);
+  const ehCasamento = modelo === "casamento" || /casamento|noivado|festa|matrim[oô]nio/i.test(projeto.nome) || convidados.grupos.length > 0;
+
+  const abasExibidas = ABAS.filter((a) => {
+    if (a.id === "simulador") return ehImovel || ehViagem || sp.aba === "simulador";
+    if (a.id === "convidados") return ehCasamento || sp.aba === "convidados";
+    return true;
+  });
+
   return (
     <>
       <TituloDaPagina>{projeto.nome}</TituloDaPagina>
@@ -278,6 +324,41 @@ export default async function ProjetoPage({
 
       {/* Logo depois do nome, o que precisa de vocês agora; os números e a gestão do projeto vêm em seguida. */}
       <PainelDeDecisao painel={painel} projetoId={id} />
+
+      {/* Termômetro Físico × Financeiro (Regra de Ouro da Reforma §3.2): alerta quando o pagamento corre na frente da entrega */}
+      {termometro && (
+        <div className="card">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+            <div style={{ fontWeight: 700, fontSize: 14 }}>Termômetro Físico × Financeiro</div>
+            <div
+              style={{
+                fontSize: 12,
+                fontWeight: 700,
+                color: termometro.alertaAdiantamento ? "var(--amber)" : "var(--casal)",
+              }}
+            >
+              {termometro.alertaAdiantamento ? "Pagamento adiantado" : "Ritmo equilibrado"}
+            </div>
+          </div>
+          <div className="kpi-grid" style={{ marginTop: 10, marginBottom: 8 }}>
+            <div className="kpi">
+              <div className="kpi-label">Entrega física</div>
+              <div className="kpi-val">{termometro.pctFisicoMedio}%</div>
+              <div className="kpi-sub">Avanço das etapas</div>
+            </div>
+            <div className={`kpi ${termometro.alertaAdiantamento ? "amber" : ""}`}>
+              <div className="kpi-label">Financeiro pago</div>
+              <div className="kpi-val">{termometro.pctFinanceiroPago}%</div>
+              <div className="kpi-sub">{fmtBRL(pago)} desembolsados</div>
+            </div>
+          </div>
+          <p className="list-meta" style={{ margin: 0 }}>
+            {termometro.alertaAdiantamento
+              ? `Atenção: o valor já pago (${termometro.pctFinanceiroPago}%) está ${termometro.descolamentoPct} pontos à frente da obra pronta (${termometro.pctFisicoMedio}%). Evite novos adiantamentos antes da entrega das etapas.`
+              : `O desembolso (${termometro.pctFinanceiroPago}%) acompanha o andamento físico (${termometro.pctFisicoMedio}%).`}
+          </p>
+        </div>
+      )}
 
       <div className="card">
         {/* Gasto = pago + a pagar, separados: o "a pagar" já está comprometido, mas ainda não saiu. */}
@@ -494,20 +575,41 @@ export default async function ProjetoPage({
       </div>
 
       <nav className="plan-pill-bar" aria-label="Seções do projeto">
-        {ABAS.map((a) => (
+        {abasExibidas.map((a) => (
           <Link
             key={a.id}
             aria-current={a.id === aba ? "page" : undefined}
             href={`/projetos/${id}?aba=${a.id}`}
             className={`plan-pill${a.id === aba ? " active" : ""}`}
           >
-            {a.label}
+            {a.id === "convidados" && resumoConv.totalPessoas > 0
+              ? `Convidados (${resumoConv.confirmadosPessoas}/${resumoConv.totalPessoas})`
+              : a.label}
           </Link>
         ))}
       </nav>
 
       {aba === "etapas" && (
         <>
+          {temEtapaZerada && (
+            <div className="card">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 700, fontSize: 13 }}>Etapas sem orçamento definido</div>
+                  <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>
+                    Rateie {fmtBRL(projeto.orcamento_total)} proporcionalmente entre as etapas em 1 toque.
+                  </div>
+                </div>
+                <ActionButton
+                  className="row-action-btn pago"
+                  label="Distribuir orçamento entre as etapas automaticamente"
+                  okMsg="Orçamento distribuído entre as etapas."
+                  action={distribuirOrcamentoAutomatico.bind(null, id)}
+                />
+              </div>
+            </div>
+          )}
+
           {etapas.length === 0 ? (
             <div className="empty">
               <p>Nenhuma etapa ainda. Quebre o projeto em etapas e acompanhe o andamento de cada uma.</p>
@@ -522,13 +624,13 @@ export default async function ProjetoPage({
                       {statusEtapa(e.pct_fisico)}
                       {e.prazo && ` · até ${fmtDataBR(e.prazo)}`}
                       {e.prazo && prazoSugerido(e.modelo_chave) && (
-                        <span style={{ fontSize: 11 }}> (prazo sugerido)</span>
+                        <span style={{ fontSize: 12 }}> (prazo sugerido)</span>
                       )}
                     </div>
                   </div>
                   <div style={{ textAlign: "right", flexShrink: 0 }}>
                     <div style={{ fontWeight: 800, fontSize: 15 }}>{fmtBRL(e.orcado)}</div>
-                    <div style={{ fontSize: 11, color: "var(--ink-3)" }}>{e.pct_fisico}% pronto</div>
+                    <div style={{ fontSize: 12, color: "var(--ink-3)" }}>{e.pct_fisico}% pronto</div>
                   </div>
                 </div>
                 <Progresso pct={e.pct_fisico} />
@@ -614,6 +716,7 @@ export default async function ProjetoPage({
               // pago de uma escolha desfeita não impede (fica no projeto, ligado à cotação antiga).
               const podeEscolher = !!s && s.parcelasAPagar === 0 && !cotacoes.some((c) => c.status === "Aprovada");
               const parcelasDoItem = s ? s.parcelasAPagar + s.parcelasPagas : 0;
+
               return (
                 // id: âncora do "Para decidir" do painel (a 1ª cotação do item, a mesma que painelDoProjeto usa).
                 <div className="card painel-ancora" key={chave} id={`item-${cotacoes[0].id}`}>
@@ -638,12 +741,13 @@ export default async function ProjetoPage({
                       // a RPC não deixa a mesma cotação virar gasto duas vezes
                       aviso = "Já teve pagamento: para voltar a ela, cadastre a cotação de novo.";
                     }
+
                     return (
                       <div key={f.id} style={{ padding: "8px 0", borderTop: "1px solid rgba(110,98,94,0.12)" }}>
                         <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
                           <div style={{ minWidth: 0 }}>
                             <div style={{ fontWeight: 600, fontSize: 13 }}>{f.fornecedor}</div>
-                            <div style={{ fontSize: 11, fontWeight: 600, color: COR_COTACAO[f.status] }}>
+                            <div style={{ fontSize: 12, fontWeight: 600, color: COR_COTACAO[f.status] }}>
                               {f.status}
                             </div>
                           </div>
@@ -753,7 +857,7 @@ export default async function ProjetoPage({
             linhas.map((l) => (
               <Link
                 key={l.id}
-                href={`/lancamentos/${l.id}/editar`}
+                href={`/lancamentos/${l.id}/editar?voltar=${encodeURIComponent(`/projetos/${id}?aba=lancamentos`)}`}
                 style={{
                   display: "flex",
                   justifyContent: "space-between",
@@ -767,7 +871,7 @@ export default async function ProjetoPage({
               >
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontWeight: 600 }}>{l.descricao}</div>
-                  <div style={{ fontSize: 11, color: "var(--grey)" }}>{fmtDataBR(l.data)}</div>
+                  <div style={{ fontSize: 12, color: "var(--grey)" }}>{fmtDataBR(l.data)}</div>
                 </div>
                 <div
                   style={{
@@ -783,6 +887,27 @@ export default async function ProjetoPage({
             ))
           )}
         </div>
+      )}
+
+      {aba === "convidados" && (
+        <PainelConvidadosCasamento
+          projetoId={id}
+          orcamentoTotal={projeto.orcamento_total}
+          grupos={convidados.grupos}
+          membrosNomes={membrosNomes}
+          disponivel={convidados.disponivel}
+        />
+      )}
+
+      {aba === "simulador" && (
+        <>
+          {(ehImovel || (!ehImovel && !ehViagem)) && (
+            <PainelSimuladorImovel orcamentoTotalPadrao={projeto.orcamento_total || 400000} />
+          )}
+          {(ehViagem || (!ehImovel && !ehViagem)) && (
+            <PainelSimuladorViagem orcamentoTotalPadrao={projeto.orcamento_total || 15000} />
+          )}
+        </>
       )}
     </>
   );

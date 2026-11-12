@@ -3,8 +3,30 @@
 export const texto = (formData: FormData, campo: string): string =>
   String(formData.get(campo) ?? "").trim();
 
-export const numero = (formData: FormData, campo: string): number =>
-  Number(formData.get(campo) ?? 0);
+export const numero = (formData: FormData, campo: string): number => {
+  const bruto = String(formData.get(campo) ?? "").trim();
+  if (!bruto) return 0;
+  // Moeda estilo app de banco ("R$ 1.250,90") ou vírgula decimal ("45,90"): limpa R$, espaços e milhares.
+  const limpo = bruto.replace(/[r$\s]/gi, "");
+  if (limpo.includes(",")) return Number(limpo.replace(/\./g, "").replace(",", "."));
+  return Number(limpo);
+};
+
+// Máscara automática de moeda da direita para a esquerda (estilo app de banco): "4590" → "45,90".
+export function formatarMoedaInput(digitosOuTexto: string): string {
+  const digitos = digitosOuTexto.replace(/\D/g, "");
+  if (!digitos) return "";
+  const centavos = Number(digitos.slice(0, 11));
+  if (!centavos) return "";
+  return (centavos / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+export function moedaParaNumero(formatado: string): number {
+  const limpo = formatado.replace(/[r$\s]/gi, "").trim();
+  if (!limpo) return 0;
+  if (limpo.includes(",")) return Number(limpo.replace(/\./g, "").replace(",", "."));
+  return Number(limpo);
+}
 
 // Campo de texto opcional: string vazia vira null (não ""), pro banco gravar ausência de
 // verdade em vez de string vazia.
@@ -17,7 +39,7 @@ export const opcional = (formData: FormData, campo: string): string | null =>
 // vira o default (criar) ou "não mexe" (editar).
 export function porcentagem(raw: FormDataEntryValue | null): number | null {
   if (typeof raw !== "string" || raw.trim() === "") return null;
-  const pct = Number(raw);
+  const pct = Number(raw.replace(",", "."));
   return Number.isFinite(pct) && pct >= 0 && pct <= 100 ? pct : null;
 }
 

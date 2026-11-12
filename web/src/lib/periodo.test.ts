@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { anoDaUrl, hojeSP, mesDaUrl, periodoAtual, rangeDoMes, somarDias } from "./periodo";
+import { anoDaUrl, extratoDoMes, hojeSP, mesDaUrl, periodoAtual, rangeDoMes, somarDias } from "./periodo";
 
 describe("rangeDoMes", () => {
   it("mês comum: fim exclusivo é o dia 1 do mês seguinte", () => {
@@ -55,6 +55,20 @@ describe("mesDaUrl e anoDaUrl", () => {
     }
     for (const ruim of ["1999", "2101", "20260", "abc", "", undefined]) {
       expect(anoDaUrl(ruim, 2026), String(ruim)).toBe(2026);
+    }
+  });
+});
+
+describe("extratoDoMes", () => {
+  it("leva ao Extrato do mês da data, inclusive no mês seguinte (1ª parcela) e em outro ano", () => {
+    expect(extratoDoMes("2026-11-05")).toBe("/lancamentos?mes=11&ano=2026");
+    expect(extratoDoMes("2026-12-01")).toBe("/lancamentos?mes=12&ano=2026");
+    expect(extratoDoMes("2027-01-01")).toBe("/lancamentos?mes=1&ano=2027");
+  });
+
+  it("data vazia ou fora da faixa: Extrato sem mês (o padrão da página vale)", () => {
+    for (const ruim of ["", "abc", "1999-05-01", "2026-13-01", "2026-00-10"]) {
+      expect(extratoDoMes(ruim), ruim).toBe("/lancamentos");
     }
   });
 });

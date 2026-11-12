@@ -1,7 +1,16 @@
 // Módulos que cada pessoa escolhe ver (decisão de 03/11/2026: pergunta no 1º acesso, vale por pessoa, muda em Mais →
 // Escolher módulos). A escolha fica nos metadados da conta (`modulos`), como o aceite dos termos: viaja no token, sem
 // consulta ao banco. Ocultar tira do menu e do Início; não apaga nada e a página continua abrindo pelo endereço.
+// Ordem fixa do menu: o 1º módulo ativo ocupa a barra do celular e os demais ficam no "Mais". Mercado vem primeiro porque
+// se usa dentro do supermercado, com uma mão, e não pode ficar escondido (decisão D1 de 06/11/2026).
 export const MODULOS = [
+  {
+    id: "mercado",
+    label: "Mercado",
+    href: "/compras",
+    descricao: "Lista de compras compartilhada: montem juntos e risquem no mercado.",
+    periodo: false,
+  },
   {
     id: "planejar",
     label: "Planejar",
@@ -21,13 +30,6 @@ export const MODULOS = [
     label: "Tarefas",
     href: "/tarefas",
     descricao: "O que precisa ser feito e até quando, de cada um ou da família.",
-    periodo: false,
-  },
-  {
-    id: "mercado",
-    label: "Mercado",
-    href: "/compras",
-    descricao: "Lista de compras compartilhada: montem juntos e risquem no mercado.",
     periodo: false,
   },
 ] as const;

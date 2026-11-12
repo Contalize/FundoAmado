@@ -19,13 +19,19 @@ const SEM_A_MIGRATION = "A importação ainda não está disponível neste banco
 // Coluna ou tabela que ainda não existe (0015 não aplicada): PostgREST PGRST204/PGRST205 ou Postgres 42703/42P01.
 const ausente = (code: string) => ["PGRST204", "PGRST205", "42703", "42P01"].includes(code);
 
+export interface LancamentoManual {
+  data: string;
+  valor: number;
+  tipo: string;
+}
+
 // Das linhas do extrato, quais ESTE usuário já importou (mesma chave) no período: a prévia desmarca essas. É por
 // quem importou, como a restrição do banco (0015): as importações da outra pessoa não entram na conta. Só devolve
 // chaves; não é um jeito de ler lançamentos.
 export async function chavesJaImportadas(
   de: string,
   ate: string,
-): Promise<{ error: string | null; chaves: string[] }> {
+): Promise<{ error: string | null; chaves: string[]; manuais: LancamentoManual[] }> {
   const resultado = await comContexto(async (ctx, supabase) => {
     const inicio = typeof de === "string" ? parseData(de) : null;
     const fim = typeof ate === "string" ? parseData(ate) : null;
@@ -45,14 +51,32 @@ export async function chavesJaImportadas(
           .range(a, b)
           .returns<{ import_chave: string }[]>(),
       );
-      return { error: null, chaves: linhas.map((l) => l.import_chave) } as ActionResult & { chaves: string[] };
+      // Lançamentos da família sem chave (digitados à mão): só (data, valor, tipo), para a prévia avisar de possível
+      // duplicata. Não é por usuário: o que a outra pessoa digitou também é o mesmo gasto.
+      const manuais = await todasAsLinhas<LancamentoManual>((a, b) =>
+        supabase
+          .from("lancamentos")
+          .select("data, valor, tipo")
+          .eq("household_id", ctx.householdId)
+          .is("import_chave", null)
+          .gte("data", inicio)
+          .lte("data", fim)
+          .order("data")
+          .order("id")
+          .range(a, b)
+          .returns<LancamentoManual[]>(),
+      );
+      return { error: null, chaves: linhas.map((l) => l.import_chave), manuais } as ActionResult & {
+        chaves: string[];
+        manuais: LancamentoManual[];
+      };
     } catch (e) {
       const code = (e as { code?: string }).code ?? "";
       return falha(ausente(code) || /import_chave/.test(String(e)) ? SEM_A_MIGRATION : "Não foi possível conferir o que já foi importado.");
     }
   });
-  const chaves = (resultado as ActionResult & { chaves?: string[] }).chaves;
-  return { error: resultado.error, chaves: chaves ?? [] };
+  const extra = resultado as ActionResult & { chaves?: string[]; manuais?: LancamentoManual[] };
+  return { error: resultado.error, chaves: extra.chaves ?? [], manuais: extra.manuais ?? [] };
 }
 
 // Grava as linhas escolhidas na prévia. O navegador não é confiável: tudo é conferido aqui (formato, tamanhos,

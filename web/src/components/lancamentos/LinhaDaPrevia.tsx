@@ -6,6 +6,7 @@ interface Props {
   linha: LinhaImportada;
   existe: boolean; // já importada antes: fica desmarcada e travada
   marcada: boolean;
+  possivelDuplicata?: boolean; // já há um lançamento igual (data, valor, tipo) feito à mão: vem desmarcada
   categoriaId: string;
   sugerida: boolean; // a categoria veio do histórico, não de uma escolha
   opcoes: Categoria[]; // categorias que servem ao tipo da linha
@@ -14,18 +15,20 @@ interface Props {
 }
 
 // Uma linha da prévia da importação: marcar/desmarcar, o que o banco informou e a categoria (editável).
-export function LinhaDaPrevia({ linha: l, existe, marcada, categoriaId, sugerida, opcoes, onMarcar, onCategoria }: Props) {
+export function LinhaDaPrevia({ linha: l, existe, marcada, possivelDuplicata, categoriaId, sugerida, opcoes, onMarcar, onCategoria }: Props) {
   const grupos = [...new Set(opcoes.map((c) => c.nivel1))];
   return (
     <li className={`importar-linha${marcada ? "" : " fora"}`}>
-      <input
-        type="checkbox"
-        className="importar-marca"
-        checked={marcada}
-        disabled={existe}
-        aria-label={`Importar ${l.descricao}`}
-        onChange={(e) => onMarcar(e.target.checked)}
-      />
+      <label className="importar-marca-area">
+        <input
+          type="checkbox"
+          className="importar-marca"
+          checked={marcada}
+          disabled={existe}
+          aria-label={`Importar ${l.descricao}`}
+          onChange={(e) => onMarcar(e.target.checked)}
+        />
+      </label>
       <div className="importar-corpo">
         <div className="importar-topo">
           <span className="importar-desc">{l.descricao}</span>
@@ -36,6 +39,7 @@ export function LinhaDaPrevia({ linha: l, existe, marcada, categoriaId, sugerida
         <div className="list-meta">
           {fmtDataBR(l.data)} · {l.tipo}
           {existe && " · já importado"}
+          {possivelDuplicata && " · possível duplicata (já lançado)"}
           {!existe && sugerida && " · categoria sugerida pelo histórico"}
         </div>
         {marcada && (

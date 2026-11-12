@@ -58,6 +58,24 @@ describe("divisão da casa (0020)", () => {
   });
 });
 
+describe("catálogo, despensa e casa (0023 / 0024)", () => {
+  it("traduz tabelas e campos de despensa e catálogo no histórico de auditoria", () => {
+    expect(descreverEvento({ tabela: "pantry_items", acao: "UPDATE", titulo: "Leite Integral" })).toBe(
+      "Alterou item da despensa “Leite Integral”",
+    );
+    expect(descreverEvento({ tabela: "products_catalog", acao: "INSERT", titulo: "Café" })).toBe(
+      "Criou produto do catálogo “Café”",
+    );
+    expect(
+      camposAlterados({
+        acao: "UPDATE",
+        antes: { quantity: 2, last_paid_price: 5.5, invoice_path: null },
+        depois: { quantity: 0, last_paid_price: 5.9, invoice_path: "h/inv/nota.pdf" },
+      }),
+    ).toEqual(["quantidade: 2 → 0", "último preço: 5.5 → 5.9", "nota fiscal"]);
+  });
+});
+
 describe("camposAlterados: comprovante", () => {
   it("mostra só que o comprovante mudou, sem o caminho do arquivo", () => {
     expect(camposAlterados({ acao: "UPDATE", antes: { anexo_path: null }, depois: { anexo_path: "h/l/arq.jpg" } })).toEqual([

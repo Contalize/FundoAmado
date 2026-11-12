@@ -90,7 +90,7 @@ Os `.gs`/`.html` da raiz seguem em produção e não são tocados pela migraçã
 
 **Env:** `web/.env.local` (modelo em `.env.local.example`). Só a chave publishable no código; nunca `service_role`.
 
-**Migrações:** `web/supabase/migrations/NNNN_nome.sql`, numeradas em sequência. Não há Supabase CLI: o SQL é colado no SQL Editor do painel, então o banco real pode divergir do repositório. Mudança de schema = novo arquivo, nunca editar migração já aplicada; registrar a ordem de execução no README. Toda tabela nova: `enable row level security` + policy `using`/`with check` via `is_household_member(household_id)`. Funções `security definer` com `set search_path = public` e checagem de `auth.uid()`.
+**Migrações:** `web/supabase/migrations/NNNN_nome.sql`, numeradas em sequência. Supabase CLI em `web/` (`npx supabase`, v3: local por padrão, `--remote` = banco real; precisa do Docker): `db start` sobe o banco local com todas as migrações, `db diff --remote` mostra divergência (16 funções com `\r` são ruído conhecido). O SQL ainda é colado no SQL Editor; depois, `npx supabase migration repair --remote --status applied NNNN` para o histórico não divergir. Mudança de schema = novo arquivo, nunca editar migração já aplicada; registrar a ordem de execução no README. Toda tabela nova: `enable row level security` + policy `using`/`with check` via `is_household_member(household_id)`. Funções `security definer` com `set search_path = public` e checagem de `auth.uid()`.
 
 **Server actions** (`"use server"`): começam com `getHouseholdContext()` e escopam toda query com `.eq("household_id", ctx.householdId)`; `created_by` vem do contexto, não do formulário (padrão em `src/app/(app)/lancamentos/actions.ts`).
 

@@ -2,6 +2,12 @@
 // iPhone). Qualquer componente de cliente chama avisar(); o <Avisos /> do layout do app o mostra.
 export const EVENTO_AVISO = "fundo:aviso";
 
-export function avisar(mensagem: string) {
-  window.dispatchEvent(new CustomEvent<string>(EVENTO_AVISO, { detail: mensagem }));
+// `acao` põe um botão no aviso (ex.: "Desfazer"); tocar nele roda aoTocar e fecha o aviso.
+export interface Aviso {
+  mensagem: string;
+  acao?: { rotulo: string; aoTocar: () => void };
+}
+
+export function avisar(mensagem: string, acao?: Aviso["acao"]) {
+  window.dispatchEvent(new CustomEvent<Aviso>(EVENTO_AVISO, { detail: { mensagem, acao } }));
 }

@@ -156,7 +156,7 @@ export default async function ContasPage() {
                   </button>
                 </ActionForm>
                 <div className="lote">
-                  <ActionButton label="Arquivar" action={arquivarConta.bind(null, c.id, true)} />
+                  <ActionButton label="Arquivar" okMsg="Conta arquivada." action={arquivarConta.bind(null, c.id, true)} />
                   <ActionButton
                     label="Excluir"
                     className="row-action-btn excluir"
@@ -181,7 +181,7 @@ export default async function ContasPage() {
                       {nomeDoTipoConta(c.tipo)} · {escopo(c)} · {fmtBRL(c.saldo)}
                     </div>
                   </div>
-                  <ActionButton label="Reativar" action={arquivarConta.bind(null, c.id, false)} />
+                  <ActionButton label="Reativar" okMsg="Conta reativada." action={arquivarConta.bind(null, c.id, false)} />
                 </div>
               ))}
             </details>

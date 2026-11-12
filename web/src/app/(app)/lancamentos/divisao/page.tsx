@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
 import { ausenteNoBanco, todasAsLinhas, unwrap } from "@/lib/consulta";
 import { rangeDoMes, periodoAtual, mesDaUrl, anoDaUrl } from "@/lib/periodo";
-import { calcularDivisao, type AcertoDivisao, type DespesaDivisao } from "@/lib/divisao";
+import { calcularDivisao, gastosSeusComCaraDeCasal, type AcertoDivisao, type DespesaDivisao } from "@/lib/divisao";
 import { AbasExtrato } from "@/components/AbasExtrato";
 import { MonthSelector } from "@/components/MonthSelector";
 import { PageHead } from "@/components/PageHead";
@@ -68,7 +68,7 @@ export default async function DivisaoCasalPage({
       .eq("status_pagamento", "Pago")
       .lt("data", fimExclusivo);
 
-  const [resAcertos, resPartes, resCategorias, resFixos, despesas] = await Promise.all([
+  const [resAcertos, resPartes, resCategorias, resFixos, resSeus, despesas] = await Promise.all([
     // Poucos (um por acerto feito): cabem numa consulta. É por ela que se sabe se a 0020 já está no banco.
     supabase
       .from("acertos")
@@ -97,6 +97,17 @@ export default async function DivisaoCasalPage({
       .is("pago_por", null)
       .order("descricao")
       .returns<Pick<Recorrente, "id" | "descricao">[]>(),
+    // Gastos só seus no mês (a RLS já esconde os individuais dos outros): base do aviso de "De quem é" esquecido em "eu".
+    supabase
+      .from("lancamentos")
+      .select("categoria_id, valor")
+      .eq("household_id", ctx.householdId)
+      .eq("resp_type", "member")
+      .eq("resp_member_id", ctx.memberId)
+      .eq("tipo", "Despesa")
+      .gte("data", inicio)
+      .lt("data", fimExclusivo)
+      .returns<{ categoria_id: string | null; valor: number }[]>(),
     // Com pagador: todo o acumulado. Sem pagador: só as do mês (a lista "fora da conta"). Antes da 0020 a coluna
     // pago_por não existe e isto falha; o erro só vale depois de saber se a tabela de acertos existe.
     Promise.all([
@@ -150,8 +161,15 @@ export default async function DivisaoCasalPage({
     inicio,
     fimExclusivo,
   });
+  const nomeDaCategoria = new Map(categorias.map((c) => [c.id, c.nome]));
   // As linhas que a conta deixou de fora (sem pagador), para listar com o atalho de editar.
   const foraDaConta = new Set(resultado.semPagador.ids);
+  // Erro nesta consulta só tira o aviso; a divisão em si não depende dela. Exclui categorias de lazer/restaurante.
+  const seusComCaraDeCasal = gastosSeusComCaraDeCasal(
+    resSeus.error ? [] : (resSeus.data ?? []),
+    new Set([...comPagador, ...semPagador].map((d) => d.categoria_id).filter((c): c is string => !!c)),
+    nomeDaCategoria,
+  );
 
   return (
     <>
@@ -159,11 +177,12 @@ export default async function DivisaoCasalPage({
       <PainelDivisao
         resultado={resultado}
         membros={membros}
-        nomeDaCategoria={new Map(categorias.map((c) => [c.id, c.nome]))}
+        nomeDaCategoria={nomeDaCategoria}
         semPagador={semPagador.filter((d) => foraDaConta.has(d.id))}
         fixosSemPagador={unwrap(resFixos)}
         mes={mes}
         ano={ano}
+        seusComCaraDeCasal={seusComCaraDeCasal}
       />
     </>
   );

@@ -147,6 +147,25 @@ export function categoriaSugerida(porDescricao: Record<string, string>, descrica
   return chave && Object.hasOwn(porDescricao, chave) ? porDescricao[chave] : null;
 }
 
+export function ultimosValoresPorDescricao(
+  historico: { descricao: string; valor?: number | null }[],
+): Record<string, number> {
+  const mapa = new Map<string, number>();
+  for (const l of historico) {
+    const chave = normalizarDescricao(l.descricao);
+    if (chave && typeof l.valor === "number" && l.valor > 0 && !mapa.has(chave)) {
+      mapa.set(chave, l.valor);
+    }
+  }
+  return Object.fromEntries(mapa);
+}
+
+export function valorSugerido(porDescricao: Record<string, number> | undefined, descricao: string): number | null {
+  if (!porDescricao) return null;
+  const chave = normalizarDescricao(descricao);
+  return chave && Object.hasOwn(porDescricao, chave) ? porDescricao[chave] : null;
+}
+
 export interface TextoLivreInterpretado {
   descricao: string;
   valor: number | null;

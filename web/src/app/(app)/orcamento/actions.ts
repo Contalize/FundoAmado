@@ -560,3 +560,97 @@ export async function excluirProvisao(id: string): Promise<ActionResult> {
     return OK;
   });
 }
+
+// ── Metas: "A Sobra Vira Meta" (Regra R1/R11) ──────────────────
+const emCentavos = (v: number) => Math.round(v * 100) / 100;
+
+export async function guardarNaMeta(metaId: string, valorAporte: number): Promise<ActionResult> {
+  return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(metaId)) return falha("Meta inválida.");
+    const aporte = emCentavos(Number(valorAporte));
+    if (!Number.isFinite(aporte) || aporte <= 0) return falha("Informe um valor de aporte maior que zero.");
+
+    const { data: meta, error: erroMeta } = await supabase
+      .from("metas")
+      .select("*")
+      .eq("id", metaId)
+      .eq("household_id", ctx.householdId)
+      .maybeSingle<{
+        id: string;
+        nome?: string;
+        titulo?: string;
+        valor_atual: number;
+        resp_type: "member" | "casal";
+        resp_member_id: string | null;
+      }>();
+    if (erroMeta) return falha(msgErro(erroMeta, "Não foi possível carregar a meta."));
+    if (!meta) return falha("Meta não encontrada.");
+
+    const nomeMeta = meta.nome ?? meta.titulo ?? "Meta";
+    const novoValorAtual = emCentavos(Number(meta.valor_atual) + aporte);
+
+    const { error: erroUpdate } = await supabase
+      .from("metas")
+      .update({ valor_atual: novoValorAtual })
+      .eq("id", metaId)
+      .eq("household_id", ctx.householdId);
+    if (erroUpdate) return falha(msgErro(erroUpdate, "Não foi possível guardar o aporte na meta."));
+
+    const [resCategorias, resFormas] = await Promise.all([
+      supabase
+        .from("categorias")
+        .select("id, nome, nivel1")
+        .eq("household_id", ctx.householdId)
+        .order("nome")
+        .returns<{ id: string; nome: string; nivel1: string }[]>(),
+      supabase
+        .from("formas_pagamento")
+        .select("id, nome")
+        .eq("household_id", ctx.householdId)
+        .order("nome")
+        .returns<{ id: string; nome: string }[]>(),
+    ]);
+
+    const categorias = Array.isArray(resCategorias.data)
+      ? resCategorias.data
+      : resCategorias.data
+        ? [resCategorias.data]
+        : [];
+    const formas = Array.isArray(resFormas.data)
+      ? resFormas.data
+      : resFormas.data
+        ? [resFormas.data]
+        : [];
+
+    const categoria =
+      categorias.find((c) => c.nivel1 === "Investimento") ??
+      categorias.find((c) => c.nivel1 === "Despesa" || c.nivel1 !== "Receita") ??
+      categorias[0];
+    const forma = formas[0];
+
+    if (categoria && forma) {
+      const hoje = hojeSP();
+      const tipoLanc = categoria.nivel1 === "Investimento" ? ("Investimento" as const) : ("Despesa" as const);
+      const { error: erroLanc } = await supabase.from("lancamentos").insert({
+        household_id: ctx.householdId,
+        data: hoje,
+        data_pagamento: hoje,
+        descricao: `Aporte na meta: ${nomeMeta}`.slice(0, 200),
+        categoria_id: categoria.id,
+        forma_pagamento_id: forma.id,
+        tipo: tipoLanc,
+        valor: aporte,
+        status_pagamento: "Pago" as const,
+        resp_type: meta.resp_type,
+        resp_member_id: meta.resp_type === "member" ? (meta.resp_member_id ?? ctx.memberId) : null,
+        split_pct: meta.resp_type === "casal" ? 50 : null,
+        pago_por: meta.resp_type === "casal" ? ctx.memberId : null,
+        created_by: ctx.userId,
+      });
+      if (erroLanc) return falha(msgErro(erroLanc, "Aporte registrado na meta, mas falhou ao lançar no extrato."));
+    }
+
+    revalidarPlanejamento();
+    return OK;
+  });
+}

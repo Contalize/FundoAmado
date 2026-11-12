@@ -7,7 +7,8 @@ import { criarFamilia, entrarComConvite } from "./actions";
 const initialState: ActionResult = { error: null };
 
 export function OnboardingForm({ nomeSugerido }: { nomeSugerido: string }) {
-  const [modo, setModo] = useState<"criar" | "convite">("criar");
+  // Sem modo inicial de propósito: quem chega por convite não pode criar uma família por engano (não há como sair dela).
+  const [modo, setModo] = useState<"criar" | "convite" | null>(null);
   const [criarState, criarAction, criarPending] = useActionState(criarFamilia, initialState);
   const [convidarState, convidarAction, convidarPending] = useActionState(
     entrarComConvite,
@@ -19,12 +20,23 @@ export function OnboardingForm({ nomeSugerido }: { nomeSugerido: string }) {
       <div className="card login-card">
         <h1 className="login-title">Bem-vindo(a)!</h1>
         <div className="login-subtitle">
-          {modo === "criar"
-            ? "Vamos criar o espaço da sua família no app"
-            : "Entre com o código de convite que você recebeu"}
+          {modo === null
+            ? "Como você vai entrar na família?"
+            : modo === "criar"
+              ? "Vamos criar o espaço da sua família no app"
+              : "Entre com o código de convite que você recebeu"}
         </div>
 
-        {modo === "criar" ? (
+        <div className="chips" role="group" aria-label="Como entrar" style={{ justifyContent: "center", marginBottom: 16 }}>
+          <button type="button" className="chip" aria-pressed={modo === "criar"} onClick={() => setModo("criar")}>
+            Criar família
+          </button>
+          <button type="button" className="chip" aria-pressed={modo === "convite"} onClick={() => setModo("convite")}>
+            Tenho um convite
+          </button>
+        </div>
+
+        {modo === null ? null : modo === "criar" ? (
           <form action={criarAction}>
             <div className="form-group">
               <label className="form-label" htmlFor="displayName">
@@ -112,18 +124,6 @@ export function OnboardingForm({ nomeSugerido }: { nomeSugerido: string }) {
             </button>
           </form>
         )}
-
-        <p className="login-switch">
-          {modo === "criar" ? (
-            <button type="button" className="login-switch-link" onClick={() => setModo("convite")}>
-              Tenho um código de convite
-            </button>
-          ) : (
-            <button type="button" className="login-switch-link" onClick={() => setModo("criar")}>
-              Quero criar uma família nova
-            </button>
-          )}
-        </p>
       </div>
     </div>
   );

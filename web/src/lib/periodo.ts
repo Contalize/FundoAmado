@@ -27,6 +27,14 @@ export function somarDias(dataIso: string, dias: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+// Para onde levar a pessoa depois de salvar: o Extrato do mês em que a data caiu, não o mês atual. Um lançamento
+// retroativo, ou a 1ª parcela de uma compra parcelada, cai em outro mês, e sem isto a lista parece não ter mudado.
+export function extratoDoMes(dataIso: string): string {
+  const [ano, mes] = dataIso.split("-").map(Number);
+  if (!(ano >= 2000 && ano <= 2100 && mes >= 1 && mes <= 12)) return "/lancamentos";
+  return `/lancamentos?mes=${mes}&ano=${ano}`;
+}
+
 // Mês e ano vindos da URL (?mes=9&ano=2026). Fora da faixa ou ausente, vale o padrão: "?mes=99" gerava uma data
 // impossível, o banco recusava e a página inteira caía no tratamento de erro.
 export function mesDaUrl(bruto: string | undefined, padrao: number): number {

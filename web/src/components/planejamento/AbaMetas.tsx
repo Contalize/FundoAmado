@@ -3,6 +3,8 @@ import { unwrap } from "@/lib/consulta";
 import { hojeSP } from "@/lib/periodo";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { aporteSugerido, textoAporte } from "@/lib/metas";
+import { marcosDeMeta, valorAporteDoMes } from "@/lib/baldes";
+import { guardarNaMeta } from "@/app/(app)/orcamento/actions";
 import { atualizarMeta, criarMeta, excluirMeta } from "@/app/(app)/projetos/actions";
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
@@ -45,6 +47,8 @@ export async function AbaMetas({ ctx }: { ctx: HouseholdContext }) {
           {metas.map((m) => {
             const pct = (m.valor_atual / m.valor_alvo) * 100;
             const aporte = aporteSugerido(m.valor_alvo, m.valor_atual, m.data_alvo, hoje);
+            const valorAporteRapido = valorAporteDoMes(aporte, m.valor_alvo, m.valor_atual);
+            const marcos = marcosDeMeta(pct);
             return (
               <div className="card" key={m.id}>
                 <div className="bar-head">
@@ -56,6 +60,40 @@ export async function AbaMetas({ ctx }: { ctx: HouseholdContext }) {
                   </span>
                 </div>
                 <Progresso pct={pct} />
+                <div
+                  aria-label="Marcos de conquista da meta"
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    gap: 6,
+                    margin: "6px 0 8px",
+                    fontSize: 11,
+                    fontWeight: 600,
+                  }}
+                >
+                  {marcos.map((marco) => (
+                    <span
+                      key={marco.percentual}
+                      style={{
+                        padding: "2px 8px",
+                        borderRadius: 999,
+                        background: marco.atingido
+                          ? "var(--casal-soft, rgba(16, 185, 129, 0.14))"
+                          : marco.proximo
+                            ? "rgba(245, 158, 11, 0.14)"
+                            : "var(--surface-2, rgba(0, 0, 0, 0.05))",
+                        color: marco.atingido
+                          ? "var(--casal)"
+                          : marco.proximo
+                            ? "var(--amber)"
+                            : "var(--ink-3)",
+                      }}
+                    >
+                      {marco.atingido ? "✓ " : ""}
+                      {marco.percentual}%{marco.percentual === 100 && marco.atingido ? " 🎉" : ""}
+                    </span>
+                  ))}
+                </div>
                 <p className="list-meta">
                   {[
                     escopoLabel(m),
@@ -66,6 +104,16 @@ export async function AbaMetas({ ctx }: { ctx: HouseholdContext }) {
                     .join(" · ")}
                 </p>
                 <p className={`meta-aporte ${aporte.tipo}`}>{textoAporte(aporte)}</p>
+                {valorAporteRapido > 0 && (
+                  <div style={{ marginTop: 8 }}>
+                    <ActionButton
+                      className="row-action-btn pago"
+                      label={`Guardar aporte do mês (${fmtBRL(valorAporteRapido)})`}
+                      okMsg={`Aporte de ${fmtBRL(valorAporteRapido)} guardado em ${m.titulo} e registrado no extrato.`}
+                      action={guardarNaMeta.bind(null, m.id, valorAporteRapido)}
+                    />
+                  </div>
+                )}
                 <ActionForm action={atualizarMeta.bind(null, m.id)} style={{ marginTop: 8 }}>
                   <div style={{ display: "flex", gap: 8 }}>
                     <input

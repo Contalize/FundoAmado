@@ -61,7 +61,7 @@ function Cartao({ t, ctx, hoje, projetos, etapas }: CartaoProps) {
         <div
           style={{
             flexShrink: 0,
-            fontSize: 11,
+            fontSize: 12,
             fontWeight: 700,
             color: COR_PRIORIDADE[t.prioridade],
           }}

@@ -41,7 +41,6 @@ export default async function LancamentosPage({
   const supabase = await createClient();
   const [todos, resCategorias, resFormasPagamento, resProjetos, resTransferencias, resContas] =
     await Promise.all([
-      // Em páginas: o banco corta em ~1000 linhas sem avisar. O `id` desempata a mesma data entre páginas.
       todasAsLinhas<Lancamento>((de, ate) =>
         supabase
           .from("lancamentos")
@@ -80,7 +79,6 @@ export default async function LancamentosPage({
       carregarContas(supabase, ctx.householdId),
     ]);
 
-  // Antes da 0008 a tabela não existe: sem transferências, sem quebrar o Extrato.
   const transferencias = ausenteNoBanco(resTransferencias.error) ? [] : unwrap(resTransferencias);
   const contaPorId = new Map(resContas.contas.map((c) => [c.id, c.nome]));
   const contasAtivas = resContas.contas.filter((c) => !c.arquivada).length;
@@ -95,10 +93,6 @@ export default async function LancamentosPage({
     return membro?.profiles?.display_name ?? "—";
   }
 
-
-  // Filtra em memória: o mês já veio inteiro do banco, então não há consulta nova nem texto do
-  // usuário indo para o PostgREST. Categoria e responsável só valem se existirem na família
-  // (um valor inventado na URL é ignorado em vez de esvaziar a lista).
   const norm = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   const q = (sp.q ?? "").trim().slice(0, 80);
   const categoriaFiltro = categoriaPorId.has(sp.categoria ?? "") ? (sp.categoria ?? "") : "";
@@ -115,12 +109,10 @@ export default async function LancamentosPage({
         (respFiltro === "casal" ? l.resp_type === "casal" : l.resp_member_id === respFiltro)),
   );
   const nFiltros = [q, categoriaFiltro, respFiltro, situacaoFiltro].filter(Boolean).length;
-  // O que está em aberto nesta lista (já com os filtros): dá para baixar tudo de uma vez.
   const emAberto = lista.filter((l) => l.status_pagamento === "A Pagar");
   const emAbertoTotal = emAberto.reduce((s, l) => s + l.valor, 0);
   const limparHref = `/lancamentos?mes=${mes}&ano=${ano}`;
 
-  // Só categorias com lançamento no mês (mais a escolhida), senão o select vira a lista toda.
   const idsCategoria = new Set(todos.map((l) => l.categoria_id));
   if (categoriaFiltro) idsCategoria.add(categoriaFiltro);
   const opcoesCategoria = [...idsCategoria]
@@ -128,9 +120,6 @@ export default async function LancamentosPage({
     .filter((c): c is Categoria => !!c)
     .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 
-  // Começo do mês: o atual ainda vazio (ou quase) não pode ser a única coisa na tela. Mostra os
-  // últimos de antes deste mês — `< inicio` também deixa de fora as parcelas já lançadas no futuro.
-  // Só sem filtro (com filtro, a lista vazia é resposta à busca) e só quando precisa: 1 consulta, 5 linhas.
   const mostrarUltimos = mes === atual.mes && ano === atual.ano && nFiltros === 0 && todos.length < 3;
   const ultimos = mostrarUltimos
     ? unwrap(
@@ -145,7 +134,6 @@ export default async function LancamentosPage({
           .returns<Lancamento[]>(),
       )
     : [];
-  // "Ver" leva ao mês do mais recente: quase sempre o anterior, mas não cai num mês vazio se ele ficou sem uso.
   const [anoVer, mesVer] = (ultimos[0]?.data ?? "").split("-").map(Number);
 
   function linha(l: Lancamento) {
@@ -184,6 +172,9 @@ export default async function LancamentosPage({
           statusPagamento={l.status_pagamento}
           householdId={ctx.householdId}
           temAnexo={!!l.anexo_path}
+          descricao={`${l.descricao}${parcela ? ` ${parcela}` : ""}`}
+          valor={fmtBRL(l.valor)}
+          data={fmtDataBR(l.data)}
         />
       </div>
     );
@@ -196,8 +187,47 @@ export default async function LancamentosPage({
       </PageHead>
       <AbasExtrato atual="lancamentos" mes={mes} ano={ano} />
 
-      {/* key: remonta ao mudar o filtro, pra os campos refletirem a URL (defaultValue só vale
-          na montagem) e o painel voltar recolhido depois de aplicar. */}
+      {ctx.members.length > 1 && (
+        <div className="chips" role="navigation" aria-label="Visão rápida do extrato" style={{ marginBottom: 12 }}>
+          <Link
+            href={`/lancamentos?mes=${mes}&ano=${ano}`}
+            className="chip"
+            aria-current={respFiltro === "" ? "page" : undefined}
+            style={
+              respFiltro === ""
+                ? { background: "var(--teal)", color: "#fff", borderColor: "var(--teal)", fontWeight: 700 }
+                : undefined
+            }
+          >
+            Tudo
+          </Link>
+          <Link
+            href={`/lancamentos?mes=${mes}&ano=${ano}&resp=casal`}
+            className="chip"
+            aria-current={respFiltro === "casal" ? "page" : undefined}
+            style={
+              respFiltro === "casal"
+                ? { background: "var(--teal)", color: "#fff", borderColor: "var(--teal)", fontWeight: 700 }
+                : undefined
+            }
+          >
+            Só Rateio ({ctx.householdName})
+          </Link>
+          <Link
+            href={`/lancamentos?mes=${mes}&ano=${ano}&resp=${ctx.memberId}`}
+            className="chip"
+            aria-current={respFiltro === ctx.memberId ? "page" : undefined}
+            style={
+              respFiltro === ctx.memberId
+                ? { background: "var(--teal)", color: "#fff", borderColor: "var(--teal)", fontWeight: 700 }
+                : undefined
+            }
+          >
+            Só Meu (Privado)
+          </Link>
+        </div>
+      )}
+
       <details className="card" key={`${q}|${categoriaFiltro}|${respFiltro}|${situacaoFiltro}`}>
         <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>
           Filtros{nFiltros > 0 && ` (${nFiltros})`}
@@ -220,52 +250,88 @@ export default async function LancamentosPage({
               autoComplete="off"
             />
           </div>
+          {opcoesCategoria.length > 0 && (
+            <div className="form-group">
+              <span className="form-label">Categoria</span>
+              {opcoesCategoria.length < 6 ? (
+                <div className="chips" role="group" aria-label="Categoria">
+                  {[
+                    { id: "", rotulo: "Todas" },
+                    ...opcoesCategoria.map((c) => ({ id: c.id, rotulo: c.nome })),
+                  ].map((op) => (
+                    <label key={op.id} className="chip" style={{ cursor: "pointer" }}>
+                      <input
+                        type="radio"
+                        name="categoria"
+                        value={op.id}
+                        defaultChecked={categoriaFiltro === op.id}
+                        style={{ marginRight: 6 }}
+                      />
+                      {op.rotulo}
+                    </label>
+                  ))}
+                </div>
+              ) : (
+                <select
+                  id="filtro-categoria"
+                  name="categoria"
+                  className="form-control"
+                  defaultValue={categoriaFiltro}
+                >
+                  <option value="">Todas</option>
+                  {opcoesCategoria.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nome}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
           <div className="form-group">
-            <label className="form-label" htmlFor="filtro-categoria">
-              Categoria
-            </label>
-            <select
-              id="filtro-categoria"
-              name="categoria"
-              className="form-control"
-              defaultValue={categoriaFiltro}
-            >
-              <option value="">Todas</option>
-              {opcoesCategoria.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nome}
-                </option>
+            <span className="form-label">Situação</span>
+            <div className="chips" role="group" aria-label="Situação">
+              {[
+                { id: "", rotulo: "Todas" },
+                { id: "A Pagar", rotulo: "A pagar" },
+                { id: "Pago", rotulo: "Pago" },
+              ].map((op) => (
+                <label key={op.id} className="chip" style={{ cursor: "pointer" }}>
+                  <input
+                    type="radio"
+                    name="situacao"
+                    value={op.id}
+                    defaultChecked={situacaoFiltro === op.id}
+                    style={{ marginRight: 6 }}
+                  />
+                  {op.rotulo}
+                </label>
               ))}
-            </select>
+            </div>
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="filtro-situacao">
-              Situação
-            </label>
-            <select
-              id="filtro-situacao"
-              name="situacao"
-              className="form-control"
-              defaultValue={situacaoFiltro}
-            >
-              <option value="">Todas</option>
-              <option value="A Pagar">A pagar</option>
-              <option value="Pago">Pago</option>
-            </select>
-          </div>
-          <div className="form-group">
-            <label className="form-label" htmlFor="filtro-resp">
-              Responsável
-            </label>
-            <select id="filtro-resp" name="resp" className="form-control" defaultValue={respFiltro}>
-              <option value="">Todos</option>
-              <option value="casal">{ctx.householdName}</option>
-              {ctx.members.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.profiles?.display_name ?? "—"}
-                </option>
+            <span className="form-label">Responsável</span>
+            <div className="chips" role="group" aria-label="Responsável">
+              {[
+                { id: "", rotulo: "Todos" },
+                { id: "casal", rotulo: ctx.householdName },
+                ...ctx.members.map((m) => ({
+                  id: m.id,
+                  rotulo: m.profiles?.display_name ?? "—",
+                })),
+              ].map((op) => (
+                <label key={op.id} className="chip" style={{ cursor: "pointer" }}>
+                  <input
+                    type="radio"
+                    name="resp"
+                    value={op.id}
+                    defaultChecked={respFiltro === op.id}
+                    style={{ marginRight: 6 }}
+                  />
+                  {op.rotulo}
+                </label>
               ))}
-            </select>
+            </div>
           </div>
           <button type="submit" className="btn-submit">
             Aplicar
@@ -331,7 +397,6 @@ export default async function LancamentosPage({
         </div>
       )}
 
-      {/* Transferir não é despesa nem receita: fica à parte da lista e fora dos totais do mês. */}
       {resContas.disponivel && (transferencias.length > 0 || contasAtivas > 1) && (
         <div className="card">
           <div className="card-title">

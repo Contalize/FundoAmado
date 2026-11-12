@@ -9,7 +9,7 @@ describe("modulosEscolhidos", () => {
   });
 
   it("devolve na ordem do menu e ignora o que não é módulo", () => {
-    expect(modulosEscolhidos({ modulos: ["mercado", "xyz", "planejar"] })).toEqual(["planejar", "mercado"]);
+    expect(modulosEscolhidos({ modulos: ["mercado", "xyz", "planejar"] })).toEqual(["mercado", "planejar"]);
   });
 
   it("escolher nenhum é uma escolha (só o financeiro)", () => {

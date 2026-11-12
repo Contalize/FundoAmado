@@ -4,16 +4,21 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getHouseholdContext, type HouseholdContext } from "@/lib/household";
-import { hojeSP } from "@/lib/periodo";
+import { caminhoDeVolta } from "@/lib/navegacao";
+import { extratoDoMes, hojeSP } from "@/lib/periodo";
 import { msgErro } from "@/lib/erros";
 import { ausenteNoBanco } from "@/lib/consulta";
 import { comContexto, falha, OK, revalidarProjetos, type ActionResult } from "@/lib/actions";
 import { BUCKET_COMPROVANTES } from "@/lib/comprovantes";
 import { resolverPagador } from "@/lib/pagador";
 import { ehUuid, numero, opcional, porcentagem, texto } from "@/lib/form";
+import { lerAnteriores, type PagamentoAnterior } from "@/lib/pagamento";
+import { JANELA_RESTAURAR_MS, montarRestauracao } from "@/lib/restaurar";
 import {
   categoriaServeTipo,
   gerarParcelas,
+  interpretarTextoLivre,
+  sugestoesDeCategoria,
   validarLancamento,
   type LancamentoFormInput,
 } from "@/lib/lancamentos";
@@ -129,6 +134,7 @@ export async function criarLancamento(
       ...(contaId ? { conta_id: contaId } : {}),
     };
 
+    let primeiraData = input.data;
     if (parcelas <= 1) {
       const { error } = await supabase.from("lancamentos").insert({
         ...base,
@@ -156,17 +162,21 @@ export async function criarLancamento(
       }));
       const { error } = await supabase.from("lancamentos").insert(rows);
       if (error) return falha(msgErro(error, "Não foi possível salvar o lançamento."));
+      primeiraData = rows[0].data;
     }
 
     revalidatePath("/dashboard");
     revalidatePath("/lancamentos");
     revalidarProjetos();
-    redirect("/lancamentos");
+    redirect(extratoDoMes(primeiraData));
   });
 }
 
+// `voltar`: de onde a edição foi aberta (Divisão, Início, Projeto). Conferido contra uma lista fechada de destinos, porque
+// a action é chamável por qualquer cliente; fora dela, vale o Extrato do mês do lançamento.
 export async function editarLancamento(
   id: string,
+  voltar: string | undefined,
   _prevState: ActionResult,
   formData: FormData,
 ): Promise<ActionResult> {
@@ -227,7 +237,7 @@ export async function editarLancamento(
     revalidatePath("/dashboard");
     revalidatePath("/lancamentos");
     revalidarProjetos();
-    redirect("/lancamentos");
+    redirect(caminhoDeVolta(voltar) ?? extratoDoMes(input.data));
   });
 }
 
@@ -236,7 +246,7 @@ export async function editarLancamento(
 export async function excluirLancamento(
   id: string,
   opcoes?: { soAPagar?: boolean },
-): Promise<ActionResult> {
+): Promise<ActionResult & { auditoriaId?: number }> {
   const ctx = await getHouseholdContext();
   if (!ctx || !ehUuid(id)) return falha("Sessão inválida.");
   const supabase = await createClient();
@@ -294,6 +304,60 @@ export async function excluirLancamento(
   revalidatePath("/dashboard");
   revalidatePath("/lancamentos");
   revalidarProjetos();
+  // O gatilho da auditoria (0010) guardou a linha inteira na mesma transação do delete: é o que o Desfazer restaura.
+  // Sem o registro (tabela ausente, erro), a exclusão vale do mesmo jeito, só sem Desfazer.
+  const { data: registro } = await supabase
+    .from("auditoria")
+    .select("id")
+    .eq("household_id", ctx.householdId)
+    .eq("tabela", "lancamentos")
+    .eq("acao", "DELETE")
+    .eq("registro_id", id.toLowerCase())
+    .order("id", { ascending: false })
+    .limit(1)
+    .maybeSingle<{ id: number }>();
+  return { ...OK, auditoriaId: registro?.id };
+}
+
+// Desfaz a exclusão logo depois dela: devolve a linha que a auditoria guardou. Só quem excluiu, só na janela curta e só
+// na própria família; as colunas vêm de uma lista fechada (lib/restaurar.ts). O comprovante não volta (o arquivo foi
+// apagado antes). Só o autor restaura: o banco exige que quem grava seja o autor (0017).
+export async function restaurarLancamento(auditoriaId: number): Promise<ActionResult> {
+  const ctx = await getHouseholdContext();
+  if (!ctx) return falha("Sessão inválida.");
+  if (!Number.isSafeInteger(auditoriaId) || auditoriaId <= 0) return falha("Exclusão inválida.");
+  const supabase = await createClient();
+  const { data: registro, error: erroLeitura } = await supabase
+    .from("auditoria")
+    .select("em, ator_id, antes")
+    .eq("id", auditoriaId)
+    .eq("household_id", ctx.householdId)
+    .eq("tabela", "lancamentos")
+    .eq("acao", "DELETE")
+    .maybeSingle<{ em: string; ator_id: string | null; antes: unknown }>();
+  if (erroLeitura) return falha("Não foi possível desfazer: falha ao ler o histórico.");
+  if (!registro) return falha("Não encontrei essa exclusão para desfazer.");
+  if (registro.ator_id !== ctx.userId) return falha("Só quem excluiu pode desfazer.");
+  // `!(<=)` e não `>`: uma data ilegível (NaN) tem de recusar, não passar.
+  if (!(Date.now() - new Date(registro.em).getTime() <= JANELA_RESTAURAR_MS)) {
+    return falha("Passou o tempo de desfazer. Lance de novo.");
+  }
+  const autor = (registro.antes as { created_by?: unknown } | null)?.created_by;
+  if (autor !== undefined && autor !== null && autor !== ctx.userId) {
+    return falha("Só o autor do lançamento pode restaurá-lo.");
+  }
+  const linha = montarRestauracao(registro.antes, ctx.userId);
+  if (!linha || linha.household_id !== ctx.householdId) return falha("Não dá para restaurar este lançamento.");
+
+  const { error } = await supabase.from("lancamentos").insert(linha);
+  if (error) {
+    // 23505: o fixo já foi lançado de novo ou o extrato foi importado outra vez depois da exclusão.
+    if (error.code === "23505") return falha("Já existe um lançamento igual a este. Confira o Extrato.");
+    return falha(msgErro(error, "Não foi possível restaurar o lançamento."));
+  }
+  revalidatePath("/dashboard");
+  revalidatePath("/lancamentos");
+  revalidarProjetos();
   return OK;
 }
 
@@ -301,9 +365,29 @@ export async function excluirLancamento(
 // das despesas do casal (0020), menos a de um fixo com "quem paga" combinado (água → um, luz → outro), que mantém
 // o combinado. Duas gravações de filtros que não se cruzam: a 1ª paga e grava o pagador; a 2ª paga o resto (o que
 // a 1ª pagou já não está "A Pagar"). Conta já paga não tem o pagador regravado.
+// Devolve também o que foi sobrescrito (data e pagador das contas que estavam "A Pagar"), para o Desfazer.
 async function pagar(supabase: Awaited<ReturnType<typeof createClient>>, ctx: HouseholdContext, ids: string[]) {
+  const { data: antes, error: erroLeitura } = await supabase
+    .from("lancamentos")
+    .select("id, data_pagamento, pago_por")
+    .in("id", ids)
+    .eq("household_id", ctx.householdId)
+    .eq("status_pagamento", "A Pagar")
+    .returns<{ id: string; data_pagamento: string | null; pago_por?: string | null }[]>();
+  if (erroLeitura) return { error: erroLeitura, anteriores: [] as PagamentoAnterior[] };
+  const anteriores: PagamentoAnterior[] = (antes ?? []).map((l) => ({
+    id: l.id,
+    data_pagamento: l.data_pagamento,
+    pago_por: l.pago_por ?? null,
+  }));
+  const { error, atualizados } = await gravarPagamento(supabase, ctx, ids);
+  // Só entra no Desfazer o que ESTE toque pagou: se outra pessoa pagou a mesma conta no meio, o Desfazer não a reabre.
+  return { error, anteriores: anteriores.filter((a) => atualizados.has(a.id)) };
+}
+
+async function gravarPagamento(supabase: Awaited<ReturnType<typeof createClient>>, ctx: HouseholdContext, ids: string[]) {
   const pagamento = { status_pagamento: "Pago" as const, data_pagamento: hojeSP() };
-  const { error } = await supabase
+  const { data: primeira, error } = await supabase
     .from("lancamentos")
     .update({ ...pagamento, pago_por: ctx.memberId })
     .in("id", ids)
@@ -311,21 +395,24 @@ async function pagar(supabase: Awaited<ReturnType<typeof createClient>>, ctx: Ho
     .eq("status_pagamento", "A Pagar")
     .eq("resp_type", "casal")
     .eq("tipo", "Despesa")
-    .or("recorrente_id.is.null,pago_por.is.null");
-  if (error) return error;
-  return (
-    await supabase
-      .from("lancamentos")
-      .update(pagamento)
-      .in("id", ids)
-      .eq("household_id", ctx.householdId)
-      .eq("status_pagamento", "A Pagar")
-  ).error;
+    .or("recorrente_id.is.null,pago_por.is.null")
+    .select("id");
+  const atualizados = new Set((primeira ?? []).map((l) => l.id));
+  if (error) return { error, atualizados };
+  const { data: resto, error: erroResto } = await supabase
+    .from("lancamentos")
+    .update(pagamento)
+    .in("id", ids)
+    .eq("household_id", ctx.householdId)
+    .eq("status_pagamento", "A Pagar")
+    .select("id");
+  for (const l of resto ?? []) atualizados.add(l.id);
+  return { error: erroResto, atualizados };
 }
 
 // Várias contas de uma vez (as atrasadas do Início, ou as listadas no Extrato). Só mexe no que é da
 // família E está "A Pagar": um id inventado no POST, ou já pago, simplesmente não faz nada.
-export async function marcarVariosComoPagos(ids: string[]): Promise<ActionResult> {
+export async function marcarVariosComoPagos(ids: string[]): Promise<ActionResult & { anteriores?: PagamentoAnterior[] }> {
   const ctx = await getHouseholdContext();
   if (!ctx) return falha("Sessão inválida.");
   // Um POST forjado pode mandar qualquer coisa no lugar da lista. E acima do teto avisa, em vez de pagar uma parte
@@ -335,26 +422,168 @@ export async function marcarVariosComoPagos(ids: string[]): Promise<ActionResult
   const validos = ids.filter(ehUuid);
   if (validos.length === 0) return OK;
   const supabase = await createClient();
+  const anteriores: PagamentoAnterior[] = [];
   // Em lotes: os ids vão na URL da consulta, e 500 uuids (~18 KB) passam do limite do gateway.
   for (let i = 0; i < validos.length; i += 100) {
-    const error = await pagar(supabase, ctx, validos.slice(i, i + 100));
-    if (error) return falha(msgErro(error, "Não foi possível marcar como pagas. Tente de novo."));
+    const lote = await pagar(supabase, ctx, validos.slice(i, i + 100));
+    anteriores.push(...lote.anteriores);
+    // Falha no meio: o que já foi pago volta junto, para a pessoa poder desfazer.
+    if (lote.error) return { ...falha(msgErro(lote.error, "Não foi possível marcar como pagas. Tente de novo.")), anteriores };
   }
   revalidatePath("/dashboard");
   revalidatePath("/lancamentos");
+  return { ...OK, anteriores };
+}
+
+// Desfaz "Marcar pago": devolve a conta a "A Pagar" com a data e o pagador de antes. Só mexe no que está "Pago" e
+// é da família E foi pago hoje (o Desfazer dura segundos: um POST forjado não reabre pagamento antigo); o que veio do
+// cliente é conferido por lerAnteriores.
+export async function desfazerPagamentos(anteriores: PagamentoAnterior[]): Promise<ActionResult> {
+  const ctx = await getHouseholdContext();
+  if (!ctx) return falha("Sessão inválida.");
+  const lista = lerAnteriores(anteriores, ctx.members.map((m) => m.id));
+  if (!lista) return falha("Pagamentos inválidos.");
+  const supabase = await createClient();
+  // Um update por combinação de data e pagador (no lote, quase sempre são poucas).
+  const grupos = new Map<string, { data: string | null; por: string | null; ids: string[] }>();
+  for (const a of lista) {
+    const chave = `${a.data_pagamento}|${a.pago_por}`;
+    const g = grupos.get(chave) ?? { data: a.data_pagamento, por: a.pago_por, ids: [] };
+    g.ids.push(a.id);
+    grupos.set(chave, g);
+  }
+  const hoje = hojeSP();
+  let reabertas = 0;
+  for (const g of grupos.values()) {
+    for (let i = 0; i < g.ids.length; i += 100) {
+      const { data, error } = await supabase
+        .from("lancamentos")
+        .update({ status_pagamento: "A Pagar", data_pagamento: g.data, pago_por: g.por })
+        .in("id", g.ids.slice(i, i + 100))
+        .eq("household_id", ctx.householdId)
+        .eq("status_pagamento", "Pago")
+        .eq("data_pagamento", hoje)
+        .select("id");
+      reabertas += data?.length ?? 0;
+      if (error) {
+        revalidatePath("/dashboard");
+        revalidatePath("/lancamentos");
+        return falha(msgErro(error, "Não foi possível desfazer tudo. Confira o Extrato."));
+      }
+    }
+  }
+  revalidatePath("/dashboard");
+  revalidatePath("/lancamentos");
+  // Zero ou poucas linhas: alguém mexeu na conta depois do pagamento. Não diz "desfeito" sem ter desfeito.
+  if (reabertas < lista.length) return falha("Algumas contas já tinham mudado e não foram reabertas. Confira o Extrato.");
   return OK;
 }
 
-export async function marcarComoPago(id: string): Promise<ActionResult> {
+export async function marcarComoPago(id: string): Promise<ActionResult & { anteriores?: PagamentoAnterior[] }> {
   const ctx = await getHouseholdContext();
   if (!ctx) return falha("Sessão inválida.");
   if (!ehUuid(id)) return falha("Lançamento inválido.");
   const supabase = await createClient();
   // Só o que está "A Pagar": um segundo toque (ou o parceiro) não regrava a data de um pagamento já feito.
   // Já estar pago não é erro (zero linhas): o resultado que a pessoa queria já existe.
-  const error = await pagar(supabase, ctx, [id]);
+  const { error, anteriores } = await pagar(supabase, ctx, [id]);
   if (error) return falha(msgErro(error, "Não foi possível marcar como pago. Tente de novo."));
   revalidatePath("/dashboard");
   revalidatePath("/lancamentos");
-  return OK;
+  return { ...OK, anteriores };
+}
+
+// Quick Add em linha única ("Padaria 45,90", "Mercado 120 pix"): interpreta descrição, valor, categoria e forma,
+// aplica Smart Defaults (hoje, quem pagou = logado, divisão = casal) e salva direto com 1 toque / Enter.
+export async function criarLancamentoRapido(
+  entradaBruta: string,
+  opcoes?: { pagoPorId?: string; respType?: ResponsavelTipo },
+): Promise<ActionResult & { id?: string; descricao?: string; valor?: number }> {
+  const ctx = await getHouseholdContext();
+  if (!ctx) return falha("Sessão inválida.");
+  const textoLimpo = entradaBruta.trim();
+  if (!textoLimpo) return falha("Digite a descrição e o valor (ex.: Padaria 45,90).");
+
+  const supabase = await createClient();
+  const [{ data: categorias }, { data: formas }, { data: recentes }] = await Promise.all([
+    supabase
+      .from("categorias")
+      .select("id, nome, nivel1")
+      .eq("household_id", ctx.householdId)
+      .returns<{ id: string; nome: string; nivel1: string }[]>(),
+    supabase
+      .from("formas_pagamento")
+      .select("id, nome")
+      .eq("household_id", ctx.householdId)
+      .order("nome")
+      .returns<{ id: string; nome: string }[]>(),
+    supabase
+      .from("lancamentos")
+      .select("descricao, categoria_id, forma_pagamento_id, valor, tipo")
+      .eq("household_id", ctx.householdId)
+      .order("created_at", { ascending: false })
+      .limit(300)
+      .returns<{ descricao: string; categoria_id: string; forma_pagamento_id: string; valor: number; tipo: TipoLancamento }[]>(),
+  ]);
+
+  const sugestoes = sugestoesDeCategoria(recentes ?? []);
+  const r = interpretarTextoLivre(textoLimpo, {
+    formas: formas ?? [],
+    categorias: categorias ?? [],
+    porDescricao: sugestoes.porDescricao,
+    tipo: "Despesa",
+  });
+
+  const descricao = r.descricao || "Gasto rápido";
+  // Se não digitou valor mas já lançou essa descrição antes ("Luz", "Uber"), usa o último valor pago.
+  const ultimoDestaDescricao = (recentes ?? []).find(
+    (l) => l.descricao.toLowerCase() === descricao.toLowerCase() && l.valor > 0,
+  );
+  const valor = r.valor ?? ultimoDestaDescricao?.valor ?? null;
+  if (!valor || valor <= 0) {
+    return falha("Informe o valor (ex.: Padaria 45,90).");
+  }
+
+  const catsDespesa = (categorias ?? []).filter((c) => categoriaServeTipo(c.nivel1, "Despesa"));
+  const categoriaId = r.categoriaId ?? sugestoes.frequentes.Despesa[0] ?? catsDespesa[0]?.id;
+  const formaPagamentoId =
+    r.formaPagamentoId ??
+    ultimoDestaDescricao?.forma_pagamento_id ??
+    (formas ?? []).find((f) => f.nome.toLowerCase().includes("pix"))?.id ??
+    formas?.[0]?.id;
+
+  if (!categoriaId || !formaPagamentoId) {
+    return falha("Cadastre ao menos uma categoria e forma de pagamento.");
+  }
+
+  const hoje = hojeSP();
+  const ehCasal = (opcoes?.respType ?? (ctx.members.length > 1 ? "casal" : "member")) === "casal" && ctx.members.length > 1;
+  const pagadorId =
+    opcoes?.pagoPorId && ctx.members.some((m) => m.id === opcoes.pagoPorId) ? opcoes.pagoPorId : ctx.memberId;
+
+  const { data: criado, error } = await supabase
+    .from("lancamentos")
+    .insert({
+      household_id: ctx.householdId,
+      data: hoje,
+      data_pagamento: hoje,
+      descricao: descricao.slice(0, 200),
+      categoria_id: categoriaId,
+      forma_pagamento_id: formaPagamentoId,
+      tipo: "Despesa",
+      resp_type: ehCasal ? "casal" : "member",
+      resp_member_id: ehCasal ? null : ctx.memberId,
+      split_pct: ehCasal ? 50 : null,
+      pago_por: ehCasal ? pagadorId : null,
+      valor: Math.round(valor * 100) / 100,
+      status_pagamento: "Pago",
+      created_by: ctx.userId,
+    })
+    .select("id")
+    .single<{ id: string }>();
+
+  if (error || !criado) return falha(msgErro(error, "Não foi possível salvar o lançamento rápido."));
+  revalidatePath("/dashboard");
+  revalidatePath("/lancamentos");
+  return { ...OK, id: criado.id, descricao, valor };
 }

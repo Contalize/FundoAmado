@@ -303,7 +303,8 @@ histórico, lançamentos) vai dar erro — as tabelas ainda não existem no banc
 
 ## Saber quais migrations já rodaram
 
-O SQL é colado no painel, então não existe tabela de histórico. Confira pelo que cada
+Desde 05/11 o banco real tem histórico (`npx supabase migration list --remote`, ver abaixo),
+mas o que for colado no SQL Editor sem `migration repair` fica fora dele. Confira também pelo que cada
 migration cria: rode no SQL Editor e veja qual coluna vem `false` (essa ainda não foi aplicada).
 Mostre o resultado antes de qualquer migration nova.
 
@@ -360,11 +361,19 @@ select
 4. Só então cole no banco real, na mesma ordem, e rode a query acima para confirmar.
 5. "Could not find the table/function … in the schema cache" → `NOTIFY pgrst, 'reload schema';`
 
-**Supabase CLI (opcional, ainda não adotado).** O formato `supabase/migrations` já serve. Como
-os bancos atuais não têm histórico, antes do primeiro `supabase db push` seria preciso marcar
-o que já rodou (`supabase migration repair --status applied <versão>`). Este procedimento
-**não foi testado** (a CLI não está instalada aqui), e `.claude/settings.json` pede
-confirmação para qualquer `supabase db`/`migration`.
+**Supabase CLI (adotada em 05/11; `supabase@3.0.0` nas devDependencies).** Rode de dentro de
+`web/` com `npx supabase …`, com o Docker Desktop aberto. Na v3 tudo é local por padrão e
+`--remote` aponta para o projeto vinculado: o banco real (`rbgqwkzutixygbuwzcpa`). O staging
+não foi vinculado nem reparado. `.claude/settings.json` pede confirmação para `supabase db`/`migration`.
+- `npx supabase db start`: Postgres local (porta 54322) com todas as migrations aplicadas do zero.
+- `npx supabase migration list --remote`: histórico do banco real. Em 05/11 foi reparado para
+  casar com 0001–0022 (as 10 linhas antigas, com versão em data e hora, viraram `reverted`).
+- `npx supabase db diff --remote`: compara o banco real com as migrations. Em 05/11 a única
+  diferença era `\r` (fim de linha do Windows) em 16 funções coladas no SQL Editor; o conteúdo
+  é idêntico. Essas 16 seguem aparecendo no diff até serem recriadas por uma migration.
+- Migration colada no SQL Editor não entra no histórico. Depois de colar, rode
+  `npx supabase migration repair --remote --status applied NNNN`. (`npx supabase db push --remote`
+  aplica e registra de uma vez; ainda não testado aqui.)
 
 ## Configuração necessária no painel do Supabase
 

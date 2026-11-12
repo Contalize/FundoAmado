@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { comContexto, falha, OK, type ActionResult } from "@/lib/actions";
 import { ehUuid, numero, texto } from "@/lib/form";
 import { msgErro } from "@/lib/erros";
+import { extratoDoMes } from "@/lib/periodo";
 import { saldoValido, validarTransferencia } from "@/lib/contas";
 
 // A transferência mexe no saldo (Início), na lista do Extrato e na tela de contas.
@@ -50,7 +51,7 @@ export async function criarTransferencia(formData: FormData): Promise<ActionResu
     if (error) return falha(msgErro(error, "Não foi possível registrar a transferência."));
 
     revalidar();
-    redirect("/lancamentos");
+    redirect(extratoDoMes(data));
   });
 }
 

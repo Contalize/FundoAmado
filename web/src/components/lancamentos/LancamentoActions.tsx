@@ -10,6 +10,9 @@ import {
   removerComprovante,
   urlDoComprovante,
 } from "@/app/(app)/lancamentos/comprovante-actions";
+import { chamarAction } from "@/lib/chamar-action";
+import { avisarExclusao } from "@/lib/exclusao-cliente";
+import { avisarPagamento } from "@/lib/pagamento-cliente";
 import { descartarEnvio, enviarComprovante } from "@/lib/comprovante-cliente";
 
 interface Props {
@@ -17,10 +20,14 @@ interface Props {
   statusPagamento: string;
   householdId: string;
   temAnexo: boolean;
+  // Já formatados: a confirmação de excluir diz exatamente o que vai embora.
+  descricao: string;
+  valor: string;
+  data: string;
 }
 
 // Na linha ficam as ações do dia a dia (editar, marcar pago); o resto vai no menu "Mais", com texto.
-export function LancamentoActions({ id, statusPagamento, householdId, temAnexo }: Props) {
+export function LancamentoActions({ id, statusPagamento, householdId, temAnexo, descricao, valor, data }: Props) {
   const [isPending, startTransition] = useTransition();
   const [erro, setErro] = useState<string | null>(null);
   const [linkPronto, setLinkPronto] = useState<string | null>(null);
@@ -34,8 +41,11 @@ export function LancamentoActions({ id, statusPagamento, householdId, temAnexo }
   function handleMarcarPago() {
     setErro(null);
     startTransition(async () => {
-      const resultado = await marcarComoPago(id);
+      const resultado = await chamarAction(() => marcarComoPago(id));
       if (resultado.error) setErro(resultado.error);
+      else if ("anteriores" in resultado && resultado.anteriores) {
+        avisarPagamento(resultado.anteriores, "Marcado como pago.");
+      }
     });
   }
 
@@ -136,11 +146,14 @@ export function LancamentoActions({ id, statusPagamento, householdId, temAnexo }
             </button>
           )}
           <ConfirmButton
-            message="Excluir este lançamento?"
+            message={`Excluir "${descricao}", ${valor}, de ${data}?`}
             onConfirm={() =>
               startTransition(async () => {
-                const resultado = await excluirLancamento(id);
+                const resultado = await chamarAction(() => excluirLancamento(id));
                 setErro(resultado.error);
+                if (!resultado.error && "auditoriaId" in resultado && resultado.auditoriaId) {
+                  avisarExclusao(resultado.auditoriaId, temAnexo);
+                }
               })
             }
             className="menu-item excluir"

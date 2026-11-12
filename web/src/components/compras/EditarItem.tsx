@@ -4,6 +4,7 @@ import { useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { Ellipsis, Trash2, X } from "lucide-react";
 import { editarItem } from "@/app/(app)/compras/actions";
 import { SECOES } from "@/lib/compras";
+import { digitosParaValor, formatarCentavosBRL } from "@/lib/moeda";
 import type { ItemCompra } from "@/lib/supabase/types";
 
 interface Props {
@@ -11,13 +12,22 @@ interface Props {
   onRemover: () => void;
 }
 
-// Botão "⋯" da linha: abre uma folha (<dialog> nativo: foco preso, Esc, fundo inerte) para corrigir nome,
-// quantidade, seção e preço, ou remover o item.
 export function EditarItem({ item, onRemover }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const titulo = useId();
   const [erro, setErro] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [precoValor, setPrecoValor] = useState<number>(item.preco ?? 0);
+  const [precoDisplay, setPrecoDisplay] = useState<string>(
+    item.preco != null && item.preco > 0 ? formatarCentavosBRL(item.preco) : "",
+  );
+  const [secao, setSecao] = useState<ItemCompra["secao"]>(item.secao);
+
+  function atualizarMoeda(bruto: string) {
+    const num = digitosParaValor(bruto);
+    setPrecoValor(num);
+    setPrecoDisplay(formatarCentavosBRL(num));
+  }
 
   function salvar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -37,6 +47,9 @@ export function EditarItem({ item, onRemover }: Props) {
         aria-label={`Editar ou remover ${item.nome}`}
         onClick={() => {
           setErro(null);
+          setPrecoValor(item.preco ?? 0);
+          setPrecoDisplay(item.preco != null && item.preco > 0 ? formatarCentavosBRL(item.preco) : "");
+          setSecao(item.secao);
           ref.current?.showModal();
         }}
       >
@@ -49,7 +62,6 @@ export function EditarItem({ item, onRemover }: Props) {
             <X size={20} aria-hidden />
           </button>
         </div>
-        {/* key: se o item mudar em outro aparelho, o formulário recomeça dos valores novos. */}
         <form key={`${item.nome}|${item.quantidade}|${item.secao}|${item.preco}`} onSubmit={salvar}>
           <div className="form-group">
             <label className="form-label" htmlFor={`${titulo}-nome`}>
@@ -86,27 +98,35 @@ export function EditarItem({ item, onRemover }: Props) {
             </label>
             <input
               id={`${titulo}-preco`}
-              name="preco"
-              type="number"
-              min="0"
-              step="0.01"
+              type="text"
               inputMode="decimal"
               className="form-control"
-              defaultValue={item.preco != null ? item.preco.toFixed(2) : ""}
-              placeholder="Ex.: 6,90"
+              value={precoDisplay}
+              onChange={(e) => atualizarMoeda(e.target.value)}
+              placeholder="0,00"
+            />
+            <input
+              type="hidden"
+              name="preco"
+              value={precoValor > 0 ? precoValor.toFixed(2) : ""}
             />
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor={`${titulo}-secao`}>
-              Seção do mercado
-            </label>
-            <select id={`${titulo}-secao`} name="secao" className="form-control" defaultValue={item.secao}>
+            <span className="form-label">Seção do mercado</span>
+            <div className="chips" role="group" aria-label="Seção do mercado">
               {SECOES.map((s) => (
-                <option key={s} value={s}>
+                <button
+                  key={s}
+                  type="button"
+                  className="chip"
+                  aria-pressed={secao === s}
+                  onClick={() => setSecao(s)}
+                >
                   {s}
-                </option>
+                </button>
               ))}
-            </select>
+            </div>
+            <input type="hidden" name="secao" value={secao} />
           </div>
           {erro && (
             <p className="login-error" role="alert">

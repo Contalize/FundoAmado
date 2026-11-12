@@ -3,6 +3,7 @@
 import { useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { X } from "lucide-react";
 import { escolherCotacao } from "@/app/(app)/projetos/actions";
+import { chamarAction } from "@/lib/chamar-action";
 import { fmtBRL } from "@/lib/format";
 import { planoDePagamento, resumoDoPlano } from "@/lib/projetos";
 import type { Categoria, FormaPagamento, ProjetoEtapa, ProjetoFornecedor } from "@/lib/supabase/types";
@@ -44,7 +45,7 @@ export function EscolherCotacao({ cotacao, categorias, formas, etapas, categoria
     e.preventDefault();
     const dados = new FormData(e.currentTarget);
     startTransition(async () => {
-      const { error } = await escolherCotacao(cotacao.id, dados);
+      const { error } = await chamarAction(() => escolherCotacao(cotacao.id, dados));
       setErro(error);
       if (!error) ref.current?.close();
     });

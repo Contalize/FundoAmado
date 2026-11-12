@@ -3,8 +3,10 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold, type HouseholdContext } from "@/lib/household";
 import { todasAsLinhas, unwrap } from "@/lib/consulta";
-import { periodoAtual, rangeDoMes, mesDaUrl, anoDaUrl } from "@/lib/periodo";
+import { hojeSP, periodoAtual, rangeDoMes, mesDaUrl, anoDaUrl } from "@/lib/periodo";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
+import { calcularTresBaldes, diasRestantesNoMes } from "@/lib/baldes";
+import { aporteSugerido } from "@/lib/metas";
 import { MonthSelector } from "@/components/MonthSelector";
 import { PageHead } from "@/components/PageHead";
 import {
@@ -25,6 +27,7 @@ import type {
   Categoria,
   FormaPagamento,
   Lancamento,
+  Meta,
   Orcamento,
   Provisao,
   Recorrente,
@@ -82,27 +85,79 @@ async function categoriasDoHousehold(householdId: string) {
 async function AbaOrcamento({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) {
   const supabase = await createClient();
   const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
-  const [categorias, resOrcamentos, despesasDoMes] = await Promise.all([
+  const hoje = hojeSP();
+  const [
+    categorias,
+    resOrcamentos,
+    lancamentosDoMes,
+    resRecorrentes,
+    resProvisoes,
+    resMetas,
+  ] = await Promise.all([
     categoriasDoHousehold(ctx.householdId),
     supabase
       .from("orcamentos")
       .select("id, household_id, categoria_id, valor")
       .eq("household_id", ctx.householdId)
       .returns<Orcamento[]>(),
-    // Em páginas: o realizado por categoria não pode somar só as primeiras ~1000 linhas do mês.
-    todasAsLinhas<Pick<Lancamento, "categoria_id" | "valor">>((de, ate) =>
+    // Em páginas: o realizado por categoria e a renda não podem somar só as primeiras ~1000 linhas do mês.
+    todasAsLinhas<Pick<Lancamento, "categoria_id" | "valor" | "tipo" | "recorrente_id">>((de, ate) =>
       supabase
         .from("lancamentos")
-        .select("categoria_id, valor")
+        .select("categoria_id, valor, tipo, recorrente_id")
         .eq("household_id", ctx.householdId)
-        .eq("tipo", "Despesa")
         .gte("data", inicio)
         .lt("data", fimExclusivo)
         .order("id")
         .range(de, ate)
-        .returns<Pick<Lancamento, "categoria_id" | "valor">[]>(),
+        .returns<Pick<Lancamento, "categoria_id" | "valor" | "tipo" | "recorrente_id">[]>(),
     ),
+    supabase
+      .from("recorrentes")
+      .select("id, valor, ativo, resp_type, resp_member_id")
+      .eq("household_id", ctx.householdId)
+      .eq("ativo", true)
+      .returns<Pick<Recorrente, "id" | "valor" | "ativo" | "resp_type" | "resp_member_id">[]>(),
+    supabase
+      .from("provisoes")
+      .select("id, valor, status")
+      .eq("household_id", ctx.householdId)
+      .eq("status", "Pendente")
+      .gte("data_prevista", inicio)
+      .lt("data_prevista", fimExclusivo)
+      .returns<Pick<Provisao, "id" | "valor" | "status">[]>(),
+    supabase
+      .from("metas")
+      .select("id, valor_alvo, valor_atual, data_alvo")
+      .eq("household_id", ctx.householdId)
+      .returns<Pick<Meta, "id" | "valor_alvo" | "valor_atual" | "data_alvo">[]>(),
   ]);
+
+  const nivel1PorCat = new Map(categorias.map((c) => [c.id, c.nivel1]));
+  const despesasDoMes = lancamentosDoMes.filter((l) => l.tipo === "Despesa");
+  const receitasDoMes = lancamentosDoMes.filter((l) => l.tipo === "Receita");
+
+  const rendaMes = receitasDoMes.reduce((s, r) => s + r.valor, 0);
+  const fixosMes = unwrap(resRecorrentes)
+    .filter((r) => fixoEhDoUsuario(r, ctx.memberId))
+    .reduce((s, r) => s + r.valor, 0);
+  const provisoesMes = unwrap(resProvisoes).reduce((s, p) => s + p.valor, 0);
+  const aportesMetasMes = unwrap(resMetas).reduce((s, m) => {
+    const a = aporteSugerido(m.valor_alvo, m.valor_atual, m.data_alvo, hoje);
+    return s + (a.tipo === "aporte" ? a.aporte : 0);
+  }, 0);
+  const variavelRealizadoMes = despesasDoMes
+    .filter((d) => !d.recorrente_id && nivel1PorCat.get(d.categoria_id) !== "Investimento")
+    .reduce((s, d) => s + d.valor, 0);
+
+  const baldes = calcularTresBaldes({
+    rendaMes,
+    fixosMes,
+    provisoesMes,
+    aportesMetasMes,
+    variavelRealizadoMes,
+    diasRestantes: diasRestantesNoMes(mes, ano, hoje),
+  });
 
   const orcado = new Map(unwrap(resOrcamentos).map((o) => [o.categoria_id, o.valor]));
   const realizado = new Map<string, number>();
@@ -120,6 +175,56 @@ async function AbaOrcamento({ ctx, mes, ano }: { ctx: HouseholdContext } & Perio
 
   return (
     <>
+      <div className="card" style={{ marginBottom: 14 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, marginBottom: 10 }}>
+          <div style={{ fontWeight: 800, fontSize: 15 }}>
+            O Mês em 3 Baldes (Fixos · Futuro · Flex Livre)
+          </div>
+          <span style={{ fontSize: 12, color: "var(--ink-3)" }}>
+            Renda do mês: <strong>{fmtBRL(baldes.rendaMes)}</strong>
+          </span>
+        </div>
+
+        <div className="kpi-grid" style={{ marginBottom: 12 }}>
+          <div className="kpi">
+            <div className="kpi-label">1. Comprometido Fixo</div>
+            <div className="kpi-val">{fmtBRL(baldes.fixosMes)}</div>
+            <div className="kpi-sub">{baldes.pctFixos}% da renda</div>
+          </div>
+          <div className="kpi amber">
+            <div className="kpi-label">2. Futuro &amp; Caixinhas</div>
+            <div className="kpi-val">{fmtBRL(baldes.futuroMes)}</div>
+            <div className="kpi-sub">
+              {baldes.pctFuturo}% · Prov. {fmtBRL(baldes.provisoesMes)} + Metas {fmtBRL(baldes.aportesMetasMes)}
+            </div>
+          </div>
+          <div className={`kpi full ${baldes.flexRestante < 0 ? "despesa" : ""}`}>
+            <div className="kpi-label">3. Número Flex (Livre para Gastar)</div>
+            <div className="kpi-val">{fmtBRL(baldes.flexRestante)}</div>
+            <div className="kpi-sub">
+              {baldes.flexPorSemana > 0
+                ? `${fmtBRL(baldes.flexPorSemana)} / semana · ${fmtBRL(baldes.flexPorDia)} / dia (de ${fmtBRL(baldes.flexTotal)} no balde Flex)`
+                : `Gasto variável realizado: ${fmtBRL(baldes.variavelRealizadoMes)} de ${fmtBRL(baldes.flexTotal)}`}
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 12, color: "var(--ink-3)" }}>
+            {baldes.temSobraParaMeta
+              ? `Sobram ${fmtBRL(baldes.flexRestante)} livres no mês — transforme a sobra em conquista.`
+              : "Acompanhe seus aportes mensais nas caixinhas e metas."}
+          </span>
+          <Link
+            href={`/orcamento?aba=metas&mes=${mes}&ano=${ano}`}
+            className="row-action-btn pago"
+            style={{ textDecoration: "none" }}
+          >
+            Guardar sobra nas Metas →
+          </Link>
+        </div>
+      </div>
+
       <div className="kpi-grid">
         <div className="kpi">
           <div className="kpi-label">Orçado</div>
@@ -131,7 +236,7 @@ async function AbaOrcamento({ ctx, mes, ano }: { ctx: HouseholdContext } & Perio
         </div>
       </div>
 
-      <ActionForm action={salvarOrcamento} className="card">
+      <ActionForm action={salvarOrcamento} okMsg="Orçamento salvo." className="card">
         <p style={{ fontSize: 12, color: "var(--ink-3)", margin: "0 0 14px" }}>
           O valor orçado vale para todos os meses. Deixe em branco para não orçar a categoria.
         </p>
@@ -294,6 +399,7 @@ async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) 
             className="btn-submit"
             label={`Lançar ${pendentes.length} pendente(s) de ${String(mes).padStart(2, "0")}/${ano}`}
             confirmMsg={`Lançar ${pendentes.length} compromisso(s) fixo(s) neste mês?`}
+            okMsg="Fixas lançadas."
             action={lancarTodosRecorrentes.bind(null, mes, ano)}
           />
         </div>
@@ -330,7 +436,7 @@ async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) 
                   <div style={{ fontWeight: 800, fontSize: 15 }}>{fmtBRL(r.valor)}</div>
                   <div
                     style={{
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: 600,
                       marginTop: 2,
                       color: !r.ativo ? "var(--ink-3)" : lancado ? "var(--casal)" : "var(--amber)",
@@ -511,6 +617,13 @@ async function AbaProvisoes({ ctx, mes, ano }: { ctx: HouseholdContext } & Perio
         </div>
       </div>
 
+      {lista.some((p) => p.status === "Pendente") && (
+        <p className="list-meta" style={{ margin: "0 0 12px" }}>
+          Depois de lançar o gasto, toque em “Já lancei o gasto”: a provisão sai da Sobra do mês e passa a valer o
+          lançamento. Marcar não cria lançamento.
+        </p>
+      )}
+
       {lista.length === 0 ? (
         <div className="empty">
           <p>Nenhuma provisão neste mês. Use para gastos que você já sabe que vão vir.</p>
@@ -534,7 +647,7 @@ async function AbaProvisoes({ ctx, mes, ano }: { ctx: HouseholdContext } & Perio
                 <div style={{ fontWeight: 800, fontSize: 15 }}>{fmtBRL(p.valor)}</div>
                 <div
                   style={{
-                    fontSize: 11,
+                    fontSize: 12,
                     fontWeight: 600,
                     marginTop: 2,
                     color: p.status === "Pago" ? "var(--casal)" : "var(--amber)",
@@ -548,7 +661,7 @@ async function AbaProvisoes({ ctx, mes, ano }: { ctx: HouseholdContext } & Perio
               {p.status === "Pendente" && (
                 <ActionButton
                   className="row-action-btn pago"
-                  label="Marcar paga"
+                  label="Já lancei o gasto"
                   action={marcarProvisaoPaga.bind(null, p.id)}
                 />
               )}

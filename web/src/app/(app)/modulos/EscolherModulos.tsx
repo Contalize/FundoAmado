@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { MODULOS, type ModuloId } from "@/lib/modulos";
 import { ICONE_DO_MODULO } from "@/components/modulos/icones";
 import type { ActionResult } from "@/lib/actions";
+import { sair } from "@/lib/sessao";
 import { salvarModulos } from "./actions";
 
 const initial: ActionResult = { error: null };
@@ -55,6 +56,15 @@ export function EscolherModulos({
       <button type="submit" className="btn-submit" disabled={pending}>
         {pending ? "Salvando..." : primeiraVez ? "Começar" : "Salvar"}
       </button>
+
+      {/* Na primeira vez o proxy traz toda página para cá (até /conta e /login): se salvar falhar, sair é a saída. */}
+      {primeiraVez && (
+        <p className="login-switch">
+          <button type="submit" formAction={sair} className="login-switch-link">
+            Sair
+          </button>
+        </p>
+      )}
     </form>
   );
 }

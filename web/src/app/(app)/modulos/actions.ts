@@ -14,7 +14,13 @@ export async function salvarModulos(_prev: ActionResult, formData: FormData): Pr
   if (error) return { error: "Não foi possível salvar a escolha. Tente de novo." };
   // O menu e o proxy leem a escolha do token: sem renovar, o token antigo traria a pessoa de volta para cá.
   const { error: erroRenovar } = await supabase.auth.refreshSession();
-  if (erroRenovar) return { error: "Escolha salva, mas a sessão não renovou. Entre de novo." };
+  // Renovação recusada = sessão já encerrada no Supabase (ex.: refresh token reapresentado). O @supabase/ssr não apaga
+  // os cookies nesse caso e o token antigo vale até 1 h: o proxy traria a pessoa de volta para cá sem saída (o login
+  // também redireciona quem tem sessão). Sai e entra de novo; o token novo já vem com a escolha salva.
+  if (erroRenovar) {
+    await supabase.auth.signOut({ scope: "local" });
+    redirect("/login");
+  }
 
   revalidatePath("/", "layout");
   // Só dois destinos possíveis (nada vindo do formulário vira URL).

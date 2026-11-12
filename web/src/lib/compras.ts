@@ -37,6 +37,49 @@ export const separarItens = (texto: string): string[] =>
     .map((parte) => parte.replace(/^\s*(?:[-*•–—]|\d+[.)]\s|\[[ xX]?\])\s*/, "").trim())
     .filter(Boolean);
 
+export interface ItemCompraInterpretado {
+  nome: string;
+  quantidade: string | null;
+  preco: number | null;
+  secao: SecaoCompra;
+}
+
+// Linguagem natural ("2 Leite Integral 5,90", "3kg Frango", "Café R$ 18,90"): extrai quantidade inicial,
+// preço final (com centavos ou R$) e sugere a seção pelo nome limpo.
+export function interpretarItemCompra(entrada: string): ItemCompraInterpretado {
+  let texto = entrada.trim().replace(/\s+/g, " ");
+  let preco: number | null = null;
+  let quantidade: string | null = null;
+
+  // 1. Preço no fim: "R$ 5,90", "5,90", "5.90" (com centavos ou prefixo R$)
+  const matchPreco = texto.match(/\s+(?:r\$\s*(\d+(?:[.,]\d{1,2})?)|(\d+[.,]\d{2}))$/i);
+  if (matchPreco) {
+    const numStr = (matchPreco[1] ?? matchPreco[2]).replace(",", ".");
+    const n = Math.round(Number(numStr) * 100) / 100;
+    if (precoValido(n)) {
+      preco = n;
+      texto = texto.slice(0, matchPreco.index).trim();
+    }
+  }
+
+  // 2. Quantidade no início: "2 ", "2x ", "3kg ", "3 kg ", "500g ", "1,5 L "
+  const matchQtd = texto.match(/^(\d+(?:[.,]\d+)?)\s*(x|un|und|kg|g|mg|l|ml|pct|cx|dz|lata|latas|garrafa|garrafas)?\b\s+(.+)$/i);
+  if (matchQtd) {
+    const num = matchQtd[1];
+    const unid = matchQtd[2]?.toLowerCase();
+    quantidade = unid && unid !== "x" ? `${num} ${unid}` : num;
+    texto = matchQtd[3].trim();
+  }
+
+  const nome = texto || entrada.trim();
+  return {
+    nome,
+    quantidade,
+    preco,
+    secao: sugerirSecao(nome),
+  };
+}
+
 // Palavras que levam o item a uma seção (já sem acento). Casam a palavra inteira, com plural "s"/"es":
 // "tomates" é Hortifruti, mas "sal" não casa com "salsicha". A ordem das chaves é a da checagem: o mais
 // específico vem antes ("agua sanitaria" é Limpeza, "agua" é Bebidas; "pao de queijo" é Padaria).
@@ -106,6 +149,29 @@ export function somarPrecos(itens: { preco?: number | null }[]): number {
   return arredondar(itens.reduce((s, i) => s + (i.preco ?? 0), 0));
 }
 
+// Extrai o multiplicador numérico da quantidade ("2", "3 un", "1,5 kg" → 2, 3, 1.5; vazio ou sem número inicial → 1).
+export function multiplicadorQuantidade(quantidade?: string | null): number {
+  if (!quantidade) return 1;
+  const m = quantidade.trim().match(/^(\d+(?:[.,]\d+)?)/);
+  if (!m) return 1;
+  const n = Number(m[1].replace(",", "."));
+  return Number.isFinite(n) && n > 0 && n <= 10_000 ? n : 1;
+}
+
+// Extrai apenas a unidade de medida limpa de uma string de quantidade ("3 kg" → "kg", "2 un" → "un", "500 g" → "g", "2" → "un").
+export function extrairUnidadeItem(quantidade?: string | null): string {
+  if (!quantidade) return "un";
+  const semNumero = quantidade.trim().replace(/^\d+(?:[.,]\d+)?\s*/, "").trim();
+  return semNumero ? semNumero.slice(0, 20) : "un";
+}
+
+// Subtotal considerando quantidade × preço unitário de cada item com preço.
+export function subtotalItens(itens: { preco?: number | null; quantidade?: string | null }[]): number {
+  return arredondar(
+    itens.reduce((s, i) => s + (i.preco != null ? multiplicadorQuantidade(i.quantidade) * i.preco : 0), 0),
+  );
+}
+
 // Total só quando NENHUM item ficou sem preço: um total parcial pareceria completo e subestimaria o gasto.
 export function totalSeTodosComPreco(itens: { preco?: number | null }[]): number | null {
   if (itens.length === 0 || itens.some((i) => i.preco == null)) return null;
@@ -117,6 +183,27 @@ export function totalSeTodosComPreco(itens: { preco?: number | null }[]): number
 export function ultimoPreco(historico: { nome: string; preco?: number | null }[], nome: string): number | null {
   const chave = normalizar(nome);
   return historico.find((h) => h.preco != null && normalizar(h.nome) === chave)?.preco ?? null;
+}
+
+export interface VariacaoPrecoItem {
+  diffPct: number;
+  subiuMuito: boolean; // > 15% acima da referência
+  maisBarato: boolean; // <= -5% abaixo da referência
+}
+
+// Compara o preço atual na gôndola com o último preço pago pela família (alerta de inflação > 15% ou economia).
+export function variacaoPreco(
+  precoAtual: number | null | undefined,
+  precoReferencia: number | null | undefined,
+): VariacaoPrecoItem | null {
+  if (precoAtual == null || precoReferencia == null || precoAtual <= 0 || precoReferencia <= 0) return null;
+  const diffPct = Math.round(((precoAtual - precoReferencia) / precoReferencia) * 100);
+  if (diffPct === 0) return null;
+  return {
+    diffPct,
+    subiuMuito: diffPct >= 15,
+    maisBarato: diffPct <= -5,
+  };
 }
 
 // ── Orçamento do mercado ────────────────────────────────────────

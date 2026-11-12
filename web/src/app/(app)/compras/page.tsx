@@ -12,8 +12,9 @@ import {
   itensFrequentes,
   normalizar,
   situacaoDoMercado,
-  somarPrecos,
+  subtotalItens,
   ultimaCompra,
+  ultimoPreco,
   type ItemDeHistorico,
 } from "@/lib/compras";
 import { categoriaServeTipo } from "@/lib/lancamentos";
@@ -24,10 +25,12 @@ import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
 import { AdicionarItem } from "@/components/compras/AdicionarItem";
 import { AtualizarSozinha } from "@/components/compras/AtualizarSozinha";
+import { FinalizarCompraModal } from "@/components/compras/FinalizarCompraModal";
 import { ItemDaLista } from "@/components/compras/ItemDaLista";
+import { PainelDespensa, type ItemDespensa } from "@/components/compras/PainelDespensa";
 import { TelaAcesa } from "@/components/compras/TelaAcesa";
-import type { Categoria, ItemCompra, ListaCompras } from "@/lib/supabase/types";
-import { criarLista, excluirLista, fecharCompra, limparComprados, repetirUltimaCompra } from "./actions";
+import type { Categoria, FormaPagamento, ItemCompra, ListaCompras } from "@/lib/supabase/types";
+import { criarLista, excluirLista, limparComprados, repetirUltimaCompra } from "./actions";
 
 function NovaLista({ padrao }: { padrao?: string }) {
   return (
@@ -156,7 +159,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
   }
 
   const hoje = periodoAtual();
-  const [resItens, resHistorico, resArquivados, resCategorias] = await Promise.all([
+  const [resItens, resHistorico, resArquivados, resCategorias, resFormas, resDespensa] = await Promise.all([
     supabase
       .from("itens_compra")
       .select("*")
@@ -167,11 +170,11 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
       .returns<ItemCompra[]>(),
     supabase
       .from("itens_compra")
-      .select("nome, secao, comprado_em")
+      .select("nome, secao, comprado_em, preco")
       .eq("household_id", ctx.householdId)
       .order("created_at", { ascending: false })
       .limit(400)
-      .returns<(ItemDeHistorico & { comprado_em: string | null })[]>(),
+      .returns<(ItemDeHistorico & { comprado_em: string | null; preco: number | null })[]>(),
     // Só para "Repetir a última compra" (a lista tem que estar vazia para o botão aparecer).
     supabase
       .from("itens_compra")
@@ -186,7 +189,20 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
       .from("categorias")
       .select("id, nome, nivel1")
       .eq("household_id", ctx.householdId)
+      .order("nome")
       .returns<Pick<Categoria, "id" | "nome" | "nivel1">[]>(),
+    supabase
+      .from("formas_pagamento")
+      .select("id, nome")
+      .eq("household_id", ctx.householdId)
+      .order("nome")
+      .returns<Pick<FormaPagamento, "id" | "nome">[]>(),
+    supabase
+      .from("pantry_items")
+      .select("id, name, barcode_ean, quantity, min_quantity, unit")
+      .eq("household_id", ctx.householdId)
+      .order("name")
+      .returns<ItemDespensa[]>(),
   ]);
   const itens = unwrap(resItens);
   const pendentes = itens.filter((i) => !i.comprado_em);
@@ -201,11 +217,12 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
   const comprando = noCarrinho.length > 0 && pendentes.length > 0;
   const ultima = ultimaCompra(unwrap(resArquivados));
 
+  const categoriasDespesa = (resCategorias.data ?? []).filter((c) => categoriaServeTipo(c.nivel1, "Despesa"));
+  const formasPagamento = resFormas.data ?? [];
+
   // Orçamento e gasto do mês na categoria do mercado (o que a família vê: o RLS já tira o individual do outro).
   // É um card auxiliar: se qualquer leitura dele falhar, ele some (nunca um número errado) e a lista segue.
-  const categoriaMercado = resCategorias.error
-    ? undefined
-    : categoriaDoMercado((resCategorias.data ?? []).filter((c) => categoriaServeTipo(c.nivel1, "Despesa")));
+  const categoriaMercado = resCategorias.error ? undefined : categoriaDoMercado(categoriasDespesa);
   let mercado: Mercado | null = null;
   if (categoriaMercado) {
     const { inicio, fimExclusivo } = rangeDoMes(hoje.mes, hoje.ano);
@@ -233,18 +250,19 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
       };
     }
   }
-  // Preço (0013) é opcional: o total soma só quem tem preço e diz quantos itens entraram na conta.
+  // Subtotal considera quantidade * preço unitário de cada item.
   const comPreco = itens.filter((i) => i.preco != null).length;
-  const totalCarrinho = somarPrecos(noCarrinho);
+  const totalEstimado = subtotalItens(itens);
+  const totalCarrinho = subtotalItens(noCarrinho);
+  const pctCarrinho = itens.length > 0 ? Math.round((noCarrinho.length / itens.length) * 100) : 0;
 
   return (
     <>
       <PageHead titulo="Mercado" />
-      <AtualizarSozinha />
+      <AtualizarSozinha householdId={ctx.householdId} />
       <TelaAcesa ativa={comprando} />
 
       {/* Com uma lista só, a pílula repetia o título ("Mercado" sob "Mercado"): só aparece para trocar de lista. */}
-      {/* Uma lista só chamada "Mercado" repetiria o título; com outro nome ("Farmácia"), a pílula mostra qual é. */}
       {(listas.length > 1 || normalizar(atual.nome) !== "mercado") && (
         <div className="chips compra-listas" role="navigation" aria-label="Listas de compras">
           {listas.map((l) => (
@@ -268,18 +286,37 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
         recolherSugestoes={comprando}
       />
 
-      <p className="compra-resumo">
-        {pendentes.length} a comprar · {noCarrinho.length} no carrinho
-        {comPreco > 0 && (
-          <>
-            {" "}
-            · <strong>{fmtBRL(somarPrecos(itens))}</strong> estimados
-            {comPreco < itens.length && ` (${comPreco} de ${itens.length} itens com preço)`}
-          </>
-        )}
-      </p>
+      {itens.length > 0 && (
+        <div className="card" style={{ padding: "12px 14px", marginBottom: 12 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+            <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink-2)" }}>
+              No carrinho: <strong>{noCarrinho.length}</strong> de {itens.length} ({pctCarrinho}%)
+            </span>
+            <span style={{ fontSize: 15, fontWeight: 700, color: "var(--casal)", fontVariantNumeric: "tabular-nums" }}>
+              Subtotal: {fmtBRL(totalCarrinho)}
+            </span>
+          </div>
+          <div
+            className="budget-bar compra-orcamento"
+            role="progressbar"
+            aria-valuenow={pctCarrinho}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Progresso dos itens no carrinho"
+            style={{ marginTop: 8, marginBottom: comPreco > 0 ? 6 : 0 }}
+          >
+            <div className="budget-fill casal" style={{ width: `${pctCarrinho}%`, transition: "width 0.2s ease" }} />
+          </div>
+          {comPreco > 0 && (
+            <p className="list-meta" style={{ margin: 0 }}>
+              Total estimado da lista: <strong>{fmtBRL(totalEstimado)}</strong>
+              {comPreco < itens.length && ` (${comPreco} de ${itens.length} itens com preço)`}
+            </p>
+          )}
+        </div>
+      )}
 
-      {mercado && <LinhaDoMercado mercado={mercado} estimado={somarPrecos(itens)} mes={hoje.mes} />}
+      {mercado && <LinhaDoMercado mercado={mercado} estimado={totalEstimado} mes={hoje.mes} />}
 
       {itens.length === 0 && (
         <div className="empty">
@@ -307,7 +344,14 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
             </h2>
             <ul className="compra-lista">
               {grupo.itens.map((i) => (
-                <ItemDaLista key={i.id} item={i} />
+                <ItemDaLista
+                  key={i.id}
+                  item={i}
+                  precoReferencia={ultimoPreco(
+                    historico.filter((h) => h.comprado_em !== i.comprado_em),
+                    i.nome,
+                  )}
+                />
               ))}
             </ul>
           </section>
@@ -327,20 +371,34 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
             </summary>
             <ul className="compra-lista">
               {noCarrinho.map((i) => (
-                <ItemDaLista key={i.id} item={i} />
+                <ItemDaLista
+                  key={i.id}
+                  item={i}
+                  precoReferencia={ultimoPreco(
+                    historico.filter((h) => h.comprado_em !== i.comprado_em),
+                    i.nome,
+                  )}
+                />
               ))}
             </ul>
           </details>
           <div className="row-actions">
-            <ActionButton
-              className="row-action-btn pago"
-              label="Fechar compra e lançar o gasto"
-              action={fecharCompra.bind(null, atual.id)}
+            <FinalizarCompraModal
+              listaId={atual.id}
+              nomeLista={atual.nome}
+              subtotalCarrinho={totalCarrinho}
+              categorias={categoriasDespesa}
+              formasPagamento={formasPagamento}
+              members={ctx.members}
+              meuMembroId={ctx.memberId}
+              categoriaSugeridaId={categoriaMercado}
             />
             <ActionButton label="Só limpar" action={limparComprados.bind(null, atual.id)} />
           </div>
         </section>
       )}
+
+      <PainelDespensa listaId={atual.id} itens={resDespensa.data ?? []} />
 
       <details className="card">
         <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Nova lista</summary>

@@ -12,9 +12,7 @@ import {
   Repeat,
   Scale,
   ShoppingCart,
-  User,
   UserPlus,
-  Users,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
@@ -299,21 +297,6 @@ export default async function DashboardPage({
   const semReceitas = receitas.length === 0;
   const aPagarItems = despesas.filter((l) => l.status_pagamento === "A Pagar");
 
-  const porCategoria = new Map<string, number>();
-  for (const l of despesas) {
-    const key = categoriaPorId.get(l.categoria_id)?.nivel2 ?? "Outros";
-    porCategoria.set(key, (porCategoria.get(key) ?? 0) + l.valor);
-  }
-  const topCategorias = [...porCategoria.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
-  const maxCategoria = Math.max(...topCategorias.map(([, v]) => v), 1);
-
-  const porResponsavel = new Map<string, number>();
-  for (const l of despesas) {
-    const key = l.resp_type === "casal" ? "casal" : (l.resp_member_id ?? "outro");
-    porResponsavel.set(key, (porResponsavel.get(key) ?? 0) + l.valor);
-  }
-  const maxResponsavel = Math.max(...porResponsavel.values(), 1);
-
   const recentes = unwrap(resRecentes);
 
   // Módulo oculto pela pessoa (Mais → Escolher módulos): o card dele some do Início; os dados continuam.
@@ -418,6 +401,7 @@ export default async function DashboardPage({
             <ActionButton
               label="Desfazer"
               confirmMsg={`Não vou pagar “${l.descricao}” neste mês? Ele sai da lista e volta no mês que vem.`}
+              okMsg="Fixo desfeito neste mês."
               action={desfazerFixoDoMes.bind(null, l.id)}
             />
           )}
@@ -445,8 +429,6 @@ export default async function DashboardPage({
   // trocado: um negativo enganoso. Aí não há número, só o caminho para lançar a renda.
   const mostraSobra = proj !== null && proj.receitaEsperada > 0;
   const semRenda = proj ? !mostraSobra : semReceitas;
-  const metaProxima = metasAbertas[0];
-  const tarefasAtrasadas = tarefasSemana.filter((t) => (t.prazo ?? hoje) < hoje).length;
   const projetoPorId = new Map(projetosAtivos.map((p) => [p.id, p]));
   // "3/4 · Moradia - Manutenção · Reforma": o que o nome sozinho não diz.
   const detalhes = (l: {
@@ -551,29 +533,6 @@ export default async function DashboardPage({
               <span className={`inicio-ind-valor${saldo >= 0 ? " positivo" : ""}`}>{fmtBRL(saldo)}</span>
               <span className="inicio-ind-sub">receitas {fmtBRL(receitaTotal)} − despesas</span>
             </Indicador>
-          )}
-
-          {metaProxima ? (
-            <Indicador rotulo="Falta para a meta" href="/orcamento?aba=metas">
-              <span className="inicio-ind-valor">{fmtBRL(metaProxima.valor_alvo - metaProxima.valor_atual)}</span>
-              <span className="inicio-ind-sub">
-                {metaProxima.icone} {metaProxima.titulo} ·{" "}
-                {Math.floor((metaProxima.valor_atual / metaProxima.valor_alvo) * 100)}% guardado
-              </span>
-            </Indicador>
-          ) : (
-            tarefasSemana.length > 0 && (
-              <Indicador rotulo="Tarefas da semana" href="/tarefas">
-                <span className="inicio-ind-valor">
-                  {tarefasSemana.length === TAREFAS_NO_INICIO ? `${TAREFAS_NO_INICIO}+` : tarefasSemana.length}
-                </span>
-                <span className="inicio-ind-sub">
-                  {tarefasAtrasadas > 0
-                    ? `${tarefasAtrasadas} já ${tarefasAtrasadas === 1 ? "passou" : "passaram"} do prazo`
-                    : `com prazo até ${ate7Dias}`}
-                </span>
-              </Indicador>
-            )
           )}
         </div>
 
@@ -724,76 +683,6 @@ export default async function DashboardPage({
               ))}
             </div>
           )}
-
-          <div className="inicio-analise">
-            {/* Com uma só categoria a barra é sempre 100%: não informa nada. */}
-            {topCategorias.length > 1 && (
-              <div className="card">
-                <div className="card-title">Por categoria</div>
-                {topCategorias.map(([nome, valor]) => (
-                  <div key={nome} className="bar-row">
-                    <div className="bar-head">
-                      <span className="bar-head-nome">{nome}</span>
-                      <span className="bar-head-valor">{fmtBRL(valor)}</span>
-                    </div>
-                    <div className="budget-bar">
-                      <div
-                        className="budget-fill casal"
-                        style={{ width: `${((valor / maxCategoria) * 100).toFixed(0)}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* Mesma regra: com um só responsável a barra é sempre 100%. */}
-            {porResponsavel.size > 1 && (
-              <div className="card">
-                <div className="card-title">Por responsável</div>
-                {ctx.members.map((m, i) => {
-                  const valor = porResponsavel.get(m.id) ?? 0;
-                  if (!valor) return null;
-                  return (
-                    <div key={m.id} className="bar-row">
-                      <div className="bar-head">
-                        <span className="bar-head-nome">
-                          <User size={16} aria-hidden />
-                          {m.profiles?.display_name}
-                        </span>
-                        <span className="bar-head-valor">{fmtBRL(valor)}</span>
-                      </div>
-                      <div className="budget-bar">
-                        <div
-                          className={`budget-fill membro-${i}`}
-                          style={{ width: `${((valor / maxResponsavel) * 100).toFixed(0)}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-                {(porResponsavel.get("casal") ?? 0) > 0 && (
-                  <div className="bar-row">
-                    <div className="bar-head">
-                      <span className="bar-head-nome">
-                        <Users size={16} aria-hidden />
-                        {ctx.householdName}
-                      </span>
-                      <span className="bar-head-valor">{fmtBRL(porResponsavel.get("casal") ?? 0)}</span>
-                    </div>
-                    <div className="budget-bar">
-                      <div
-                        className="budget-fill casal"
-                        style={{
-                          width: `${(((porResponsavel.get("casal") ?? 0) / maxResponsavel) * 100).toFixed(0)}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
         </div>
 
         <div className="dash-col inicio-lateral">
@@ -816,7 +705,7 @@ export default async function DashboardPage({
                     </div>
                     <span className="list-amount">{fmtBRL(r.valor)}</span>
                     {pulados.has(r.id) && (
-                      <ActionButton label="Lançar mesmo assim" action={lancarRecorrente.bind(null, r.id, mes, ano)} />
+                      <ActionButton label="Lançar mesmo assim" okMsg="Fixa lançada." action={lancarRecorrente.bind(null, r.id, mes, ano)} />
                     )}
                   </div>
                 ))}
@@ -834,6 +723,7 @@ export default async function DashboardPage({
                       className="row-action-btn inicio-botao"
                       label={`Lançar ${fixasParaLancar.length === 1 ? "a 1 fixa" : `as ${fixasParaLancar.length} fixas`} de ${nomeMes}`}
                       confirmMsg={`Lançar ${fixasParaLancar.length} conta(s) fixa(s), ${fmtBRL(fixasTotal)}, neste mês?`}
+                      okMsg="Fixas lançadas."
                       action={lancarTodosRecorrentes.bind(null, mes, ano)}
                     />
                   </div>
@@ -846,7 +736,7 @@ export default async function DashboardPage({
             {pagosAConferir.map((l) => (
               <p key={l.id} className="inicio-discreto">
                 <Repeat size={16} aria-hidden />
-                <Link href={`/lancamentos/${l.id}/editar`}>
+                <Link href={`/lancamentos/${l.id}/editar?voltar=${encodeURIComponent(`/dashboard?mes=${mes}&ano=${ano}`)}`}>
                   Conferir: {l.descricao} entrou com {fmtBRL(l.valor)} (valor do último mês)
                 </Link>
               </p>
