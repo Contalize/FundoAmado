@@ -13,10 +13,10 @@ export const metadata: Metadata = { title: "Novo lançamento" };
 export default async function NovoLancamentoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ copiar?: string; compra?: string; valor?: string; tipo?: string }>;
+  searchParams: Promise<{ copiar?: string; compra?: string; valor?: string; tipo?: string; item?: string }>;
 }) {
   const ctx = await exigirHousehold();
-  const { copiar, compra, valor, tipo } = await searchParams;
+  const { copiar, compra, valor, tipo, item } = await searchParams;
   // "Lance a renda" (Início): ?tipo=Receita abre já em Receita. Só os dois tipos valem; qualquer outro se ignora.
   const tipoInicial = tipo === "Receita" || tipo === "Despesa" ? tipo : undefined;
 
@@ -85,14 +85,34 @@ export default async function NovoLancamentoPage({
           .maybeSingle<{ nome: string }>()
       ).data
     : null;
+  // "Comprado" num item da Casa (/casa): ?item=<id> começa o lançamento com o nome, o cômodo e o preço do item e uma
+  // categoria de casa/moradia. Antes da 0023 a tabela não existe: a consulta devolve nada e o formulário abre em branco.
+  const itemDaCasa =
+    !lista && ehUuid(item)
+      ? (
+          await supabase
+            .from("home_inventory")
+            .select("name, room, price")
+            .eq("id", item)
+            .eq("household_id", ctx.householdId)
+            .maybeSingle<{ name: string; room: string; price: number | null }>()
+        ).data
+      : null;
+  const categoriasDespesa = (categorias ?? []).filter((c) => categoriaServeTipo(c.nivel1, "Despesa"));
   const inicial = lista
     ? {
         descricao: lista.nome,
         // Soma dos preços do carrinho (só vem quando todos têm preço); só número com até 2 casas vai ao campo.
         valor: valor && /^\d{1,9}(\.\d{1,2})?$/.test(valor) ? valor : undefined,
-        categoriaId: categoriaDoMercado((categorias ?? []).filter((c) => categoriaServeTipo(c.nivel1, "Despesa"))),
+        categoriaId: categoriaDoMercado(categoriasDespesa),
       }
-    : undefined;
+    : itemDaCasa
+      ? {
+          descricao: `${itemDaCasa.name} (${itemDaCasa.room})`,
+          valor: itemDaCasa.price && itemDaCasa.price > 0 ? itemDaCasa.price.toFixed(2) : undefined,
+          categoriaId: categoriasDespesa.find((c) => /casa|moradia/i.test(`${c.nome} ${c.nivel1}`))?.id,
+        }
+      : undefined;
 
   return (
     <LancamentoForm
@@ -111,7 +131,7 @@ export default async function NovoLancamentoPage({
       inicial={inicial}
       tipoInicial={tipoInicial}
       submitLabel="Salvar lançamento"
-      titulo={modelo ? "Repetir lançamento" : inicial ? "Fechar a compra" : "Novo lançamento"}
+      titulo={modelo ? "Repetir lançamento" : lista ? "Fechar a compra" : itemDaCasa ? "Lançar a compra" : "Novo lançamento"}
     />
   );
 }

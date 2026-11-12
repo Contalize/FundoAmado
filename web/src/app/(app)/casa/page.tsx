@@ -319,7 +319,7 @@ export default async function NossaCasaPage() {
                         label={ROTULO_STATUS[PROXIMO_STATUS[item.status]]}
                         okMsg={
                           item.status === "desejado"
-                            ? "Item marcado como comprado! Lançamento e garantia/rotina registrados."
+                            ? "Item marcado como comprado."
                             : undefined
                         }
                         action={avancarStatusItemCasa.bind(null, item.id, PROXIMO_STATUS[item.status])}

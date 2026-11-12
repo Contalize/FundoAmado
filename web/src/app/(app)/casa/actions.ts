@@ -1,10 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { comContexto, falha, OK, type ActionResult } from "@/lib/actions";
 import { msgErro } from "@/lib/erros";
 import { ehUuid, numero, opcional, texto } from "@/lib/form";
-import { categoriaServeTipo } from "@/lib/lancamentos";
 import { hojeSP } from "@/lib/periodo";
 
 const revalidar = () => revalidatePath("/casa");
@@ -105,50 +105,6 @@ export async function avancarStatusItemCasa(id: string, proximoStatus: string): 
     if (error) return falha(msgErro(error, "Não foi possível atualizar o status."));
 
     if (virouComprado) {
-      if (item.price && item.price > 0) {
-        const [{ data: categorias }, { data: formas }] = await Promise.all([
-          supabase
-            .from("categorias")
-            .select("id, nome, nivel1")
-            .eq("household_id", ctx.householdId)
-            .returns<{ id: string; nome: string; nivel1: string }[]>(),
-          supabase
-            .from("formas_pagamento")
-            .select("id, nome")
-            .eq("household_id", ctx.householdId)
-            .returns<{ id: string; nome: string }[]>(),
-        ]);
-
-        const catsDespesa = (categorias ?? []).filter((c) => categoriaServeTipo(c.nivel1, "Despesa"));
-        const catPreferida =
-          catsDespesa.find((c) => /casa|moradia/i.test(c.nome) || /casa|moradia/i.test(c.nivel1)) ??
-          catsDespesa[0];
-        const formaPreferida =
-          (formas ?? []).find((f) => /pix/i.test(f.nome)) ?? (formas ?? [])[0];
-
-        if (catPreferida && formaPreferida) {
-          const ehCasal = ctx.members.length > 1;
-          await supabase.from("lancamentos").insert({
-            household_id: ctx.householdId,
-            data: hoje,
-            data_pagamento: hoje,
-            descricao: `${item.name} (${item.room})`,
-            categoria_id: catPreferida.id,
-            forma_pagamento_id: formaPreferida.id,
-            tipo: "Despesa",
-            resp_type: ehCasal ? "casal" : "member",
-            resp_member_id: ehCasal ? null : ctx.memberId,
-            split_pct: ehCasal ? 50 : null,
-            pago_por: ehCasal ? ctx.memberId : null,
-            valor: item.price,
-            status_pagamento: "Pago",
-            created_by: ctx.userId,
-          });
-          revalidatePath("/lancamentos");
-          revalidatePath("/");
-        }
-      }
-
       if (item.kind === "eletrodomestico") {
         const { data: rotinasExistentes } = await supabase
           .from("chore_schedules")
@@ -174,6 +130,9 @@ export async function avancarStatusItemCasa(id: string, proximoStatus: string): 
     }
 
     revalidar();
+    // Comprado com preço: abre o Lançar já preenchido (nome, cômodo, valor) em vez de gravar um gasto calado, com
+    // forma, parcelas e quem pagou adivinhados. A pessoa confere e salva.
+    if (virouComprado && item.price && item.price > 0) redirect(`/lancamentos/novo?item=${item.id}`);
     return OK;
   });
 }
