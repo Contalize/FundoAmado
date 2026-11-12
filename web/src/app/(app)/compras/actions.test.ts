@@ -596,6 +596,22 @@ describe("finalizarCompraNoMercado", () => {
     expect(gravacoes().map((g) => g.tabela)).toEqual(["lancamentos"]);
   });
 
+  it("compra já finalizada (nada para arquivar): o segundo gasto é apagado", async () => {
+    estado.leituras["nivel1"] = { data: { nivel1: "Essenciais" }, error: null };
+    estado.leituras["id"] = { data: { id: FORMA }, error: null };
+    estado.escritasEmOrdem = [
+      { data: { id: "lanc-2" }, error: null },
+      { data: [], error: null },
+    ];
+    const r = await finalizarCompraNoMercado(
+      LISTA,
+      form({ valor: "13,00", categoriaId: CAT, formaPagamentoId: FORMA, respType: "casal" }),
+    );
+    expect(r.error).toBe("Esta compra já foi finalizada. Recarregue a página.");
+    const apagado = gravacoes().find((g) => g.op === "delete");
+    expect(apagado?.filtros).toContainEqual(["id", ["lanc-2"]]);
+  });
+
   it("itens não saíram da lista: o gasto recém-gravado é apagado", async () => {
     estado.leituras["nivel1"] = { data: { nivel1: "Essenciais" }, error: null };
     estado.leituras["id"] = { data: { id: FORMA }, error: null };

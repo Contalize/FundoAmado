@@ -634,14 +634,24 @@ export async function guardarNaMeta(metaId: string, valorAporte: number): Promis
       return falha(erroLanc ? msgErro(erroLanc, "Não foi possível registrar o aporte.") : "Não foi possível registrar o aporte.");
     }
 
-    const { error: erroMeta } = await supabase
+    // Só sobe se a meta ainda tem o valor lido: dois aportes ao mesmo tempo não se sobrescrevem (o segundo falha e
+    // desfaz o lançamento dele), e meta apagada no meio também conta como falha.
+    const { data: atualizada, error: erroMeta } = await supabase
       .from("metas")
       .update({ valor_atual: emCentavos(Number(meta.valor_atual) + aporte) })
       .eq("id", metaId)
-      .eq("household_id", ctx.householdId);
-    if (erroMeta) {
-      await supabase.from("lancamentos").delete().eq("id", lancamento.id).eq("household_id", ctx.householdId);
-      return falha(msgErro(erroMeta, "Não foi possível guardar o aporte na meta. Nada foi lançado."));
+      .eq("household_id", ctx.householdId)
+      .eq("valor_atual", meta.valor_atual)
+      .select("id");
+    if (erroMeta || !atualizada?.length) {
+      const { error: erroApagar } = await supabase
+        .from("lancamentos")
+        .delete()
+        .eq("id", lancamento.id)
+        .eq("household_id", ctx.householdId);
+      if (erroApagar) return falha("Não deu para confirmar o que foi gravado. Confira o Extrato antes de tentar de novo.");
+      if (erroMeta) return falha(msgErro(erroMeta, "Não foi possível guardar o aporte na meta. Nada foi lançado."));
+      return falha("A meta mudou enquanto você guardava. Confira o valor e tente de novo. Nada foi lançado.");
     }
 
     revalidarPlanejamento();

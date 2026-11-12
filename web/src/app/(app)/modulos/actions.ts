@@ -142,7 +142,13 @@ export async function concluirPrimeiroAcesso(_prev: ActionResult, formData: Form
     );
     if (erroModelo) {
       // A RPC volta atrás inteira: o projeto vazio sai, para o reenvio criar de novo com o modelo.
-      await supabase.from("projetos").delete().eq("id", criado.id).eq("household_id", ctx.householdId);
+      const { error: erroApagar } = await supabase
+        .from("projetos")
+        .delete()
+        .eq("id", criado.id)
+        .eq("household_id", ctx.householdId);
+      // Projeto que ficou sem modelo não conta como "já existe": reenviar criaria outro. Melhor mandar conferir.
+      if (erroApagar) return { error: `O projeto ${MODELOS[modelo].nome} ficou sem as etapas. Confira em Projetos antes de tentar de novo.` };
       return { error: msgErro(erroModelo, `Não foi possível montar o projeto ${MODELOS[modelo].nome}. Tente de novo.`) };
     }
   }

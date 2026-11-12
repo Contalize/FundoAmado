@@ -9,6 +9,8 @@ const estado = vi.hoisted(() => ({
   insertErros: [] as (Erro | null)[], // um por insert, na ordem
   insertDados: [] as unknown[], // o `data` de cada insert (ex.: insert().select("id").single()), na ordem
   updateErros: [] as (Erro | null)[], // um por update, na ordem
+  updateDados: [] as unknown[], // o `data` de cada update (padrão: uma linha atualizada)
+  deleteErro: null as Erro | null,
   deletes: [] as string[], // tabela de cada delete
   inserts: [] as { tabela: string; linha: Record<string, unknown> }[],
   updates: [] as { tabela: string; linha: Record<string, unknown> }[],
@@ -44,9 +46,15 @@ vi.mock("@/lib/supabase/server", () => ({
               }
               if (ehUpdate) {
                 estado.updates.push({ tabela, linha });
-                return Promise.resolve({ data: null, error: estado.updateErros.shift() ?? null }).then(ok, ko);
+                return Promise.resolve({
+                  data: estado.updateDados.length > 0 ? estado.updateDados.shift() : [{ id: "x" }],
+                  error: estado.updateErros.shift() ?? null,
+                }).then(ok, ko);
               }
-              if (ehDelete) estado.deletes.push(tabela);
+              if (ehDelete) {
+                estado.deletes.push(tabela);
+                return Promise.resolve({ data: null, error: estado.deleteErro }).then(ok, ko);
+              }
               const resposta = estado.tabelas[`${tabela}:${colunas}`] ?? estado.tabelas[tabela] ?? {};
               return Promise.resolve({ error: null, data: [], ...resposta }).then(ok, ko);
             };
@@ -138,6 +146,8 @@ beforeEach(() => {
   estado.insertErros = [];
   estado.insertDados = [];
   estado.updateErros = [];
+  estado.updateDados = [];
+  estado.deleteErro = null;
   estado.deletes = [];
   estado.inserts = [];
   estado.updates = [];
@@ -498,6 +508,24 @@ describe("guardarNaMeta", () => {
     const r = await guardarNaMeta(META, 50);
     expect(r.error).toBe("Não foi possível registrar o aporte.");
     expect(estado.updates).toHaveLength(0);
+  });
+
+  it("meta mudou no meio (outro aporte ao mesmo tempo): nada é sobrescrito e o lançamento sai", async () => {
+    comMetaECadastros();
+    estado.insertDados = [{ id: "l1" }];
+    estado.updateDados = [[]]; // 0 linhas: valor_atual já não era o lido
+    const r = await guardarNaMeta(META, 50);
+    expect(r.error).toMatch(/A meta mudou/);
+    expect(estado.deletes).toEqual(["lancamentos"]);
+  });
+
+  it("se nem o desfazer der certo, não diz que nada foi lançado", async () => {
+    comMetaECadastros();
+    estado.insertDados = [{ id: "l1" }];
+    estado.updateErros = [{ code: "42501", message: "permission denied" }];
+    estado.deleteErro = { code: "08006", message: "rede" };
+    const r = await guardarNaMeta(META, 50);
+    expect(r.error).toMatch(/Confira o Extrato/);
   });
 
   it("meta não atualizou: o lançamento do aporte é apagado", async () => {

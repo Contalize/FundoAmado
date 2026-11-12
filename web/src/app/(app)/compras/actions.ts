@@ -440,14 +440,21 @@ export async function finalizarCompraNoMercado(listaId: string, formData: FormDa
     if (erroLancamento) return falha(msgErro(erroLancamento, "Não foi possível registrar o gasto da compra."));
 
     const { data: arquivados, error: erroArquivo } = await arquivarComprados(supabase, ctx.householdId, listaId);
-    if (erroArquivo) {
-      // Os itens continuam na lista, então o gasto sai também: tocar de novo não deixa a compra lançada duas vezes.
-      if (lancamento) {
-        await supabase.from("lancamentos").delete().eq("id", lancamento.id).eq("household_id", ctx.householdId);
-      }
-      return falha(msgErro(erroArquivo, "Não foi possível fechar a compra."));
-    }
     const itensComprados = arquivados ?? [];
+    // Sem item arquivado = a compra já foi finalizada (por outra tela, ou pelo outro ao mesmo tempo): o modal só
+    // aparece com itens no carrinho. Nos dois casos o gasto recém-gravado sai, para a compra não entrar em dobro.
+    if (erroArquivo || itensComprados.length === 0) {
+      if (lancamento) {
+        const { error: erroApagar } = await supabase
+          .from("lancamentos")
+          .delete()
+          .eq("id", lancamento.id)
+          .eq("household_id", ctx.householdId);
+        if (erroApagar) return falha("Não deu para confirmar o que foi gravado. Confira o Extrato antes de tentar de novo.");
+      }
+      if (erroArquivo) return falha(msgErro(erroArquivo, "Não foi possível fechar a compra."));
+      return falha("Esta compra já foi finalizada. Recarregue a página.");
+    }
 
     // Atualiza last_paid_price e last_market_name no catálogo da família para os itens com EAN e preço.
     const comEanEPreco = itensComprados.filter((i) => i.ean && i.preco != null);
