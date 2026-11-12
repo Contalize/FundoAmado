@@ -7,6 +7,9 @@ const estado = vi.hoisted(() => ({
   // Por tabela; "tabela:colunas" vale só para o select com essas colunas (ex.: o histórico dos fixos).
   tabelas: {} as Record<string, { data?: unknown; error?: Erro | null }>,
   insertErros: [] as (Erro | null)[], // um por insert, na ordem
+  insertDados: [] as unknown[], // o `data` de cada insert (ex.: insert().select("id").single()), na ordem
+  updateErros: [] as (Erro | null)[], // um por update, na ordem
+  deletes: [] as string[], // tabela de cada delete
   inserts: [] as { tabela: string; linha: Record<string, unknown> }[],
   updates: [] as { tabela: string; linha: Record<string, unknown> }[],
   excluidos: [] as { id: string; opcoes: unknown }[],
@@ -25,6 +28,7 @@ vi.mock("@/lib/supabase/server", () => ({
     from: (tabela: string) => {
       let ehInsert = false;
       let ehUpdate = false;
+      let ehDelete = false;
       let linha: Record<string, unknown> = {};
       let colunas = "";
       const proxy: unknown = new Proxy(() => {}, {
@@ -33,12 +37,16 @@ vi.mock("@/lib/supabase/server", () => ({
             return (ok: (v: unknown) => unknown, ko: (e: unknown) => unknown) => {
               if (ehInsert) {
                 estado.inserts.push({ tabela, linha });
-                return Promise.resolve({ data: null, error: estado.insertErros.shift() ?? null }).then(ok, ko);
+                return Promise.resolve({
+                  data: estado.insertDados.shift() ?? null,
+                  error: estado.insertErros.shift() ?? null,
+                }).then(ok, ko);
               }
               if (ehUpdate) {
                 estado.updates.push({ tabela, linha });
-                return Promise.resolve({ data: null, error: null }).then(ok, ko);
+                return Promise.resolve({ data: null, error: estado.updateErros.shift() ?? null }).then(ok, ko);
               }
+              if (ehDelete) estado.deletes.push(tabela);
               const resposta = estado.tabelas[`${tabela}:${colunas}`] ?? estado.tabelas[tabela] ?? {};
               return Promise.resolve({ error: null, data: [], ...resposta }).then(ok, ko);
             };
@@ -53,6 +61,12 @@ vi.mock("@/lib/supabase/server", () => ({
           if (prop === "select") {
             return (c: string) => {
               colunas = c;
+              return proxy;
+            };
+          }
+          if (prop === "delete") {
+            return () => {
+              ehDelete = true;
               return proxy;
             };
           }
@@ -78,6 +92,7 @@ import {
   editarRecorrente,
   excluirProvisao,
   excluirRecorrente,
+  guardarNaMeta,
   lancarFixosSozinhos,
   lancarTodosRecorrentes,
 } from "./actions";
@@ -121,6 +136,9 @@ beforeEach(() => {
   estado.ctx = ctx;
   estado.tabelas = {};
   estado.insertErros = [];
+  estado.insertDados = [];
+  estado.updateErros = [];
+  estado.deletes = [];
   estado.inserts = [];
   estado.updates = [];
   estado.excluidos = [];
@@ -423,5 +441,71 @@ describe("criarProvisao e validação de UUID em fixos/provisões", () => {
     expect((await excluirRecorrente("x")).error).toBe("Fixo inválido.");
     expect((await excluirProvisao("x")).error).toBe("Provisão inválida.");
     expect(estado.inserts).toEqual([]);
+  });
+});
+
+describe("guardarNaMeta", () => {
+  const META = "11111111-1111-4111-8111-111111111111";
+  const comMetaECadastros = () => {
+    estado.tabelas = {
+      metas: { data: { id: META, titulo: "Reserva", valor_atual: 100, resp_type: "casal", resp_member_id: null } },
+      categorias: {
+        data: [
+          { id: "c-desp", nivel1: "Despesa" },
+          { id: "c-inv", nivel1: "Investimento" },
+        ],
+      },
+      formas_pagamento: {
+        data: [
+          { id: "f-bol", nome: "Boleto" },
+          { id: "f-pix", nome: "Pix" },
+        ],
+      },
+    };
+  };
+
+  it("lança o aporte como Despesa de Investimento (o banco não aceita outro tipo) e sobe a meta", async () => {
+    comMetaECadastros();
+    estado.insertDados = [{ id: "l1" }];
+    expect(await guardarNaMeta(META, 50)).toEqual({ error: null });
+    expect(estado.inserts).toHaveLength(1);
+    expect(estado.inserts[0].tabela).toBe("lancamentos");
+    expect(estado.inserts[0].linha).toMatchObject({
+      tipo: "Despesa",
+      categoria_id: "c-inv",
+      forma_pagamento_id: "f-pix",
+      valor: 50,
+      resp_type: "casal",
+      split_pct: 50,
+      pago_por: "m1",
+      status_pagamento: "Pago",
+    });
+    expect(estado.updates).toEqual([{ tabela: "metas", linha: { valor_atual: 150 } }]);
+  });
+
+  it("sem categoria de Investimento recusa antes de tocar em qualquer coisa", async () => {
+    comMetaECadastros();
+    estado.tabelas.categorias = { data: [{ id: "c-desp", nivel1: "Despesa" }] };
+    const r = await guardarNaMeta(META, 50);
+    expect(r.error).toMatch(/categoria de Investimento/);
+    expect(estado.inserts).toHaveLength(0);
+    expect(estado.updates).toHaveLength(0);
+  });
+
+  it("lançamento recusado: a meta não sobe (tocar de novo não soma duas vezes)", async () => {
+    comMetaECadastros();
+    estado.insertErros = [{ code: "23514", message: "violates check constraint" }];
+    const r = await guardarNaMeta(META, 50);
+    expect(r.error).toBe("Não foi possível registrar o aporte.");
+    expect(estado.updates).toHaveLength(0);
+  });
+
+  it("meta não atualizou: o lançamento do aporte é apagado", async () => {
+    comMetaECadastros();
+    estado.insertDados = [{ id: "l1" }];
+    estado.updateErros = [{ code: "42501", message: "permission denied" }];
+    const r = await guardarNaMeta(META, 50);
+    expect(r.error).toMatch(/Nada foi lançado/);
+    expect(estado.deletes).toEqual(["lancamentos"]);
   });
 });
