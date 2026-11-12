@@ -32,11 +32,33 @@ export const MODULOS = [
     descricao: "O que precisa ser feito e até quando, de cada um ou da família.",
     periodo: false,
   },
+  // Casa e Casal não são finança: só aparecem para quem os ligar (decisão de 12/11/2026). Quem já tinha escolhido os
+  // módulos antes não os tem na lista gravada, então ficam desligados.
+  {
+    id: "casa",
+    label: "Casa",
+    href: "/casa",
+    descricao: "Enxoval, eletrodomésticos e garantias por cômodo, e a rotina da casa.",
+    periodo: false,
+  },
+  {
+    id: "casal",
+    label: "Casal",
+    href: "/casal",
+    descricao: "Agenda do casal e lugares que vocês querem conhecer.",
+    periodo: false,
+  },
 ] as const;
 
 export type ModuloId = (typeof MODULOS)[number]["id"];
 export const TODOS_OS_MODULOS: ModuloId[] = MODULOS.map((m) => m.id);
 export const MODULOS_PATH = "/modulos";
+
+// O módulo que ganha a vaga da barra do celular: o 1º ligado, menos o Planejar, que já abre por Finanças ("Fundos &
+// Orçamento"). Os outros ligados ficam no "Mais".
+export function moduloNaBarra(modulos: ModuloId[]): ModuloId | undefined {
+  return TODOS_OS_MODULOS.find((id) => id !== "planejar" && modulos.includes(id));
+}
 
 const ehModulo = (v: unknown): v is ModuloId => TODOS_OS_MODULOS.includes(v as ModuloId);
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TODOS_OS_MODULOS, modulosDoFormulario, modulosEscolhidos } from "./modulos";
+import { TODOS_OS_MODULOS, moduloNaBarra, modulosDoFormulario, modulosEscolhidos } from "./modulos";
 
 describe("modulosEscolhidos", () => {
   it("sem escolha gravada: null (o 1º acesso pergunta)", () => {
@@ -28,5 +28,17 @@ describe("modulosDoFormulario", () => {
     const fd = new FormData();
     for (const v of TODOS_OS_MODULOS) fd.append("modulo", v);
     expect(modulosDoFormulario(fd)).toEqual(TODOS_OS_MODULOS);
+  });
+});
+
+describe("moduloNaBarra", () => {
+  it("o 1º ligado, pulando o Planejar (ele abre por Finanças)", () => {
+    expect(moduloNaBarra(["planejar", "projetos", "casa"])).toBe("projetos");
+    expect(moduloNaBarra(["casal", "mercado"])).toBe("mercado");
+  });
+
+  it("só o Planejar, ou nada: a vaga fica sem módulo", () => {
+    expect(moduloNaBarra(["planejar"])).toBeUndefined();
+    expect(moduloNaBarra([])).toBeUndefined();
   });
 });

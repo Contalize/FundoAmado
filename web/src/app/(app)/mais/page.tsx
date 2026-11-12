@@ -2,17 +2,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { SlidersHorizontal, UserRound } from "lucide-react";
 import { exigirHousehold } from "@/lib/household";
-import { MODULOS } from "@/lib/modulos";
+import { MODULOS, moduloNaBarra } from "@/lib/modulos";
 import { ICONE_DO_MODULO } from "@/components/modulos/icones";
 import { PageHead } from "@/components/PageHead";
 
 export const metadata: Metadata = { title: "Mais" };
 
-// Página do celular: primeiro os módulos que não couberam na barra de baixo (lá só entra o primeiro), depois escolher
+// Página do celular: primeiro os módulos que não couberam na barra de baixo (lá só entra um), depois escolher
 // módulos e a conta, com o mesmo destaque. No desktop a barra lateral já mostra tudo isso e não tem "Mais".
 export default async function MaisPage() {
   const ctx = await exigirHousehold();
   const ativos = MODULOS.filter((m) => ctx.modulos.includes(m.id));
+  const naBarra = moduloNaBarra(ctx.modulos);
   const ocultos = MODULOS.length - ativos.length;
   const contagem = ocultos === 0 ? "" : ` (${ocultos} ${ocultos === 1 ? "oculto" : "ocultos"})`;
 
@@ -21,23 +22,25 @@ export default async function MaisPage() {
       <PageHead titulo="Mais" />
 
       <div className="modulos-grade">
-        {ativos.slice(1).map((m) => {
-          const Icone = ICONE_DO_MODULO[m.id];
-          return (
-            <Link key={m.id} href={m.href} className="card modulo-card">
-              <Icone className="modulo-card-icone" size={26} aria-hidden />
-              <span className="modulo-card-nome">{m.label}</span>
-              <span className="modulo-card-desc">{m.descricao}</span>
-            </Link>
-          );
-        })}
+        {ativos
+          .filter((m) => m.id !== naBarra)
+          .map((m) => {
+            const Icone = ICONE_DO_MODULO[m.id];
+            return (
+              <Link key={m.id} href={m.href} className="card modulo-card">
+                <Icone className="modulo-card-icone" size={26} aria-hidden />
+                <span className="modulo-card-nome">{m.label}</span>
+                <span className="modulo-card-desc">{m.descricao}</span>
+              </Link>
+            );
+          })}
 
         <Link href="/modulos?voltar=mais" className="card modulo-card">
           <SlidersHorizontal className="modulo-card-icone" size={26} aria-hidden />
           <span className="modulo-card-nome">Escolher módulos</span>
           <span className="modulo-card-desc">
             {ativos.length === 0
-              ? "Você está vendo só as finanças. Ligue planejamento, projetos, tarefas ou mercado quando quiser."
+              ? "Você está vendo só as finanças. Ligue outros módulos quando quiser."
               : `Ligue ou desligue o que aparece no menu${contagem}. Ocultar não apaga nada.`}
           </span>
         </Link>

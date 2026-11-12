@@ -1,4 +1,4 @@
-import { Calendar, FolderKanban, ListChecks, ShoppingCart, type LucideIcon } from "lucide-react";
+import { Calendar, FolderKanban, Heart, Home, ListChecks, ShoppingCart, type LucideIcon } from "lucide-react";
 import type { ModuloId } from "@/lib/modulos";
 
 export const ICONE_DO_MODULO: Record<ModuloId, LucideIcon> = {
@@ -6,4 +6,6 @@ export const ICONE_DO_MODULO: Record<ModuloId, LucideIcon> = {
   projetos: FolderKanban,
   tarefas: ListChecks,
   mercado: ShoppingCart,
+  casa: Home,
+  casal: Heart,
 };

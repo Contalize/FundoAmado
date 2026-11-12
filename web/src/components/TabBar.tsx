@@ -3,19 +3,10 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import {
-  Heart,
-  Home,
-  LayoutDashboard,
-  Receipt,
-  ShoppingCart,
-  SlidersHorizontal,
-  UserRound,
-  type LucideIcon,
-} from "lucide-react";
+import { LayoutDashboard, LayoutGrid, Receipt, SlidersHorizontal, UserRound, type LucideIcon } from "lucide-react";
 import { FabAcoesRapidas } from "@/components/FabAcoesRapidas";
 import { ICONE_DO_MODULO } from "@/components/modulos/icones";
-import { MODULOS, MODULOS_PATH, type ModuloId } from "@/lib/modulos";
+import { MODULOS, MODULOS_PATH, moduloNaBarra, type ModuloId } from "@/lib/modulos";
 import { ehTelaDeFluxo, periodoDaUrl } from "@/lib/navegacao";
 
 type Aba = {
@@ -32,11 +23,10 @@ const ESQUERDA: Aba[] = [
   { href: "/lancamentos", label: "Finanças", icon: Receipt, periodo: true, rotasExtras: ["/orcamento"] },
 ];
 
-const DIREITA: Aba[] = [
-  { href: "/compras", label: "Mercado", icon: ShoppingCart },
-  { href: "/casa", label: "Casa", icon: Home, rotasExtras: ["/projetos", "/tarefas"] },
-  { href: "/casal", label: "Casal", icon: Heart, rotasExtras: ["/mais"] },
-];
+// Celular: Início e Finanças de um lado do "+", o módulo da vaga (moduloNaBarra) e "Mais" do outro. A barra segue a
+// escolha de módulos (decisão de 12/11/2026): Casa e Casal só aparecem para quem os ligar. No desktop a barra lateral
+// mostra todos os módulos ligados e não tem "Mais".
+const MAIS: Aba = { href: "/mais", label: "Mais", icon: LayoutGrid };
 
 const RODAPE: Aba[] = [
   { href: MODULOS_PATH, label: "Escolher módulos", icon: SlidersHorizontal },
@@ -79,8 +69,9 @@ export function TabBar({ modulos }: { modulos: ModuloId[] }) {
   if (daUrl && (daUrl.mes !== lembrado?.mes || daUrl.ano !== lembrado?.ano)) setLembrado(daUrl);
   const periodo = daUrl ?? lembrado;
 
-  // Módulos extras da Sidebar Desktop (ex.: Planejar, Projetos, Tarefas); Mercado já está nas 5 abas principais.
-  const abasDesktopExtras = MODULOS.filter((m) => m.id !== "mercado" && modulos.includes(m.id)).map((m) => ({
+  const naBarra = moduloNaBarra(modulos);
+  const abasDosModulos = MODULOS.filter((m) => modulos.includes(m.id)).map((m) => ({
+    id: m.id,
     href: m.href,
     label: m.label,
     icon: ICONE_DO_MODULO[m.id],
@@ -89,6 +80,10 @@ export function TabBar({ modulos }: { modulos: ModuloId[] }) {
 
   const estaAtiva = (aba: Aba) =>
     pathname.startsWith(aba.href) || (aba.rotasExtras?.some((r) => pathname.startsWith(r)) ?? false);
+  const noMais = pathname.startsWith(MAIS.href) || pathname.startsWith(MODULOS_PATH);
+  // No celular, quem está num módulo que não cabe na barra vê o "Mais" marcado (o Planejar já marca Finanças).
+  const maisNoCelular =
+    !noMais && abasDosModulos.some((a) => a.id !== naBarra && a.id !== "planejar" && pathname.startsWith(a.href));
 
   return (
     <nav className="tab-bar" aria-label="Principal" data-foco={ehTelaDeFluxo(pathname) || undefined}>
@@ -98,20 +93,21 @@ export function TabBar({ modulos }: { modulos: ModuloId[] }) {
 
       <FabAcoesRapidas />
 
-      {DIREITA.map((aba) => (
-        <TabLink key={aba.href} aba={aba} ativa={estaAtiva(aba)} periodo={periodo} />
-      ))}
-
-      {/* No desktop a barra lateral mostra também os módulos dedicados (Planejar, Projetos, Tarefas). */}
-      {abasDesktopExtras.map((aba) => (
+      {abasDosModulos.map((aba) => (
         <TabLink
           key={aba.href}
           aba={aba}
           ativa={pathname.startsWith(aba.href)}
           periodo={periodo}
-          classe=" tab-item--desktop"
+          classe={aba.id === naBarra ? "" : " tab-item--desktop"}
         />
       ))}
+      <TabLink
+        aba={MAIS}
+        ativa={noMais}
+        periodo={periodo}
+        classe={` tab-item--celular${maisNoCelular ? " tab-item--mais-celular" : ""}`}
+      />
 
       {/* Rodapé da barra lateral no desktop. */}
       <div className="tab-rodape">
