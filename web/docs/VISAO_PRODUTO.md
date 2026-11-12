@@ -530,6 +530,29 @@ Cada fase só começa com a anterior em uso real. Numeração de migrations: ver
   (3) casamento: convidados e confirmação **pelo nome de cada pessoa, nunca "lado da noiva/do noivo"** (P2),
   cronograma regressivo; (4) viagem (roteiro, moeda, rateio); (5) lembretes e anexos, que atravessam tudo.
 
+### Decisões tomadas em 12/11/2026 (Afonso)
+
+As 4 decisões de `AVALIACAO_FUNCOES_2026-11.md` §8, todas como recomendado. Feito na branch `trabalho-09-10-nov`
+(commits `ca9540d`–`5881513`, sem push):
+
+- **Corrigir E1–E6 já.**
+  - **E1 (Sobra):** a Sobra é **de quem olha**. Do que é da família conta a parte combinada da Divisão (partes iguais
+    sem combinada); o que é só da pessoa conta inteiro (`suaParte` em `lib/projecao.ts`, `fracaoDaParte` em
+    `lib/divisao.ts`). O Gasto do mês continua mostrando tudo o que saiu.
+  - **E2 (aporte da meta):** grava Despesa na categoria Investimento antes de subir a meta.
+  - **E3 (60/40 e 70/30):** saíram do Lançar e do Finalizar compra, porque nenhum número usava esse valor.
+  - **E4 (dono do lançamento):** o padrão volta a "eu" (D6), com os dois botões sempre à vista.
+  - **E5 (fechar compra):** o gasto é gravado antes de tirar os itens da lista.
+  - **E6 (item da Casa):** comprado com preço abre o Lançar preenchido, em vez de gravar o gasto calado.
+- **Casa e Casal são módulos opcionais.** A barra do celular segue a escolha: Início · Finanças · + · 1º módulo
+  ligado (menos Planejar, que abre por Finanças) · Mais. Os simuladores ficam como estão até haver uso real.
+- **Primeiro acesso por momento de vida**, com 3 perguntas no lugar da lista de módulos:
+  - **Momento:** liga os módulos e cria o projeto pelo modelo.
+  - **Divisão:** grava a parte combinada; só é perguntada com 2+ pessoas e sem parte combinada.
+  - **Contas fixas:** cria os fixos; a categoria que falta, como Aluguel, é criada pelo nome.
+
+  Quem entra por convite não duplica fixo nem projeto. O cartão "Vamos começar" saiu do Início.
+
 ### Ainda em aberto
 
 1. **Templates**: fixos no código (rápido) ou **editáveis por família**? *Sugestão:* fixos primeiro; editar é P1.5.
