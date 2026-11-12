@@ -414,8 +414,39 @@ export async function finalizarCompraNoMercado(listaId: string, formData: FormDa
     if (!categoria || !categoriaServeTipo(categoria.nivel1, "Despesa")) return falha("Categoria inválida.");
     if (!forma) return falha("Forma de pagamento inválida.");
 
+    // O gasto primeiro: se ele falhar, a lista fica como estava (antes os itens sumiam sem virar gasto).
+    const { data: lancamento, error: erroLancamento } = await supabase
+      .from("lancamentos")
+      .insert({
+        household_id: ctx.householdId,
+        data: hoje,
+        data_pagamento: hoje,
+        descricao,
+        categoria_id: categoriaId,
+        forma_pagamento_id: formaPagamentoId,
+        tipo: "Despesa",
+        resp_type: respType,
+        resp_member_id: respType === "member" ? ctx.memberId : null,
+        split_pct: respType === "casal" ? splitPct : null,
+        pago_por: pagador.valor ?? null,
+        valor,
+        status_pagamento: "Pago",
+        fornecedor: fornecedor || null,
+        obs: obs || null,
+        created_by: ctx.userId,
+      })
+      .select("id")
+      .single<{ id: string }>();
+    if (erroLancamento) return falha(msgErro(erroLancamento, "Não foi possível registrar o gasto da compra."));
+
     const { data: arquivados, error: erroArquivo } = await arquivarComprados(supabase, ctx.householdId, listaId);
-    if (erroArquivo) return falha(msgErro(erroArquivo, "Não foi possível fechar a compra."));
+    if (erroArquivo) {
+      // Os itens continuam na lista, então o gasto sai também: tocar de novo não deixa a compra lançada duas vezes.
+      if (lancamento) {
+        await supabase.from("lancamentos").delete().eq("id", lancamento.id).eq("household_id", ctx.householdId);
+      }
+      return falha(msgErro(erroArquivo, "Não foi possível fechar a compra."));
+    }
     const itensComprados = arquivados ?? [];
 
     // Atualiza last_paid_price e last_market_name no catálogo da família para os itens com EAN e preço.
@@ -469,25 +500,6 @@ export async function finalizarCompraNoMercado(listaId: string, formData: FormDa
       }
     }
 
-    const { error: erroLancamento } = await supabase.from("lancamentos").insert({
-      household_id: ctx.householdId,
-      data: hoje,
-      data_pagamento: hoje,
-      descricao,
-      categoria_id: categoriaId,
-      forma_pagamento_id: formaPagamentoId,
-      tipo: "Despesa",
-      resp_type: respType,
-      resp_member_id: respType === "member" ? ctx.memberId : null,
-      split_pct: respType === "casal" ? splitPct : null,
-      pago_por: pagador.valor ?? null,
-      valor,
-      status_pagamento: "Pago",
-      fornecedor: fornecedor || null,
-      obs: obs || null,
-      created_by: ctx.userId,
-    });
-    if (erroLancamento) return falha(msgErro(erroLancamento, "Não foi possível registrar o gasto da compra."));
 
     revalidar();
     revalidatePath("/lancamentos");

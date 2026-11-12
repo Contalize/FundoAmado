@@ -8,6 +8,7 @@ const estado = vi.hoisted(() => ({
   leitura: { data: [], error: null } as Resultado, // resultado de um select (padrão)
   leituras: {} as Record<string, Resultado>, // resultado de um select específico, pelas colunas pedidas
   escrita: { data: [{ id: "x" }], error: null } as Resultado, // insert / update / delete
+  escritasEmOrdem: [] as Resultado[], // quando preenchida, cada escrita consome a próxima (antes de cair em `escrita`)
   chamadas: [] as { tabela: string; op: string; arg: unknown; colunas: string; filtros: [string, unknown[]][] }[],
 }));
 
@@ -28,7 +29,9 @@ vi.mock("@/lib/supabase/server", () => ({
             return (ok: (v: unknown) => unknown, ko: (e: unknown) => unknown) => {
               estado.chamadas.push(chamada);
               const resultado =
-                chamada.op === "select" ? (estado.leituras[chamada.colunas] ?? estado.leitura) : estado.escrita;
+                chamada.op === "select"
+                  ? (estado.leituras[chamada.colunas] ?? estado.leitura)
+                  : (estado.escritasEmOrdem.shift() ?? estado.escrita);
               return Promise.resolve(resultado).then(ok, ko);
             };
           }
@@ -96,6 +99,7 @@ beforeEach(() => {
   estado.leitura = { data: [], error: null };
   estado.leituras = {};
   estado.escrita = { data: [{ id: "x" }], error: null };
+  estado.escritasEmOrdem = [];
   estado.chamadas = [];
 });
 
@@ -556,7 +560,8 @@ describe("finalizarCompraNoMercado", () => {
 
     expect(r.error).toBeNull();
     const tabelasGravadas = gravacoes().map((g) => g.tabela);
-    expect(tabelasGravadas).toEqual(["itens_compra", "products_catalog", "pantry_items", "lancamentos"]);
+    // O gasto antes de tirar os itens da lista: se ele falhar, a lista fica como estava.
+    expect(tabelasGravadas).toEqual(["lancamentos", "itens_compra", "products_catalog", "pantry_items"]);
     const despensaInsert = gravacoes().find((g) => g.tabela === "pantry_items")?.arg;
     expect(despensaInsert).toMatchObject({
       household_id: "h1",
@@ -577,5 +582,34 @@ describe("finalizarCompraNoMercado", () => {
       status_pagamento: "Pago",
       fornecedor: "Atacadão",
     });
+  });
+
+  it("gasto recusado: nenhum item sai da lista", async () => {
+    estado.leituras["nivel1"] = { data: { nivel1: "Essenciais" }, error: null };
+    estado.leituras["id"] = { data: { id: FORMA }, error: null };
+    estado.escrita = { data: null, error: { code: "42501", message: "rls" } };
+    const r = await finalizarCompraNoMercado(
+      LISTA,
+      form({ valor: "13,00", categoriaId: CAT, formaPagamentoId: FORMA, respType: "casal" }),
+    );
+    expect(r.error).toBe("Não foi possível registrar o gasto da compra.");
+    expect(gravacoes().map((g) => g.tabela)).toEqual(["lancamentos"]);
+  });
+
+  it("itens não saíram da lista: o gasto recém-gravado é apagado", async () => {
+    estado.leituras["nivel1"] = { data: { nivel1: "Essenciais" }, error: null };
+    estado.leituras["id"] = { data: { id: FORMA }, error: null };
+    estado.escritasEmOrdem = [
+      { data: { id: "lanc-1" }, error: null },
+      { data: null, error: { code: "40001", message: "falhou" } },
+    ];
+    const r = await finalizarCompraNoMercado(
+      LISTA,
+      form({ valor: "13,00", categoriaId: CAT, formaPagamentoId: FORMA, respType: "casal" }),
+    );
+    expect(r.error).toBe("Não foi possível fechar a compra.");
+    const apagado = gravacoes().find((g) => g.op === "delete");
+    expect(apagado?.tabela).toBe("lancamentos");
+    expect(apagado?.filtros).toContainEqual(["id", ["lanc-1"]]);
   });
 });
