@@ -1,4 +1,5 @@
-import { somarDias } from "./periodo";
+import { dataNaFaixa } from "./lancamentos";
+import { hojeSP, somarDias } from "./periodo";
 
 // Modelos de projeto (Fase 2 do motor, docs/PLANO_MOTOR_DE_PROJETO.md): etapas e tarefas que o app cria sozinho a
 // partir do PRAZO do projeto (`data_limite`, a âncora). Tudo conta para trás: prazo = âncora − diasAntes (negativo =
@@ -239,4 +240,37 @@ export function ehSugerido(modelo: ModeloProjeto, chave: string): boolean {
   const { etapas, tarefas } = MODELOS[modelo];
   const entrada = [...etapas, ...tarefas].find((x) => x.chave === chave);
   return entrada ? entrada.fonte === null : false;
+}
+
+// O dia que conta para trás em cada modelo (rótulo do campo de data no Novo projeto e no primeiro acesso).
+export const ANCORA_DO_MODELO: Record<ModeloProjeto, string> = {
+  casamento: "Data do casamento",
+  reforma: "Fim da obra",
+  imovel: "Entrega das chaves",
+  viagem: "Data da partida",
+};
+
+// A âncora (prazo) que serve para montar o cronograma: no futuro, e com todos os prazos gerados dentro de 2000–2100
+// (a etapa "depois" do casamento fica depois da âncora). Assim a RPC não recusa sempre a mesma data.
+export function problemaDaAncora(modelo: ModeloProjeto, ancora: string): string | null {
+  const hoje = hojeSP();
+  if (ancora < hoje) return "Essa data já passou: escolha uma data futura para montar o cronograma.";
+  const { etapas, tarefas } = gerarCronograma(modelo, ancora, hoje);
+  if ([...etapas, ...tarefas].some((item) => !dataNaFaixa(item.prazo))) {
+    return "Com essa data o cronograma passaria de 2100: escolha uma data anterior.";
+  }
+  return null;
+}
+
+// Argumentos de aplicar_modelo (RPC da 0022, que confere e grava numa transação): o cronograma sai daqui e do prazo;
+// nada dele é aceito pronto do formulário.
+export function argsDoModelo(projetoId: string, householdId: string, modelo: ModeloProjeto, ancora: string) {
+  const { etapas, tarefas } = gerarCronograma(modelo, ancora, hojeSP());
+  return {
+    p_projeto_id: projetoId,
+    p_household_id: householdId,
+    p_modelo: modelo,
+    p_etapas: etapas,
+    p_tarefas: tarefas,
+  };
 }

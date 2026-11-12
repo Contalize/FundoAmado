@@ -4,18 +4,13 @@ import { useRef, useState } from "react";
 import { ActionForm } from "@/components/ActionForm";
 import { EscopoField } from "@/components/projetos/EscopoField";
 import { criarProjeto } from "@/app/(app)/projetos/actions";
-import { MODELOS, type ModeloProjeto } from "@/lib/modelos";
+import { ANCORA_DO_MODELO, MODELOS, type ModeloProjeto } from "@/lib/modelos";
 
 // Atalho de um toque: preenche nome e ícone e escolhe o modelo, que monta etapas e tarefas contando para trás a
 // partir do prazo (por isso o prazo vira obrigatório e ganha o nome do dia que conta). Orçamento fica com quem cria:
 // um valor "sugerido" sem base viraria o teto do projeto sem ninguém ter decidido.
 const IDS = Object.keys(MODELOS) as ModeloProjeto[];
-const ANCORA: Record<ModeloProjeto, string> = {
-  casamento: "Data do casamento",
-  reforma: "Fim da obra",
-  imovel: "Entrega das chaves",
-  viagem: "Data da partida",
-};
+const ANCORA = ANCORA_DO_MODELO;
 
 export function FormNovoProjeto({ familia }: { familia: string }) {
   // Campos não controlados: o "limpar ao criar" do ActionForm (form.reset) zera tudo, inclusive o que o modelo

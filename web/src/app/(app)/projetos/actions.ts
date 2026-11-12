@@ -8,7 +8,7 @@ import { ausenteNoBanco } from "@/lib/consulta";
 import { msgErro } from "@/lib/erros";
 import { ehUuid, numero, opcional, texto } from "@/lib/form";
 import { dataNaFaixa } from "@/lib/lancamentos";
-import { ehModelo, gerarCronograma, type ModeloProjeto } from "@/lib/modelos";
+import { argsDoModelo, ehModelo, problemaDaAncora } from "@/lib/modelos";
 import { hojeSP } from "@/lib/periodo";
 import { planoDePagamento } from "@/lib/projetos";
 
@@ -94,31 +94,6 @@ export async function criarProjeto(formData: FormData): Promise<ActionResult> {
     // Leva ao projeto montado: lá está o aviso de quantas etapas e tarefas vieram, com o Desfazer.
     redirect(`/projetos/${criado.id}`);
   });
-}
-
-// A âncora (prazo) que serve para montar o cronograma: no futuro, e com todos os prazos gerados dentro de 2000–2100
-// (a etapa "depois" do casamento fica depois da âncora). Assim a RPC não recusa sempre a mesma data.
-function problemaDaAncora(modelo: ModeloProjeto, ancora: string): string | null {
-  const hoje = hojeSP();
-  if (ancora < hoje) return "Essa data já passou: escolha uma data futura para montar o cronograma.";
-  const { etapas, tarefas } = gerarCronograma(modelo, ancora, hoje);
-  if ([...etapas, ...tarefas].some((item) => !dataNaFaixa(item.prazo))) {
-    return "Com essa data o cronograma passaria de 2100: escolha uma data anterior.";
-  }
-  return null;
-}
-
-// Argumentos de aplicar_modelo (RPC da 0022, que confere e grava numa transação): o cronograma sai de
-// lib/modelos.ts e do prazo, calculado aqui; nada dele é aceito pronto do formulário.
-function argsDoModelo(projetoId: string, householdId: string, modelo: ModeloProjeto, ancora: string) {
-  const { etapas, tarefas } = gerarCronograma(modelo, ancora, hojeSP());
-  return {
-    p_projeto_id: projetoId,
-    p_household_id: householdId,
-    p_modelo: modelo,
-    p_etapas: etapas,
-    p_tarefas: tarefas,
-  };
 }
 
 // As etapas ficam no projeto; as tarefas aparecem também em Tarefas e no Início.

@@ -1614,13 +1614,6 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
   gap: 8px;
   flex: none;
 }
-.passos {
-  margin: 8px 0 0;
-  padding-left: 20px;
-  font-size: 14px;
-  line-height: 1.8;
-  color: var(--ink-2);
-}
 .list-amount {
   flex: none;
   font-size: 15px;
@@ -1894,6 +1887,22 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
   color: var(--grey);
   font-size: 13px;
   line-height: 1.4;
+}
+/* Primeiro acesso: título de cada pergunta e o campo que aparece embaixo da opção marcada (data, valor, dia). */
+.primeiro-secao {
+  margin: 18px 0 8px;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+}
+.primeiro-detalhe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 8px 0 4px 16px;
+}
+.primeiro-detalhe .form-label {
+  flex: 1 1 140px;
 }
 .row-actions-inline {
   display: flex;

@@ -476,33 +476,11 @@ export default async function DashboardPage({
   const temVaga = ctx.members.length < ctx.maxMembers;
   const temConvitePendente = unwrap(resConvites).some((c) => estadoDoConvite(c) === "pendente");
 
-  // Primeiro uso: nenhum lançamento (de qualquer mês), projeto ou tarefa. Um mês parado não bate mais aqui.
-  const primeiroUso = recentes.length === 0 && projetosAtivos.length === 0 && tarefasSemana.length === 0;
-
   return (
     <>
       <PageHead titulo="Início">
         <MonthSelector mes={mes} ano={ano} />
       </PageHead>
-
-      {primeiroUso && (
-        <div className="card">
-          <div className="card-title">Vamos começar</div>
-          <ol className="passos">
-            <li>
-              <Link href="/orcamento?aba=fixos">Cadastre suas contas fixas</Link>
-            </li>
-            <li>
-              <Link href="/projetos">Crie um projeto</Link> (viagem, casamento, reforma...)
-            </li>
-            {temVaga && (
-              <li>
-                <Link href="/convites">Convide mais alguém</Link>, se e quando quiser
-              </li>
-            )}
-          </ol>
-        </div>
-      )}
 
       {/* Faixa de indicadores (Ψ9): gasto, o que vence, a sobra e a meta (ou as tarefas) — "como estamos este
           mês?" de relance. Cada um leva ao detalhe. */}
