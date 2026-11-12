@@ -7,7 +7,9 @@ import { criarFamilia, entrarComConvite } from "./actions";
 const initialState: ActionResult = { error: null };
 
 export function OnboardingForm({ nomeSugerido }: { nomeSugerido: string }) {
-  const [modo, setModo] = useState<"criar" | "convite">("criar");
+  // Sem modo inicial de propósito: reduz a chance de quem chega por convite criar uma família por engano. O erro continua
+  // sem volta (não há como sair da família e accept_invite recusa quem já tem uma), por isso o aviso no modo "criar".
+  const [modo, setModo] = useState<"criar" | "convite" | null>(null);
   const [criarState, criarAction, criarPending] = useActionState(criarFamilia, initialState);
   const [convidarState, convidarAction, convidarPending] = useActionState(
     entrarComConvite,
@@ -19,12 +21,23 @@ export function OnboardingForm({ nomeSugerido }: { nomeSugerido: string }) {
       <div className="card login-card">
         <h1 className="login-title">Bem-vindo(a)!</h1>
         <div className="login-subtitle">
-          {modo === "criar"
-            ? "Vamos criar o espaço da sua família no app"
-            : "Entre com o código de convite que você recebeu"}
+          {modo === null
+            ? "Como você vai entrar na família?"
+            : modo === "criar"
+              ? "Vamos criar o espaço da sua família no app"
+              : "Entre com o código de convite que você recebeu"}
         </div>
 
-        {modo === "criar" ? (
+        <div className="chips" role="group" aria-label="Como entrar" style={{ justifyContent: "center", marginBottom: 16 }}>
+          <button type="button" className="chip" aria-pressed={modo === "criar"} onClick={() => setModo("criar")}>
+            Criar família
+          </button>
+          <button type="button" className="chip" aria-pressed={modo === "convite"} onClick={() => setModo("convite")}>
+            Tenho um convite
+          </button>
+        </div>
+
+        {modo === null ? null : modo === "criar" ? (
           <form action={criarAction}>
             <div className="form-group">
               <label className="form-label" htmlFor="displayName">
@@ -62,6 +75,10 @@ export function OnboardingForm({ nomeSugerido }: { nomeSugerido: string }) {
                 {criarState.error}
               </p>
             )}
+
+            <p className="form-hint">
+              Recebeu um código? Use <strong>Tenho um convite</strong>. Depois de criar, não dá para trocar de família.
+            </p>
 
             <button type="submit" className="btn-submit" disabled={criarPending}>
               {criarPending ? "Criando..." : "Criar minha família"}
@@ -112,18 +129,6 @@ export function OnboardingForm({ nomeSugerido }: { nomeSugerido: string }) {
             </button>
           </form>
         )}
-
-        <p className="login-switch">
-          {modo === "criar" ? (
-            <button type="button" className="login-switch-link" onClick={() => setModo("convite")}>
-              Tenho um código de convite
-            </button>
-          ) : (
-            <button type="button" className="login-switch-link" onClick={() => setModo("criar")}>
-              Quero criar uma família nova
-            </button>
-          )}
-        </p>
       </div>
     </div>
   );
