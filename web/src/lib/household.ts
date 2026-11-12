@@ -10,7 +10,7 @@ export interface HouseholdContext {
   // id do próprio usuário em household_members (o "dono" do que é individual).
   memberId: string;
   householdName: string;
-  // Limite de pessoas da família (households.max_members, migration 0006; antes dela, 2).
+  // Limite de pessoas da família (households.max_members).
   maxMembers: number;
   members: HouseholdMember[];
   // Módulos que ESTA pessoa escolheu ver (metadados da conta); sem escolha ainda, todos.
@@ -32,16 +32,14 @@ export const getHouseholdContext = cache(async (): Promise<HouseholdContext | nu
   // falha passageira. Lançar cai no error.tsx, com "tentar de novo".
   const { data: membership, error: erroVinculo } = await supabase
     .from("household_members")
-    // households(*) e não households(name, max_members): antes da 0006 a coluna não existe
-    // e pedir por nome derrubaria a query (e mandaria todo mundo pro onboarding).
-    .select("id, household_id, households(*)")
+    .select("id, household_id, households(name, max_members)")
     .eq("user_id", userId)
     .order("joined_at", { ascending: true })
     .limit(1)
     .maybeSingle<{
       id: string;
       household_id: string;
-      households: { name: string; max_members?: number } | null;
+      households: { name: string; max_members: number } | null;
     }>();
 
   if (erroVinculo) throw new Error("Não foi possível ler a família.");
