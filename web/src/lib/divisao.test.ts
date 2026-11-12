@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   calcularDivisao,
+  fracaoDaParte,
   gastosSeusComCaraDeCasal,
   sugerirAcertosGrupo,
   type AcertoDivisao,
@@ -267,5 +268,21 @@ describe("sugerirAcertosGrupo — casal, trisal e grupos", () => {
       { de: "m", para: "a", valor: 100 },
       { de: "t", para: "a", valor: 100 },
     ]);
+  });
+});
+
+describe("fracaoDaParte (a regra da Divisão, usada pela Sobra)", () => {
+  it("combinada quando todos têm parte e ela soma 100", () => {
+    expect(fracaoDaParte([{ id: "a", partePct: 60 }, { id: "m", partePct: 40 }], "a")).toBe(0.6);
+  });
+
+  it("qualquer outra coisa vira partes iguais", () => {
+    expect(fracaoDaParte([{ id: "a", partePct: 60 }, { id: "m", partePct: null }], "a")).toBe(0.5);
+    expect(fracaoDaParte([{ id: "a", partePct: 70 }, { id: "m", partePct: 40 }], "m")).toBe(0.5);
+    expect(fracaoDaParte([{ id: "a", partePct: null }, { id: "m", partePct: null }, { id: "t", partePct: null }], "t")).toBeCloseTo(1 / 3);
+  });
+
+  it("sozinho na família conta tudo", () => {
+    expect(fracaoDaParte([{ id: "a", partePct: null }], "a")).toBe(1);
   });
 });

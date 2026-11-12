@@ -7,7 +7,9 @@ import {
   projetarMes,
   sobraPorDia,
   somarMeses,
+  suaParte,
 } from "./projecao";
+import { fracaoDaParte } from "./divisao";
 
 describe("somarMeses / compararMes", () => {
   it("vira o ano nos dois sentidos", () => {
@@ -162,5 +164,35 @@ describe("diasRestantesNoMes / sobraPorDia", () => {
     expect(sobraPorDia(-50, 10)).toBeNull();
     expect(sobraPorDia(0, 10)).toBeNull();
     expect(sobraPorDia(100, 0)).toBeNull();
+  });
+});
+
+describe("Sobra de quem olha (E1)", () => {
+  // O exemplo de AVALIACAO_FUNCOES_2026-11.md: A ganha 6.000 e B 4.000, cada um com o salário em "Só meu"; aluguel de
+  // 3.000 da família, parte combinada 60/40.
+  const membros = [
+    { id: "A", partePct: 60 },
+    { id: "B", partePct: 40 },
+  ];
+  const sobraDe = (quem: string, salario: number) => {
+    const f = fracaoDaParte(membros, quem);
+    return projetarMes({
+      receitas: [{ valor: suaParte(salario, "member", f), status: "Pago" }],
+      despesasLancadas: [suaParte(3000, "casal", f)],
+      fixosPendentes: [],
+      provisoesPendentes: [],
+      mediaReceitas: 0,
+    }).sobra;
+  };
+
+  it("cada um vê a renda dele menos a parte dele do aluguel", () => {
+    expect(sobraDe("A", 6000)).toBe(4200);
+    expect(sobraDe("B", 4000)).toBe(2800);
+  });
+
+  it("o que é só da pessoa conta inteiro; da família, pela parte", () => {
+    expect(suaParte(100, "member", 0.6)).toBe(100);
+    expect(suaParte(100, "casal", 0.6)).toBe(60);
+    expect(suaParte(100, "casal", 1 / 3)).toBe(33.33);
   });
 });

@@ -28,7 +28,9 @@ import {
   projetarMes,
   sobraPorDia,
   somarMeses,
+  suaParte,
 } from "@/lib/projecao";
+import { fracaoDaParte } from "@/lib/divisao";
 import { fixoEhDoUsuario, fixosJaCobertos, pedeConferencia } from "@/lib/fixos";
 import { fmtBRL, fmtDataBR, MONTH_NAMES } from "@/lib/format";
 import { parcelaTexto } from "@/lib/lancamentos";
@@ -127,6 +129,7 @@ export default async function DashboardPage({
     resCompras,
     linhasDaSerie,
     resRecentes,
+    resPartes,
   ] = await Promise.all([
     // Em páginas (aqui e nas duas consultas de lançamentos abaixo): o banco corta em ~1000 linhas sem avisar, e
     // somar só parte do mês seria mentir. O `id` desempata linhas com a mesma data entre uma página e outra.
@@ -218,12 +221,12 @@ export default async function DashboardPage({
     // Motor de projeção (MOTOR_E_PSICOLOGIA R4 e R6): provisões pendentes do mês e dos 3 seguintes...
     supabase
       .from("provisoes")
-      .select("valor, data_prevista")
+      .select("valor, data_prevista, resp_type")
       .eq("household_id", ctx.householdId)
       .eq("status", "Pendente")
       .gte("data_prevista", inicio)
       .lt("data_prevista", fimComprometido)
-      .returns<Pick<Provisao, "valor" | "data_prevista">[]>(),
+      .returns<Pick<Provisao, "valor" | "data_prevista" | "resp_type">[]>(),
     // ...as despesas já cadastradas (parcelas) para os 3 meses seguintes...
     supabase
       .from("lancamentos")
@@ -237,14 +240,14 @@ export default async function DashboardPage({
     // ...e as receitas recebidas nos 3 meses anteriores (a média que sustenta a receita esperada).
     supabase
       .from("lancamentos")
-      .select("id, valor, data")
+      .select("id, valor, data, resp_type")
       .eq("household_id", ctx.householdId)
       .eq("tipo", "Receita")
       .eq("status_pagamento", "Pago")
       .gte("data", inicioHistorico)
       .lt("data", inicio)
       .order("data", { ascending: false })
-      .returns<Pick<Lancamento, "id" | "valor" | "data">[]>(),
+      .returns<Pick<Lancamento, "id" | "valor" | "data" | "resp_type">[]>(),
     // Fixos que a pessoa pulou neste mês (0011). Antes dela, a consulta falha e o recurso fica desligado.
     supabase
       .from("recorrentes_pulados")
@@ -284,14 +287,31 @@ export default async function DashboardPage({
       .order("created_at", { ascending: false })
       .limit(RECENTES)
       .returns<LancamentoRecente[]>(),
+    // A parte combinada de cada um (0020), a mesma da Divisão: a Sobra conta só a parte de quem olha. Antes da 0020 a
+    // consulta falha e vale partes iguais.
+    supabase
+      .from("household_members")
+      .select("id, parte_pct")
+      .eq("household_id", ctx.householdId)
+      .returns<{ id: string; parte_pct: number | null }[]>(),
   ]);
 
   const categoriaPorId = new Map(unwrap(resCategorias).map((c) => [c.id, c]));
 
+  // Sobra e saldo são de quem olha (E1): do que é da família conta a parte combinada da pessoa (partes iguais sem
+  // combinada); o que é só dela conta inteiro. O gasto do mês continua mostrando tudo o que saiu.
+  const partePorId = new Map((resPartes.data ?? []).map((p) => [p.id, p.parte_pct]));
+  const fracao = fracaoDaParte(
+    ctx.members.map((m) => ({ id: m.id, partePct: partePorId.get(m.id) ?? null })),
+    ctx.memberId,
+  );
+  const parte = (l: { valor: number; resp_type: string }) => suaParte(l.valor, l.resp_type, fracao);
+  const emFamilia = ctx.members.length > 1;
+  const textoDaParte = `${(fracao * 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
   const receitas = lista.filter((l) => l.tipo === "Receita");
-  const receitaTotal = receitas.reduce((s, l) => s + l.valor, 0);
+  const receitaTotal = receitas.reduce((s, l) => s + parte(l), 0);
   const despesas = lista.filter((l) => l.tipo !== "Receita");
-  const despesaTotal = despesas.reduce((s, l) => s + l.valor, 0);
+  const despesaTotal = despesas.reduce((s, l) => s + parte(l), 0);
   const saldo = receitaTotal - despesaTotal;
   // Sem receita lançada o "saldo" é só a despesa com sinal trocado: enganoso, então some.
   const semReceitas = receitas.length === 0;
@@ -351,13 +371,16 @@ export default async function DashboardPage({
   const historicoReceitas = unwrap(resHistoricoReceitas);
   const proj = projetavel
     ? projetarMes({
-        receitas: receitas.map((l) => ({ valor: l.valor, status: l.status_pagamento })),
-        despesasLancadas: despesas.map((l) => l.valor),
-        fixosPendentes: fixosAtivos.filter((r) => !feitos.has(r.id) && !pulados.has(r.id)).map((r) => r.valor),
+        receitas: receitas.map((l) => ({ valor: parte(l), status: l.status_pagamento })),
+        despesasLancadas: despesas.map(parte),
+        fixosPendentes: fixosAtivos.filter((r) => !feitos.has(r.id) && !pulados.has(r.id)).map(parte),
         provisoesPendentes: provisoes
           .filter((p) => p.data_prevista >= inicio && p.data_prevista < fimExclusivo)
-          .map((p) => p.valor),
-        mediaReceitas: mediaDeReceitasAnteriores(historicoReceitas, visto),
+          .map(parte),
+        mediaReceitas: mediaDeReceitasAnteriores(
+          historicoReceitas.map((l) => ({ valor: parte(l), data: l.data })),
+          visto,
+        ),
       })
     : null;
   const porDia = proj && emCurso ? sobraPorDia(proj.sobra, diasRestantesNoMes(hoje)) : null;
@@ -510,7 +533,7 @@ export default async function DashboardPage({
           </Indicador>
 
           {proj && mostraSobra ? (
-            <Indicador rotulo="Sobra do mês">
+            <Indicador rotulo={emFamilia ? "Sua sobra do mês" : "Sobra do mês"}>
               <span className={`inicio-ind-valor${proj.sobra >= 0 ? " positivo" : ""}`}>{fmtBRL(proj.sobra)}</span>
               <span className="inicio-ind-sub">
                 {proj.sobra < 0
@@ -529,7 +552,7 @@ export default async function DashboardPage({
             </Indicador>
           ) : (
             // Mês passado com renda: o resultado real, não projeção.
-            <Indicador rotulo="Saldo do mês">
+            <Indicador rotulo={emFamilia ? "Seu saldo do mês" : "Saldo do mês"}>
               <span className={`inicio-ind-valor${saldo >= 0 ? " positivo" : ""}`}>{fmtBRL(saldo)}</span>
               <span className="inicio-ind-sub">receitas {fmtBRL(receitaTotal)} − despesas</span>
             </Indicador>
@@ -558,7 +581,7 @@ export default async function DashboardPage({
                 </li>
               )}
               <li>
-                <span>Despesas do mês (pagas e a pagar)</span>
+                <span>{emFamilia ? "Despesas do mês (as suas e a sua parte das da família)" : "Despesas do mês (pagas e a pagar)"}</span>
                 <span>− {fmtBRL(proj.despesasLancadas)}</span>
               </li>
               {proj.fixosPendentes > 0 && (
@@ -578,6 +601,12 @@ export default async function DashboardPage({
                 <span>{fmtBRL(proj.sobra)}</span>
               </li>
             </ul>
+            {emFamilia && (
+              <p className="premissa-nota">
+                Do que é da família, conta a sua parte: {textoDaParte}, a mesma da Divisão da casa. O que é só seu
+                conta inteiro.
+              </p>
+            )}
             {proj.receitaEstimada > 0 && (
               <p className="premissa-nota">
                 A receita estimada vem da média dos meses anteriores. Quando a receita for lançada, o número passa a
@@ -608,7 +637,8 @@ export default async function DashboardPage({
         {/* Um relógio por número (MOTOR R2) e o escopo à vista (Ψ12). */}
         <p className="inicio-nota">
           Gasto e sobra pela data do lançamento; vencimentos pela data de pagamento.
-          {ctx.members.length > 1 && " Inclui o que é de todos e o que é só seu."}
+          {emFamilia &&
+            ` O gasto inclui o que é de todos e o que é só seu; na sobra, do que é de todos conta a sua parte (${textoDaParte}).`}
         </p>
       </section>
 

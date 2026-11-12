@@ -60,6 +60,24 @@ function repartir(total: number, pesos: number[]): number[] {
   return partes;
 }
 
+// Combinada só quando todos têm parte e ela soma 100; qualquer outra coisa vira partes iguais, para a conta
+// nunca sair de uma regra pela metade. Parte em centésimos de ponto: 33,33% → 3333.
+function regraDasPartes(membros: Pick<MembroDivisao, "partePct">[]) {
+  const pontos = membros.map((m) => Math.round((m.partePct ?? 0) * 100));
+  const combinada = membros.every((m) => m.partePct != null) && somar(pontos) === 10000;
+  return { pontos, combinada };
+}
+
+// A parte de um membro (0 a 1) pela mesma regra da Divisão. A Sobra do Início usa esta fração para contar, do que é da
+// família, só a parte de quem olha.
+export function fracaoDaParte(membros: Pick<MembroDivisao, "id" | "partePct">[], membroId: string): number {
+  if (membros.length === 0) return 1;
+  const { pontos, combinada } = regraDasPartes(membros);
+  if (!combinada) return 1 / membros.length;
+  const i = membros.findIndex((m) => m.id === membroId);
+  return i < 0 ? 0 : pontos[i] / 10000;
+}
+
 export function calcularDivisao({
   membros,
   despesas,
@@ -79,10 +97,7 @@ export function calcularDivisao({
   const zeros = () => membros.map(() => 0);
   const porId = (valores: number[]) => Object.fromEntries(membros.map((m, i) => [m.id, valores[i]]));
 
-  // Combinada só quando todos têm parte e ela soma 100; qualquer outra coisa vira partes iguais, para a conta
-  // nunca sair de uma regra pela metade. Parte em centésimos de ponto: 33,33% → 3333.
-  const pontos = membros.map((m) => Math.round((m.partePct ?? 0) * 100));
-  const combinada = membros.every((m) => m.partePct != null) && somar(pontos) === 10000;
+  const { pontos, combinada } = regraDasPartes(membros);
   const pesos = combinada ? pontos : membros.map(() => 1);
   const pontosEfetivos = combinada ? pontos : repartir(10000, pesos);
 

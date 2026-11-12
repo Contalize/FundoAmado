@@ -60,6 +60,13 @@ export interface ProjecaoMes {
   sobra: number;
 }
 
+// A Sobra é de quem olha (E1, decisão de 12/11/2026): do que é da família conta só a parte da pessoa (`fracao`, a regra
+// da Divisão); o que é só dela conta inteiro. Sem isso cada gasto da família saía inteiro da renda privada de uma
+// pessoa, como se o outro não pagasse a parte dele.
+export function suaParte(valor: number, respType: string, fracao: number): number {
+  return respType === "casal" ? r2(valor * fracao) : valor;
+}
+
 // Sobra do mês = receita esperada − o que já saiu ou está a pagar − o que ainda vem.
 // A receita esperada é o que foi lançado (recebido + a receber) OU a média dos meses anteriores, o que for
 // maior: com um salário só lançado, o outro ainda "vem" pela média até ser lançado.
