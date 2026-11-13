@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { consultarCodigoBarras, extrairDadosNFCe } from "./cupom";
+import { extrairDadosNFCe } from "./cupom";
 
 describe("extrairDadosNFCe", () => {
   it("decodifica chave de acesso direta de 44 dígitos", () => {
@@ -36,21 +36,5 @@ describe("extrairDadosNFCe", () => {
     expect(extrairDadosNFCe("").valido).toBe(false);
     expect(extrairDadosNFCe("não é uma url nem chave").valido).toBe(false);
     expect(extrairDadosNFCe("https://google.com").valido).toBe(false);
-  });
-});
-
-describe("consultarCodigoBarras", () => {
-  it("prioriza a memória da família quando o código já foi cadastrado", async () => {
-    const memoria = new Map([["7891000100103", "Leite Integral Ninho"]]);
-    const res = await consultarCodigoBarras("7891000100103", memoria);
-    expect(res.encontrado).toBe(true);
-    expect(res.nome).toBe("Leite Integral Ninho");
-    expect(res.origem).toBe("familia");
-  });
-
-  it("rejeita códigos com tamanho inválido", async () => {
-    const res = await consultarCodigoBarras("123");
-    expect(res.encontrado).toBe(false);
-    expect(res.origem).toBe("desconhecido");
   });
 });

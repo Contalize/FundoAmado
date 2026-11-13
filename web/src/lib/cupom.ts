@@ -1,4 +1,4 @@
-// Parser e decodificador de Cupons Fiscais (NFC-e) e Códigos de Barras (EAN/GTIN) para a lista de mercado.
+// Parser e decodificador de Cupons Fiscais (NFC-e) para a lista de mercado.
 // Permite que o casal registre as compras sem atrito de digitação manual na saída do mercado ou em casa.
 
 export interface ItemCupomNFCe {
@@ -171,60 +171,4 @@ export function extrairDadosNFCe(conteudoOuUrl: string): DadosNFCe {
   } catch {
     return { valido: false };
   }
-}
-
-/**
- * Consulta informações de um produto por código de barras (EAN-13, EAN-8).
- * Primeiro checa a memória da família (se já existe mapeado), senão consulta a API pública Open Food Facts.
- */
-export async function consultarCodigoBarras(
-  codigo: string,
-  historicoFamilia?: Map<string, string>,
-): Promise<{ nome: string; encontrado: boolean; origem: "familia" | "openfoodfacts" | "desconhecido" }> {
-  const ean = codigo.trim().replace(/\D/g, "");
-  if (!ean || ean.length < 8 || ean.length > 14) {
-    return { nome: "", encontrado: false, origem: "desconhecido" };
-  }
-
-  // 1. Memória da família tem prioridade absoluta
-  if (historicoFamilia && historicoFamilia.has(ean)) {
-    return {
-      nome: historicoFamilia.get(ean)!,
-      encontrado: true,
-      origem: "familia",
-    };
-  }
-
-  // 2. Consulta Open Food Facts Brasil (leitura sem autenticação, com User-Agent obrigatório)
-  try {
-    const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${ean}.json`, {
-      headers: {
-        "User-Agent": "FinancasCasalAfonsoMariana - WebApp/1.0 (contato@antigravity.dev)",
-        Accept: "application/json",
-      },
-      next: { revalidate: 86400 }, // Cache de 24h
-    });
-
-    if (!res.ok) {
-      return { nome: "", encontrado: false, origem: "desconhecido" };
-    }
-
-    const data = await res.json();
-    if (data.status === 1 && data.product) {
-      const p = data.product;
-      const nomeEncontrado =
-        p.product_name_pt || p.product_name || p.generic_name_pt || p.generic_name;
-      if (nomeEncontrado && typeof nomeEncontrado === "string") {
-        return {
-          nome: nomeEncontrado.trim(),
-          encontrado: true,
-          origem: "openfoodfacts",
-        };
-      }
-    }
-  } catch {
-    // Falha de rede ou timeout cai gracioso para desconhecido
-  }
-
-  return { nome: "", encontrado: false, origem: "desconhecido" };
 }
