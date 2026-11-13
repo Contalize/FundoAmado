@@ -77,8 +77,10 @@ skills-lock.json
 # coverage / testes
 coverage/
 
-# Supabase CLI local (quando rodado na raiz em vez de web/)
+# Supabase CLI local (na raiz ou em web/)
 /supabase/
+web/supabase/.branches/
+web/supabase/.temp/
 
 # Arquivos temporários/rascunhos de editor
 Untitled-*.md

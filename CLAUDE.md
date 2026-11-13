@@ -82,11 +82,11 @@ App financeiro do casal Afonso & Mariana — Google Apps Script + Google Sheets.
 
 Os `.gs`/`.html` da raiz seguem em produção e não são tocados pela migração; servem de referência funcional. Fases e decisões: `web/README.md`.
 
-**Visão de produto e pesquisa:** `web/docs/VISAO_PRODUTO.md` — intenção do app (casal, trisal, qualquer grupo; casamento, reforma, imóvel, lua de mel; automação, mínimo de ação do usuário), pesquisa com fontes e roteiro. Ler antes de propor módulo de projeto/divisão de contas; registrar nova pesquisa lá, com fonte.
+**Visão de produto e pesquisa:** `web/docs/VISAO_PRODUTO.md` — intenção do app (casal, trisal, qualquer grupo; casamento, reforma, imóvel, lua de mel; automação, mínimo de ação do usuário), pesquisa com fontes e roteiro. Ler antes de propor módulo de projeto/divisão de contas; registrar nova pesquisa lá, com fonte. **Regra de entrada de fase:** cada nova fase ou módulo só começa com a fase anterior em uso real pelas duas pessoas por 3 semanas seguidas (medido pela consulta semanal de contagens em `web/docs/DIAGNOSTICO_GERAL_2026-11.md`).
 
 **Stack:** Next.js 16 (App Router; `src/proxy.ts` no lugar de middleware), React 19, TypeScript strict, Tailwind 4, `@supabase/ssr`. Alias `@/` → `src/`. Antes de escrever código Next, ler `web/AGENTS.md` (docs em `web/node_modules/next/dist/docs/`).
 
-**Verificação** (rodar dentro de `web/`): `npm run typecheck`, `npm run lint`, `npm run build`. O `web/` não tem testes; o `npm test` da raiz é o Jest do GAS.
+**Verificação** (rodar dentro de `web/`): `npm run check` (roda `typecheck` + `lint` + Vitest), `npm run build`. O `npm test` da raiz é o Jest do GAS.
 
 **Env:** `web/.env.local` (modelo em `.env.local.example`). Só a chave publishable no código; nunca `service_role`.
 
