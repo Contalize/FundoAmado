@@ -134,17 +134,20 @@ export async function distribuirOrcamentoAutomatico(projetoId: string): Promise<
 
     const distribuidas = sugerirDistribuicaoOrcamento(Number(projeto.orcamento_total), etapas);
 
-    for (const etapa of distribuidas) {
-      const original = etapas.find((e) => e.id === etapa.id);
-      if (original && original.orcado === etapa.orcado) continue;
-      const { error } = await supabase
-        .from("projeto_etapas")
-        .update({ orcado: etapa.orcado })
-        .eq("id", etapa.id)
-        .eq("projeto_id", projetoId)
-        .eq("household_id", ctx.householdId);
-      if (error) return falha(msgErro(error, "Não foi possível atualizar o orçamento das etapas."));
-    }
+    // Só as etapas cujo valor muda, todas de uma vez (em fila, cada uma esperava a anterior).
+    const mudaram = distribuidas.filter((etapa) => etapas.find((e) => e.id === etapa.id)?.orcado !== etapa.orcado);
+    const resultados = await Promise.all(
+      mudaram.map((etapa) =>
+        supabase
+          .from("projeto_etapas")
+          .update({ orcado: etapa.orcado })
+          .eq("id", etapa.id)
+          .eq("projeto_id", projetoId)
+          .eq("household_id", ctx.householdId),
+      ),
+    );
+    const erro = resultados.find((r) => r.error)?.error;
+    if (erro) return falha(msgErro(erro, "Não foi possível atualizar o orçamento das etapas."));
 
     revalidarProjetos();
     revalidatePath(`/projetos/${projetoId}`);

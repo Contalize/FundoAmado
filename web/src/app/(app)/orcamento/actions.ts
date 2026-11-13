@@ -305,18 +305,30 @@ async function lancarNoMes(
       .eq("household_id", ctx.householdId)
       .eq("ativo", true);
     if (recorrenteId) query = query.eq("id", recorrenteId);
-    const { data: recorrentes, error: erroRec } = await query.returns<RecorrenteComForma[]>();
-    if (erroRec) return falha(msgErro(erroRec, "Não foi possível carregar os fixos."));
-
     const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
-    const { data: doMes, error: erroJa } = await supabase
-      .from("lancamentos")
-      .select("recorrente_id, descricao, categoria_id, valor")
-      .eq("household_id", ctx.householdId)
-      .eq("tipo", "Despesa")
-      .gte("data", inicio)
-      .lt("data", fimExclusivo)
-      .returns<{ recorrente_id: string | null; descricao: string; categoria_id: string; valor: number }[]>();
+    // As três leituras não dependem uma da outra: vão juntas ao banco.
+    const [resRec, resDoMes, resPul] = await Promise.all([
+      query.returns<RecorrenteComForma[]>(),
+      supabase
+        .from("lancamentos")
+        .select("recorrente_id, descricao, categoria_id, valor")
+        .eq("household_id", ctx.householdId)
+        .eq("tipo", "Despesa")
+        .gte("data", inicio)
+        .lt("data", fimExclusivo)
+        .returns<{ recorrente_id: string | null; descricao: string; categoria_id: string; valor: number }[]>(),
+      recorrenteId
+        ? null
+        : supabase
+            .from("recorrentes_pulados")
+            .select("recorrente_id")
+            .eq("household_id", ctx.householdId)
+            .eq("competencia", inicio)
+            .returns<{ recorrente_id: string }[]>(),
+    ]);
+    const { data: recorrentes, error: erroRec } = resRec;
+    if (erroRec) return falha(msgErro(erroRec, "Não foi possível carregar os fixos."));
+    const { data: doMes, error: erroJa } = resDoMes;
     if (erroJa) return falha(msgErro(erroJa, "Não foi possível verificar os lançamentos já feitos."));
 
     const doUsuario = (recorrentes ?? []).filter((r) => fixoEhDoUsuario(r, ctx.memberId));
@@ -328,16 +340,10 @@ async function lancarNoMes(
       feitos = new Set((doMes ?? []).map((l) => l.recorrente_id).filter((id): id is string => !!id));
     } else {
       feitos = fixosJaCobertos(doUsuario, doMes ?? []);
-      const { data: pul, error: erroPul } = await supabase
-        .from("recorrentes_pulados")
-        .select("recorrente_id")
-        .eq("household_id", ctx.householdId)
-        .eq("competencia", inicio)
-        .returns<{ recorrente_id: string }[]>();
-      if (erroPul && !ausenteNoBanco(erroPul)) {
-        return falha(msgErro(erroPul, "Não foi possível verificar os fixos pulados."));
+      if (resPul?.error && !ausenteNoBanco(resPul.error)) {
+        return falha(msgErro(resPul.error, "Não foi possível verificar os fixos pulados."));
       }
-      pulados = new Set((pul ?? []).map((p) => p.recorrente_id));
+      pulados = new Set((resPul?.data ?? []).map((p) => p.recorrente_id));
     }
 
     const paraLancar = doUsuario.filter((r) => !feitos.has(r.id) && !pulados.has(r.id));
@@ -348,11 +354,11 @@ async function lancarNoMes(
     );
     if (erroHist) return falha(msgErro(erroHist, "Não foi possível ver os últimos valores dos fixos."));
     const rows = paraLancar.map((r) => linhaLancamento(ctx, r, mes, ano, historico ?? []));
-    // Um a um: 23505 = já existe lançamento desse recorrente nesta data, que pode ser um individual do
-    // parceiro (o RLS esconde da consulta acima). Pula esse. Outro erro não derruba o lote: os demais seguem.
+    // Um insert por fixo (em paralelo), não um insert só: 23505 = já existe lançamento desse recorrente nesta
+    // data, que pode ser um individual do parceiro (o RLS esconde da consulta acima). Pula esse. Outro erro não
+    // derruba o lote: os demais seguem.
     let erroDoLote: string | null = null;
-    for (const row of rows) {
-      const { error } = await supabase.from("lancamentos").insert(row);
+    for (const { error } of await Promise.all(rows.map((row) => supabase.from("lancamentos").insert(row)))) {
       if (error && error.code !== "23505") {
         erroDoLote ??= msgErro(error, "Não foi possível lançar o fixo.");
       }
@@ -431,8 +437,12 @@ export async function lancarFixosSozinhos(): Promise<{ lancados: number; ativo: 
   // Um fixo que falhe não pode travar os outros todo dia: segue o lote e devolve o erro no fim.
   let lancados = 0;
   let erro = false;
-  for (const fixo of paraLancar) {
-    const { error } = await supabase.from("lancamentos").insert(linhaLancamento(ctx, fixo, mes, ano, resHist.data ?? []));
+  const resultados = await Promise.all(
+    paraLancar.map((fixo) =>
+      supabase.from("lancamentos").insert(linhaLancamento(ctx, fixo, mes, ano, resHist.data ?? [])),
+    ),
+  );
+  for (const { error } of resultados) {
     if (!error) lancados += 1;
     else if (error.code !== "23505") erro = true;
   }

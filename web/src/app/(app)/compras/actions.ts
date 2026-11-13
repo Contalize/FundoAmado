@@ -457,18 +457,24 @@ export async function finalizarCompraNoMercado(listaId: string, formData: FormDa
     }
 
     // Atualiza last_paid_price e last_market_name no catálogo da família para os itens com EAN e preço.
-    const comEanEPreco = itensComprados.filter((i) => i.ean && i.preco != null);
-    for (const item of comEanEPreco) {
-      await supabase
-        .from("products_catalog")
-        .update({
-          last_paid_price: item.preco,
-          ...(fornecedor ? { last_market_name: fornecedor } : {}),
-          updated_at: new Date().toISOString(),
-        })
-        .eq("household_id", ctx.householdId)
-        .eq("barcode_ean", item.ean!);
-    }
+    // Em paralelo: um update por item, e uma compra grande esperava cada ida ao banco em fila. Um EAN por update
+    // (vale o último item com ele, como no laço antigo): dois em paralelo na mesma linha gravariam um preço ao acaso.
+    const comEanEPreco = [
+      ...new Map(itensComprados.filter((i) => i.ean && i.preco != null).map((i) => [i.ean, i])).values(),
+    ];
+    await Promise.all(
+      comEanEPreco.map((item) =>
+        supabase
+          .from("products_catalog")
+          .update({
+            last_paid_price: item.preco,
+            ...(fornecedor ? { last_market_name: fornecedor } : {}),
+            updated_at: new Date().toISOString(),
+          })
+          .eq("household_id", ctx.householdId)
+          .eq("barcode_ean", item.ean!),
+      ),
+    );
 
     // Abastece a despensa (pantry_items) somando a quantidade comprada. Se a tabela ainda não existir, segue sem falhar.
     if (abastecerDespensa && itensComprados.length > 0) {
