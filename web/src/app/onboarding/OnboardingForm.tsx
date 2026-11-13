@@ -7,7 +7,8 @@ import { criarFamilia, entrarComConvite } from "./actions";
 const initialState: ActionResult = { error: null };
 
 export function OnboardingForm({ nomeSugerido }: { nomeSugerido: string }) {
-  // Sem modo inicial de propósito: quem chega por convite não pode criar uma família por engano (não há como sair dela).
+  // Sem modo inicial de propósito: reduz a chance de quem chega por convite criar uma família por engano. O erro continua
+  // sem volta (não há como sair da família e accept_invite recusa quem já tem uma), por isso o aviso no modo "criar".
   const [modo, setModo] = useState<"criar" | "convite" | null>(null);
   const [criarState, criarAction, criarPending] = useActionState(criarFamilia, initialState);
   const [convidarState, convidarAction, convidarPending] = useActionState(
@@ -74,6 +75,10 @@ export function OnboardingForm({ nomeSugerido }: { nomeSugerido: string }) {
                 {criarState.error}
               </p>
             )}
+
+            <p className="form-hint">
+              Recebeu um código? Use <strong>Tenho um convite</strong>. Depois de criar, não dá para trocar de família.
+            </p>
 
             <button type="submit" className="btn-submit" disabled={criarPending}>
               {criarPending ? "Criando..." : "Criar minha família"}
