@@ -8,8 +8,8 @@ import { PageHead } from "@/components/PageHead";
 
 export const metadata: Metadata = { title: "Mais" };
 
-// Página do celular: primeiro os módulos que não couberam na barra de baixo (lá só entra um), depois escolher
-// módulos e a conta, com o mesmo destaque. No desktop a barra lateral já mostra tudo isso e não tem "Mais".
+// Página do celular: primeiro os módulos que não couberam na barra de baixo (lá só entra um), depois a conta e
+// escolher módulos, com o mesmo destaque. No desktop a barra lateral já mostra tudo isso e não tem "Mais".
 export default async function MaisPage() {
   const ctx = await exigirHousehold();
   const ativos = MODULOS.filter((m) => ctx.modulos.includes(m.id));
@@ -35,6 +35,11 @@ export default async function MaisPage() {
             );
           })}
 
+        <Link href="/conta" className="card modulo-card">
+          <UserRound className="modulo-card-icone" size={26} aria-hidden />
+          <span className="modulo-card-nome">Conta, família e privacidade</span>
+          <span className="modulo-card-desc">Categorias, contas, cartões e formas de pagamento, família e convites, nome e senha.</span>
+        </Link>
         <Link href="/modulos?voltar=mais" className="card modulo-card">
           <SlidersHorizontal className="modulo-card-icone" size={26} aria-hidden />
           <span className="modulo-card-nome">Escolher módulos</span>
@@ -43,11 +48,6 @@ export default async function MaisPage() {
               ? "Você está vendo só as finanças. Ligue outros módulos quando quiser."
               : `Ligue ou desligue o que aparece no menu${contagem}. Ocultar não apaga nada.`}
           </span>
-        </Link>
-        <Link href="/conta" className="card modulo-card">
-          <UserRound className="modulo-card-icone" size={26} aria-hidden />
-          <span className="modulo-card-nome">Conta, família e privacidade</span>
-          <span className="modulo-card-desc">Nome e senha, família e convites, categorias, contas e formas de pagamento.</span>
         </Link>
       </div>
     </>

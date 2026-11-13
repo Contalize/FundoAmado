@@ -128,7 +128,7 @@ describe("concluirPrimeiroAcesso", () => {
     expect(estado.inserts[2].linha).toMatchObject({ descricao: "Luz", categoria_id: "c-luz", dia_vencimento: 5 });
     expect(estado.inserts[3].linha).toMatchObject({ nome: "Casamento", data_limite: "2027-09-10", resp_type: "casal" });
     expect(estado.rpcs.map((r) => r.nome)).toEqual(["aplicar_modelo"]);
-    expect(estado.modulos).toEqual(["mercado", "planejar", "projetos", "tarefas"]);
+    expect(estado.modulos).toEqual(["planejar", "mercado", "projetos", "tarefas"]);
   });
 
   it("quem entra por convite não duplica fixo nem projeto que a família já tem", async () => {

@@ -1,18 +1,26 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
-import { periodoAtual } from "@/lib/periodo";
+import { anoDaUrl, mesDaUrl, periodoAtual } from "@/lib/periodo";
 import { sugestoesDeCategoria } from "@/lib/lancamentos";
 import { AbasExtrato } from "@/components/AbasExtrato";
+import { MonthSelector } from "@/components/MonthSelector";
 import { PageHead } from "@/components/PageHead";
 import { ImportarExtrato } from "@/components/lancamentos/ImportarExtrato";
 import type { Categoria, FormaPagamento, Lancamento } from "@/lib/supabase/types";
 
 export const metadata: Metadata = { title: "Importar extrato" };
 
-export default async function ImportarPage() {
+export default async function ImportarPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ mes?: string; ano?: string }>;
+}) {
   const ctx = await exigirHousehold();
-  const { mes, ano } = periodoAtual();
+  const sp = await searchParams;
+  const atual = periodoAtual();
+  const mes = mesDaUrl(sp.mes, atual.mes);
+  const ano = anoDaUrl(sp.ano, atual.ano);
 
   const supabase = await createClient();
   const [{ data: categorias }, { data: formas }, { data: recentes }, sonda] = await Promise.all([
@@ -43,7 +51,9 @@ export default async function ImportarPage() {
 
   return (
     <>
-      <PageHead titulo="Extrato" />
+      <PageHead titulo="Extrato">
+        <MonthSelector mes={mes} ano={ano} />
+      </PageHead>
       <AbasExtrato atual="importar" mes={mes} ano={ano} />
       <ImportarExtrato
         categorias={categorias ?? []}

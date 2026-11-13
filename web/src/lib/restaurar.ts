@@ -31,6 +31,7 @@ const COLUNAS = [
   "projeto_id",
   "cotacao_id",
   "conta_id",
+  "cartao_id", // 0028: sem ela a compra restaurada sairia da fatura (o gatilho confere o cartão de novo)
   "import_chave",
   "import_id",
 ] as const;

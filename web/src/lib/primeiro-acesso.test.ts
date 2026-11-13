@@ -17,7 +17,7 @@ describe("lerPrimeiroAcesso", () => {
     const r = lerPrimeiroAcesso(form([["momento", "contas"], ["momento", "reforma"], ["data_reforma", "2027-06-30"]]), ["a"], false);
     expect(r).toMatchObject({ ok: true });
     if (!r.ok) return;
-    expect(r.respostas.modulos).toEqual(["mercado", "planejar", "projetos", "tarefas", "casa"]);
+    expect(r.respostas.modulos).toEqual(["planejar", "mercado", "projetos", "tarefas", "casa"]);
     expect(r.respostas.projetos).toEqual([{ modelo: "reforma", data: "2027-06-30" }]);
   });
 

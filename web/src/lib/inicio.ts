@@ -33,8 +33,82 @@ export function textoComparativo(atual: number, anterior: number, mesAnterior: M
       : ateDia === 1
         ? `em 1º de ${nome}`
         : `de 1 a ${ateDia} de ${nome}`;
+  // Nada lançado não é "R$ X a menos": quase sempre é falta de lançar, não economia.
+  if (atual === 0) return ateDia === undefined ? "Nenhum gasto lançado neste mês" : "Nenhum gasto lançado neste mês até hoje";
   if (anterior === 0) return `Sem gastos ${trecho} para comparar`;
   const diferenca = Math.round((atual - anterior) * 100) / 100;
   if (diferenca === 0) return `O mesmo que ${trecho}`;
   return `${fmtBRL(Math.abs(diferenca))} a ${diferenca > 0 ? "mais" : "menos"} que ${trecho}`;
+}
+
+// Gatilho (Fogg): quantos dias faz desde o último lançamento até `hoje` (YYYY-MM-DD). Abaixo de `minimoDias` (ou sem
+// lançamento anterior) devolve `null` para não incomodar quem está em dia.
+export function diasSemLancar(
+  ultimaData: string | null | undefined,
+  hoje: string,
+  minimoDias = 5,
+): number | null {
+  if (!ultimaData || ultimaData > hoje) return null;
+  const [a1, m1, d1] = ultimaData.split("-").map(Number);
+  const [a2, m2, d2] = hoje.split("-").map(Number);
+  const t1 = Date.UTC(a1, m1 - 1, d1);
+  const t2 = Date.UTC(a2, m2 - 1, d2);
+  if (Number.isNaN(t1) || Number.isNaN(t2)) return null;
+  const dias = Math.round((t2 - t1) / 86_400_000);
+  return dias >= minimoDias ? dias : null;
+}
+
+export interface PassoConfiguracao {
+  id: "familia" | "renda" | "contas" | "parceiro";
+  rotulo: string;
+  feito: boolean;
+  href?: string;
+}
+
+// Checklist de configuração com progresso dotado ("Criar a família" já nasce concluído). Reúne num único lugar os
+// três passos que antes ficavam espalhados entre o indicador de sobra e o rodapé.
+export function passosConfiguracao(opts: {
+  semRenda: boolean;
+  contasDisponiveis: boolean;
+  temContas: boolean;
+  temSegundoMembro: boolean;
+  temVaga: boolean;
+  temConvitePendente: boolean;
+}): {
+  passos: PassoConfiguracao[];
+  feitos: number;
+  total: number;
+  completo: boolean;
+} {
+  const passos: PassoConfiguracao[] = [
+    { id: "familia", rotulo: "Criar a família", feito: true },
+    {
+      id: "renda",
+      rotulo: "Lançar a renda do mês",
+      feito: !opts.semRenda,
+      href: "/lancamentos/novo?tipo=Receita",
+    },
+  ];
+  if (opts.contasDisponiveis) {
+    passos.push({
+      id: "contas",
+      rotulo: "Cadastrar contas para ver os saldos",
+      feito: opts.temContas,
+      href: "/conta/contas",
+    });
+  }
+  if (opts.temSegundoMembro || opts.temVaga) {
+    passos.push({
+      id: "parceiro",
+      rotulo:
+        opts.temConvitePendente && !opts.temSegundoMembro
+          ? "Convite enviado para a família"
+          : "Convidar parceiro(a) para a família",
+      feito: opts.temSegundoMembro || opts.temConvitePendente,
+      href: "/convites",
+    });
+  }
+  const feitos = passos.filter((p) => p.feito).length;
+  const total = passos.length;
+  return { passos, feitos, total, completo: feitos === total };
 }

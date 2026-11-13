@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fmtBRL } from "./format";
-import { gastoAteODia, textoComparativo } from "./inicio";
+import { diasSemLancar, gastoAteODia, passosConfiguracao, textoComparativo } from "./inicio";
 
 const OUTUBRO = { mes: 10, ano: 2026 };
 
@@ -40,6 +40,11 @@ describe("textoComparativo", () => {
     expect(textoComparativo(10, 20, { mes: 9, ano: 2026 }, 31)).toBe(`${fmtBRL(10)} a menos que em setembro`);
   });
 
+  it("nada lançado no mês não vira 'a menos'", () => {
+    expect(textoComparativo(0, 620, OUTUBRO, 4)).toBe("Nenhum gasto lançado neste mês até hoje");
+    expect(textoComparativo(0, 620, OUTUBRO)).toBe("Nenhum gasto lançado neste mês");
+  });
+
   it("mês fechado compara com o anterior inteiro", () => {
     expect(textoComparativo(300, 300, OUTUBRO)).toBe("O mesmo que em outubro");
   });
@@ -50,5 +55,47 @@ describe("textoComparativo", () => {
 
   it("diferença de centavos não vira 'o mesmo' por arredondamento errado", () => {
     expect(textoComparativo(100.1, 100, OUTUBRO)).toBe(`${fmtBRL(0.1)} a mais que em outubro`);
+  });
+});
+
+describe("diasSemLancar", () => {
+  it("retorna null quando lançou há poucos dias ou não há data anterior", () => {
+    expect(diasSemLancar(null, "2026-11-10")).toBeNull();
+    expect(diasSemLancar("2026-11-08", "2026-11-10")).toBeNull();
+  });
+
+  it("retorna a contagem quando faz 5 dias ou mais sem lançar", () => {
+    expect(diasSemLancar("2026-11-01", "2026-11-10")).toBe(9);
+    expect(diasSemLancar("2026-11-05", "2026-11-10")).toBe(5);
+  });
+});
+
+describe("passosConfiguracao", () => {
+  it("inclui progresso dotado ('Criar a família') e conta passos pendentes", () => {
+    const res = passosConfiguracao({
+      semRenda: true,
+      contasDisponiveis: true,
+      temContas: false,
+      temSegundoMembro: false,
+      temVaga: true,
+      temConvitePendente: false,
+    });
+    expect(res.feitos).toBe(1);
+    expect(res.total).toBe(4);
+    expect(res.completo).toBe(false);
+  });
+
+  it("marca completo quando renda, contas e parceiro estão resolvidos", () => {
+    const res = passosConfiguracao({
+      semRenda: false,
+      contasDisponiveis: true,
+      temContas: true,
+      temSegundoMembro: true,
+      temVaga: false,
+      temConvitePendente: false,
+    });
+    expect(res.feitos).toBe(4);
+    expect(res.total).toBe(4);
+    expect(res.completo).toBe(true);
   });
 });

@@ -35,6 +35,10 @@ export async function entrar(_prev: AuthState, formData: FormData): Promise<Auth
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
+  // O Supabase só diz "não confirmado" depois de conferir a senha: quem não sabe a senha vê a mensagem genérica.
+  if (error?.code === "email_not_confirmed") {
+    return { error: "Falta confirmar seu e-mail: abra o link que enviamos no cadastro (veja também o spam)." };
+  }
   if (error) return { error: "E-mail ou senha inválidos." };
 
   redirect("/dashboard");

@@ -23,7 +23,7 @@ export default function CadastroPage() {
         <h1 className="login-title">Quase lá!</h1>
         <p className="login-subtitle">
           Se o e-mail informado for novo, enviamos um link de confirmação. Abra o e-mail e
-          clique no link para ativar sua conta.
+          clique no link para ativar sua conta. Não chegou em alguns minutos? Veja o spam ou lixo eletrônico.
         </p>
         <Link href="/login" className="login-switch-link">
           Voltar para o login

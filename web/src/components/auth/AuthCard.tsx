@@ -1,3 +1,5 @@
+"use client";
+
 import type { ReactNode } from "react";
 
 // Casca repetida das telas de autenticação (login, cadastro, esqueci/redefinir senha).
@@ -13,7 +15,10 @@ export function AuthCard({
   return (
     <div className="login-screen">
       {action ? (
-        <form className="card login-card" action={action}>
+        // O React 19 limpa o formulário depois de toda action, mesmo quando ela devolve erro: senha errada apagava o
+        // e-mail, e "as senhas não coincidem" apagava o cadastro inteiro. Cancelar o reset mantém o que foi digitado
+        // (no sucesso a tela muda ou redireciona, então nada precisa ser limpo).
+        <form className="card login-card" action={action} onReset={(e) => e.preventDefault()}>
           {children}
         </form>
       ) : (

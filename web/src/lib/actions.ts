@@ -13,12 +13,12 @@ export const SEM_SESSAO: ActionResult = falha("Sessão inválida.");
 
 // Pega household + client uma vez só; devolve SEM_SESSAO se não tiver sessão/família.
 // `fn` roda com os dois já garantidos.
-export async function comContexto(
+export async function comContexto<T extends ActionResult>(
   fn: (
     ctx: HouseholdContext,
     supabase: Awaited<ReturnType<typeof createClient>>,
-  ) => Promise<ActionResult>,
-): Promise<ActionResult> {
+  ) => Promise<T>,
+): Promise<T | ActionResult> {
   const ctx = await getHouseholdContext();
   if (!ctx) return SEM_SESSAO;
   const supabase = await createClient();

@@ -125,6 +125,11 @@ describe("analisar", () => {
     expect(analisar([L("2026-10-01", 10)], 10, 2026).variacaoDespesaPct).toBeNull();
   });
 
+  it("sem gasto lançado no mês não vira '100% a menos'", () => {
+    expect(analisar([L("2026-09-10", 400)], 10, 2026).variacaoDespesaPct).toBeNull();
+    expect(analisar([L("2026-09-02", 100), L("2026-10-25", 900)], 10, 2026, 13).variacaoDespesaPct).toBeNull();
+  });
+
   it("agrupa por categoria, do maior para o menor, com a parte de cada uma", () => {
     const { porCategoria } = analisar(lancamentos, 10, 2026);
     expect(porCategoria.map((c) => [c.categoria_id, c.valor])).toEqual([
@@ -268,5 +273,17 @@ describe("historicoTresBaldesAnual", () => {
     expect(res.totalDespesasAno).toBe(14500);
     expect(res.totalPoupadoAno).toBe(5500);
     expect(res.mediaTaxaPoupanca).toBe(27.5);
+  });
+
+  it("não transforma falta de receita lançada em poupança negativa", () => {
+    const soDespesas = [
+      { data: "2026-09-05", valor: 3000, tipo: "Despesa", categoria_id: "alug", descricao: "Aluguel moradia" },
+      { data: "2026-10-05", valor: 2500, tipo: "Despesa", categoria_id: "var", descricao: "Mercado" },
+    ];
+    const res = historicoTresBaldesAnual(soDespesas, 10, 2026, 2);
+    expect(res.totalReceitaAno).toBe(0);
+    expect(res.totalDespesasAno).toBe(5500);
+    expect(res.totalPoupadoAno).toBe(0);
+    expect(res.mediaTaxaPoupanca).toBe(0);
   });
 });

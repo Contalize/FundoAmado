@@ -14,14 +14,35 @@ function revalidar() {
 
 const JA_EXISTE = "Já existe uma conta com esse nome.";
 
+// Cheque especial (0028), opcional: só quando o formulário traz os campos (a tela só os mostra com a migration
+// aplicada). Vazio = não informado.
+function lerChequeEspecial(
+  formData: FormData,
+): { erro: string } | { campos: { limite_cheque_especial: number | null; dias_sem_juros: number | null } } | null {
+  if (!formData.has("limiteCheque")) return null;
+  const limiteTexto = texto(formData, "limiteCheque");
+  const diasTexto = texto(formData, "diasSemJuros");
+  const limite = limiteTexto === "" ? null : saldoValido(Number(limiteTexto));
+  const dias = diasTexto === "" ? null : Number(diasTexto);
+  if (limiteTexto !== "" && (limite === null || limite <= 0)) {
+    return { erro: "Informe um limite de cheque especial maior que zero (ou deixe em branco)." };
+  }
+  if (dias !== null && !(Number.isInteger(dias) && dias >= 0 && dias <= 31)) {
+    return { erro: "Dias sem juros: de 0 a 31 (ou deixe em branco)." };
+  }
+  return { campos: { limite_cheque_especial: limite, dias_sem_juros: dias } };
+}
+
 export async function criarConta(formData: FormData): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
     const nome = nomeDeCadastro(texto(formData, "nome"));
     const tipo = texto(formData, "tipo");
     const saldoInicial = saldoValido(numero(formData, "saldo"));
+    const cheque = lerChequeEspecial(formData);
     if (!nome) return falha("Informe o nome (até 60 letras).");
     if (!ehTipoConta(tipo)) return falha("Escolha o tipo da conta.");
     if (saldoInicial === null) return falha("Informe um saldo válido.");
+    if (cheque && "erro" in cheque) return falha(cheque.erro);
 
     // O dono de uma conta pessoal vem do contexto, nunca do formulário.
     const casal = texto(formData, "escopo") === "casal";
@@ -33,6 +54,8 @@ export async function criarConta(formData: FormData): Promise<ActionResult> {
       resp_type: casal ? "casal" : "member",
       resp_member_id: casal ? null : ctx.memberId,
       created_by: ctx.userId,
+      // Cheque especial só faz sentido em conta corrente.
+      ...(cheque && "campos" in cheque && tipo === "corrente" ? cheque.campos : {}),
     });
     if (error) return falha(error.code === "23505" ? JA_EXISTE : msgErro(error, "Não foi possível criar a conta."));
     revalidar();
@@ -55,10 +78,12 @@ export async function editarConta(id: string, formData: FormData): Promise<Actio
     const saldoNovo = digitado === "" ? null : saldoValido(Number(digitado));
     if (digitado !== "" && saldoNovo === null) return falha("Informe um saldo válido.");
     const saldoMudou = saldoNovo !== null && saldoNovo !== saldoValido(Number(texto(formData, "saldoOriginal")));
+    const cheque = lerChequeEspecial(formData);
+    if (cheque && "erro" in cheque) return falha(cheque.erro);
 
     const { error } = await supabase
       .from("contas")
-      .update({ nome })
+      .update({ nome, ...(cheque && "campos" in cheque ? cheque.campos : {}) })
       .eq("id", id)
       .eq("household_id", ctx.householdId);
     if (error) return falha(error.code === "23505" ? JA_EXISTE : msgErro(error, "Não foi possível salvar a conta."));

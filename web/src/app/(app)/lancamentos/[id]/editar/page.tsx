@@ -5,7 +5,7 @@ import { exigirHousehold } from "@/lib/household";
 import { ehUuid } from "@/lib/form";
 import { caminhoDeVolta } from "@/lib/navegacao";
 import { sugestoesDeCategoria, sugestoesDeTexto, ultimosValoresPorDescricao } from "@/lib/lancamentos";
-import { LancamentoForm, type ContaOpcao, type ProjetoOpcao } from "@/components/lancamentos/LancamentoForm";
+import { LancamentoForm, type CartaoOpcao, type ContaOpcao, type ProjetoOpcao } from "@/components/lancamentos/LancamentoForm";
 import { editarLancamento } from "../../actions";
 import type { Categoria, FormaPagamento, Lancamento } from "@/lib/supabase/types";
 
@@ -32,6 +32,7 @@ export default async function EditarLancamentoPage({
     { data: projetos },
     { data: contas },
     { data: recentes },
+    { data: cartoes },
   ] = await Promise.all([
     supabase
       .from("lancamentos")
@@ -74,6 +75,14 @@ export default async function EditarLancamentoPage({
       .order("created_at", { ascending: false })
       .limit(500)
       .returns<Pick<Lancamento, "fornecedor" | "descricao" | "categoria_id" | "tipo" | "valor">[]>(),
+    // Sem a 0028 a query falha e vira lista vazia (Crédito sem cartão, como antes). Traz os arquivados: o cartão deste
+    // lançamento pode ser um deles.
+    supabase
+      .from("cartoes")
+      .select("id, nome, dia_fechamento, dia_vencimento, resp_type, arquivado")
+      .eq("household_id", ctx.householdId)
+      .order("nome")
+      .returns<CartaoOpcao[]>(),
   ]);
 
   if (!lancamento) notFound();
@@ -84,6 +93,7 @@ export default async function EditarLancamentoPage({
       formasPagamento={formasPagamento ?? []}
       projetos={projetos ?? []}
       contas={contas ?? []}
+      cartoes={cartoes ?? []}
       members={ctx.members}
       meuMembroId={ctx.memberId}
       familia={ctx.householdName}

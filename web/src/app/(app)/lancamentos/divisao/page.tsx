@@ -30,8 +30,9 @@ export default async function DivisaoCasalPage({
 
   const cabecalho = (
     <>
-      <PageHead titulo="Extrato" />
-      <MonthSelector mes={mes} ano={ano} />
+      <PageHead titulo="Extrato">
+        <MonthSelector mes={mes} ano={ano} />
+      </PageHead>
       <AbasExtrato atual="divisao" mes={mes} ano={ano} />
     </>
   );
@@ -44,11 +45,11 @@ export default async function DivisaoCasalPage({
         <div className="card empty">
           <Scale size={40} className="empty-icon" aria-hidden />
           <p>
-            A divisão da casa mostra quem pagou o quê e a parte de cada um. Ela aparece quando outra pessoa entra na
-            família.
+            Até agora só 1 conta entrou em <strong>{ctx.householdName}</strong>. A divisão da casa mostra quem pagou o
+            quê e a parte de cada um assim que a outra pessoa aceitar o convite.
           </p>
           <Link href="/convites" className="row-action-btn pago">
-            Convidar alguém
+            Convidar parceiro(a)
           </Link>
         </div>
       </>

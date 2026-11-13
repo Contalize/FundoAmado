@@ -195,7 +195,7 @@ export default async function LancamentosPage({
             aria-current={respFiltro === "" ? "page" : undefined}
             style={
               respFiltro === ""
-                ? { background: "var(--teal)", color: "#fff", borderColor: "var(--teal)", fontWeight: 700 }
+                ? { background: "var(--teal-dk)", color: "#fff", borderColor: "var(--teal-dk)", fontWeight: 700 }
                 : undefined
             }
           >
@@ -207,7 +207,7 @@ export default async function LancamentosPage({
             aria-current={respFiltro === "casal" ? "page" : undefined}
             style={
               respFiltro === "casal"
-                ? { background: "var(--teal)", color: "#fff", borderColor: "var(--teal)", fontWeight: 700 }
+                ? { background: "var(--teal-dk)", color: "#fff", borderColor: "var(--teal-dk)", fontWeight: 700 }
                 : undefined
             }
           >
@@ -219,7 +219,7 @@ export default async function LancamentosPage({
             aria-current={respFiltro === ctx.memberId ? "page" : undefined}
             style={
               respFiltro === ctx.memberId
-                ? { background: "var(--teal)", color: "#fff", borderColor: "var(--teal)", fontWeight: 700 }
+                ? { background: "var(--teal-dk)", color: "#fff", borderColor: "var(--teal-dk)", fontWeight: 700 }
                 : undefined
             }
           >

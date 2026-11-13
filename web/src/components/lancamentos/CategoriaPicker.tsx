@@ -1,8 +1,12 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
-import { Search, X } from "lucide-react";
-import type { Categoria } from "@/lib/supabase/types";
+import { useMemo, useRef, useState, useTransition } from "react";
+import { Plus, Search, X } from "lucide-react";
+import type { Categoria, TipoLancamento } from "@/lib/supabase/types";
+import { grupoDaNova, nomeCurto, porCategoria } from "@/lib/cadastros";
+import { criarCategoria } from "@/app/(app)/conta/cadastros-actions";
+import { chamarAction } from "@/lib/chamar-action";
+import { avisar } from "@/lib/avisos";
 import { Chips } from "./Chips";
 
 interface Props {
@@ -13,17 +17,18 @@ interface Props {
   frequentes: string[];
   selecionada?: Categoria;
   onSelect: (categoriaId: string) => void;
+  // Decide o tipo da categoria criada aqui (receita ou despesa).
+  tipo: TipoLancamento;
 }
 
-// "Moradia - Manutenção" → "Manutenção": o atalho cabe em menos linhas e quem usa a categoria
-// toda semana não precisa do prefixo. A lista completa continua mostrando o nome inteiro.
-const abreviar = (nome: string) => (nome.includes(" - ") ? nome.slice(nome.indexOf(" - ") + 3) : nome);
-
-// Atalhos com as categorias mais usadas; "Outra…" abre a lista completa, com busca, numa folha
-// por cima da tela (<dialog> nativo: foco preso, Esc fecha, fundo inerte).
-export function CategoriaPicker({ id, categorias, frequentes, selecionada, onSelect }: Props) {
+// Atalhos com as categorias mais usadas; "Outra…" abre a lista completa, por categoria e com busca, numa folha por cima
+// da tela (<dialog> nativo: foco preso, Esc fecha, fundo inerte). O que a busca não acha pode ser criado ali mesmo,
+// dentro de uma categoria, sem perder o lançamento que está sendo digitado.
+export function CategoriaPicker({ id, categorias, frequentes, selecionada, onSelect, tipo }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [busca, setBusca] = useState("");
+  const [erro, setErro] = useState<string | null>(null);
+  const [criando, startTransition] = useTransition();
 
   const atalhos = useMemo(() => {
     const porId = new Map(categorias.map((c) => [c.id, c]));
@@ -32,18 +37,20 @@ export function CategoriaPicker({ id, categorias, frequentes, selecionada, onSel
     return selecionada && !lista.some((c) => c.id === selecionada.id) ? [selecionada, ...lista] : lista;
   }, [categorias, frequentes, selecionada]);
 
+  const termo = busca.trim();
   const grupos = useMemo(() => {
-    const termo = busca.trim().toLowerCase();
-    const mapa = new Map<string, Categoria[]>();
-    for (const c of categorias) {
-      if (termo && !c.nome.toLowerCase().includes(termo)) continue;
-      mapa.set(c.nivel1, [...(mapa.get(c.nivel1) ?? []), c]);
-    }
-    return mapa;
-  }, [categorias, busca]);
+    const t = termo.toLowerCase();
+    return porCategoria(
+      t ? categorias.filter((c) => c.nome.toLowerCase().includes(t) || c.nivel2.toLowerCase().includes(t)) : categorias,
+    );
+  }, [categorias, termo]);
+  const maes = useMemo(() => porCategoria(categorias).map((g) => g.categoria), [categorias]);
+  const jaExiste =
+    !!termo && categorias.some((c) => [c.nome, nomeCurto(c.nome), c.nivel2].some((n) => n.toLowerCase() === termo.toLowerCase()));
 
   function abrir() {
     setBusca("");
+    setErro(null);
     ref.current?.showModal();
   }
 
@@ -52,11 +59,30 @@ export function CategoriaPicker({ id, categorias, frequentes, selecionada, onSel
     ref.current?.close();
   }
 
+  // pai "" = categoria nova, sozinha.
+  function criar(pai: string) {
+    const fd = new FormData();
+    fd.set("nome", termo);
+    fd.set("pai", pai);
+    fd.set("grupo", grupoDaNova(tipo, categorias.find((c) => c.nivel2 === pai)?.nivel1));
+    setErro(null);
+    startTransition(async () => {
+      const r = await chamarAction(() => criarCategoria(fd));
+      if (r.error || !("id" in r) || !r.id) {
+        setErro(r.error ?? "Não foi possível criar a categoria.");
+        return;
+      }
+      onSelect(r.id);
+      ref.current?.close();
+      avisar(pai ? `“${termo}” criada em ${pai}.` : `Categoria “${termo}” criada.`);
+    });
+  }
+
   return (
     <>
       <Chips
         rotulo="Categoria"
-        opcoes={atalhos.map((c) => ({ id: c.id, nome: abreviar(c.nome), completo: c.nome }))}
+        opcoes={atalhos.map((c) => ({ id: c.id, nome: nomeCurto(c.nome), completo: c.nome }))}
         valor={selecionada?.id ?? ""}
         onChange={onSelect}
       >
@@ -83,18 +109,21 @@ export function CategoriaPicker({ id, categorias, frequentes, selecionada, onSel
         <input
           type="search"
           className="form-control"
-          placeholder="Buscar categoria..."
-          aria-label="Buscar categoria"
+          placeholder="Buscar ou criar categoria..."
+          aria-label="Buscar ou criar categoria"
           value={busca}
-          onChange={(ev) => setBusca(ev.target.value)}
+          onChange={(ev) => {
+            setBusca(ev.target.value);
+            setErro(null);
+          }}
           autoComplete="off"
           spellCheck={false}
         />
         <div className="sheet-list">
-          {[...grupos.entries()].map(([nivel1, itens]) => (
-            <div key={nivel1} role="group" aria-label={nivel1}>
+          {grupos.map(({ categoria, itens }) => (
+            <div key={categoria} role="group" aria-label={categoria}>
               <div className="cat-group-label" aria-hidden>
-                {nivel1}
+                {categoria}
               </div>
               {itens.map((c) => (
                 <button
@@ -104,12 +133,35 @@ export function CategoriaPicker({ id, categorias, frequentes, selecionada, onSel
                   aria-pressed={selecionada?.id === c.id}
                   onClick={() => escolher(c)}
                 >
-                  {c.nome}
+                  {nomeCurto(c.nome)}
                 </button>
               ))}
             </div>
           ))}
-          {grupos.size === 0 && <p className="cat-group-label">Nenhuma categoria encontrada</p>}
+          {grupos.length === 0 && <p className="cat-group-label">Nenhuma categoria encontrada</p>}
+
+          {termo && !jaExiste && (
+            <div role="group" aria-label={`Criar “${termo}”`} style={{ padding: "12px 14px" }}>
+              <p className="form-label" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <Plus size={16} aria-hidden /> Criar “{termo}” dentro de:
+              </p>
+              <div className="chips">
+                <button type="button" className="chip" disabled={criando} onClick={() => criar("")}>
+                  Nenhuma (categoria nova)
+                </button>
+                {maes.map((m) => (
+                  <button key={m} type="button" className="chip" disabled={criando} onClick={() => criar(m)}>
+                    {m}
+                  </button>
+                ))}
+              </div>
+              {erro && (
+                <p className="login-error" role="alert">
+                  {erro}
+                </p>
+              )}
+            </div>
+          )}
         </div>
       </dialog>
     </>

@@ -20,6 +20,32 @@ export default async function ContaPage() {
   return (
     <>
       <TituloDaPagina>Conta</TituloDaPagina>
+      {/* Do mais usado para o menos (pedido de 13/11/2026): os cadastros do dia a dia antes; nome e senha, que se mexe
+          uma vez, embaixo. */}
+      <div className="card">
+        <Link href="/conta/categorias" className="link-linha">
+          Categorias <ChevronRight size={18} aria-hidden />
+        </Link>
+        <Link href="/conta/contas" className="link-linha">
+          Contas e saldos <ChevronRight size={18} aria-hidden />
+        </Link>
+        <Link href="/cartoes" className="link-linha">
+          Cartões e faturas <ChevronRight size={18} aria-hidden />
+        </Link>
+        <Link href="/conta/formas" className="link-linha">
+          Formas de pagamento <ChevronRight size={18} aria-hidden />
+        </Link>
+        <Link href="/convites" className="link-linha">
+          Família e convites <ChevronRight size={18} aria-hidden />
+        </Link>
+        <Link href="/conta/regime" className="link-linha">
+          Regime de bens e divisão familiar <ChevronRight size={18} aria-hidden />
+        </Link>
+        <Link href="/conta/historico" className="link-linha">
+          Histórico de alterações <ChevronRight size={18} aria-hidden />
+        </Link>
+      </div>
+
       <div className="card">
         <div className="form-label" style={{ marginBottom: 4 }}>
           E-mail
@@ -29,27 +55,6 @@ export default async function ContaPage() {
 
       <FormNome displayName={eu?.profiles?.display_name ?? ""} />
       <FormSenha />
-
-      <div className="card">
-        <Link href="/convites" className="link-linha">
-          Família e convites <ChevronRight size={18} aria-hidden />
-        </Link>
-        <Link href="/conta/regime" className="link-linha">
-          Regime de bens e divisão familiar <ChevronRight size={18} aria-hidden />
-        </Link>
-        <Link href="/conta/contas" className="link-linha">
-          Contas e saldos <ChevronRight size={18} aria-hidden />
-        </Link>
-        <Link href="/conta/categorias" className="link-linha">
-          Categorias <ChevronRight size={18} aria-hidden />
-        </Link>
-        <Link href="/conta/formas" className="link-linha">
-          Formas de pagamento <ChevronRight size={18} aria-hidden />
-        </Link>
-        <Link href="/conta/historico" className="link-linha">
-          Histórico de alterações <ChevronRight size={18} aria-hidden />
-        </Link>
-      </div>
 
       <div className="card">
         <LogoutButton />

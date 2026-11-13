@@ -153,7 +153,7 @@ export default async function AnalisesPage({
                 aria-current={ativo ? "page" : undefined}
                 style={
                   ativo
-                    ? { background: "var(--teal)", color: "#fff", borderColor: "var(--teal)", fontWeight: 700 }
+                    ? { background: "var(--teal-dk)", color: "#fff", borderColor: "var(--teal-dk)", fontWeight: 700 }
                     : undefined
                 }
               >
@@ -206,7 +206,11 @@ export default async function AnalisesPage({
             <div className="resumo-label">Gasto de {nomeMes}</div>
             <div className="resumo-valor">{fmtBRL(r.atual.despesa)}</div>
             {r.variacaoDespesaPct === null ? (
-              <div className="resumo-sub">Sem gastos em {nomeMesAnterior} para comparar.</div>
+              <div className="resumo-sub">
+                {r.comparavel.atual === 0
+                  ? `Nenhum gasto lançado em ${nomeMes}${r.comparavel.ateDia ? ` até o dia ${r.comparavel.ateDia}` : ""}.`
+                  : `Sem gastos em ${nomeMesAnterior} para comparar.`}
+              </div>
             ) : (
               <div className={`variacao ${r.variacaoDespesaPct > 0 ? "alta" : "baixa"}`}>
                 {r.variacaoDespesaPct > 0 ? <TrendingUp size={16} aria-hidden /> : <TrendingDown size={16} aria-hidden />}
@@ -222,6 +226,16 @@ export default async function AnalisesPage({
                 {fmtBRL(Math.abs(r.atual.receita - r.atual.despesa))}
               </div>
             )}
+            {r.atual.despesa === 0 && (
+              <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginTop: 8 }}>
+                <Link href="/lancamentos/novo" className="card-link" style={{ marginTop: 0 }}>
+                  + Adicionar gasto
+                </Link>
+                <Link href={`/lancamentos/importar?mes=${mes}&ano=${ano}`} className="card-link" style={{ marginTop: 0 }}>
+                  Importar extrato
+                </Link>
+              </div>
+            )}
           </div>
 
           <div className="card">
@@ -231,7 +245,12 @@ export default async function AnalisesPage({
           <div className="card">
             <div className="card-title">Mapa da jornada em {nomeMes}</div>
             {frentesJornada.every((f) => f.valor === 0) ? (
-              <p className="list-meta">Sem despesas neste mês.</p>
+              <>
+                <p className="list-meta">Sem despesas neste mês.</p>
+                <Link href="/lancamentos/novo" className="card-link">
+                  + Adicionar gasto
+                </Link>
+              </>
             ) : (
               frentesJornada.map((f) => (
                 <div key={f.id} className="bar-row">
@@ -279,21 +298,41 @@ export default async function AnalisesPage({
               </div>
               <div style={{ padding: 10, borderRadius: 8, background: "var(--bg-card)", border: "1px solid var(--border-subtle)" }}>
                 <div style={{ fontSize: 11, color: "var(--ink-3)", fontWeight: 600 }}>Taxa de Poupança</div>
-                <div style={{ fontSize: 16, fontWeight: 800, marginTop: 2, color: (baldeMesAtual?.taxaPoupancaPct ?? 0) >= 0 ? "var(--casal)" : "var(--amber)" }}>
-                  {baldeMesAtual?.taxaPoupancaPct ?? 0}%
-                </div>
+                {/* Sem receita no mês não há taxa: "0%" em verde passaria por resultado. */}
+                {baldeMesAtual && baldeMesAtual.receita > 0 ? (
+                  <div style={{ fontSize: 16, fontWeight: 800, marginTop: 2, color: baldeMesAtual.taxaPoupancaPct >= 0 ? "var(--casal)" : "var(--amber)" }}>
+                    {baldeMesAtual.taxaPoupancaPct}%
+                  </div>
+                ) : (
+                  <div style={{ fontSize: 12, marginTop: 4, color: "var(--ink-3)" }}>Sem receita lançada</div>
+                )}
               </div>
             </div>
 
             <div style={{ fontSize: 12, color: "var(--ink-3)", borderTop: "1px solid var(--border-subtle)", paddingTop: 10 }}>
-              Acumulado em 12 meses: Receitas <strong>{fmtBRL(baldesHistorico.totalReceitaAno)}</strong> · Despesas <strong>{fmtBRL(baldesHistorico.totalDespesasAno)}</strong> · Poupança Líquida: <strong style={{ color: baldesHistorico.totalPoupadoAno >= 0 ? "var(--casal)" : "var(--amber)" }}>{fmtBRL(baldesHistorico.totalPoupadoAno)}</strong> (Média {baldesHistorico.mediaTaxaPoupanca}%/mês)
+              {baldesHistorico.totalReceitaAno > 0 ? (
+                <>
+                  Acumulado em 12 meses: Receitas <strong>{fmtBRL(baldesHistorico.totalReceitaAno)}</strong> · Despesas <strong>{fmtBRL(baldesHistorico.totalDespesasAno)}</strong> · Poupança Líquida: <strong style={{ color: baldesHistorico.totalPoupadoAno >= 0 ? "var(--casal)" : "var(--amber)" }}>{fmtBRL(baldesHistorico.totalPoupadoAno)}</strong> (Média {baldesHistorico.mediaTaxaPoupanca}%/mês)
+                </>
+              ) : (
+                // Sem receita lançada, "poupança = −despesas" seria um prejuízo que não existe.
+                <>
+                  Acumulado em 12 meses: Despesas <strong>{fmtBRL(baldesHistorico.totalDespesasAno)}</strong>. Sem receitas
+                  lançadas, não dá para calcular a poupança.
+                </>
+              )}
             </div>
           </div>
 
           <div className="card">
             <div className="card-title">Por categoria em {nomeMes}</div>
             {visiveis.length === 0 ? (
-              <p className="list-meta">Sem despesas neste mês.</p>
+              <>
+                <p className="list-meta">Sem despesas neste mês.</p>
+                <Link href="/lancamentos/novo" className="card-link">
+                  + Adicionar gasto
+                </Link>
+              </>
             ) : (
               <>
                 {visiveis.map((c) => {
@@ -338,7 +377,12 @@ export default async function AnalisesPage({
           <div className="card">
             <div className="card-title">Maiores gastos de {nomeMes}</div>
             {r.maiores.length === 0 ? (
-              <p className="list-meta">Sem despesas neste mês.</p>
+              <>
+                <p className="list-meta">Sem despesas neste mês.</p>
+                <Link href="/lancamentos/novo" className="card-link">
+                  + Adicionar gasto
+                </Link>
+              </>
             ) : (
               r.maiores.map((l, i) => (
                 <div key={i} className="list-row">

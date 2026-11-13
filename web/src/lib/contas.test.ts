@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { contaServeResp, nomeDoTipoConta, saldoValido, somarSaldos, validarTransferencia } from "./contas";
+import {
+  chequeEspecial,
+  contaServeResp,
+  diasNoVermelhoNoMes,
+  nomeDoTipoConta,
+  saldoValido,
+  somarSaldos,
+  validarTransferencia,
+} from "./contas";
 
 describe("contaServeResp", () => {
   it("conta do casal só recebe lançamento do casal; a pessoal recebe os dois", () => {
@@ -66,5 +74,44 @@ describe("validarTransferencia", () => {
     expect(validarTransferencia({ ...ok, data: "1999-12-31" })).toMatch(/válida/);
     expect(validarTransferencia({ ...ok, data: "2101-01-01" })).toMatch(/válida/);
     expect(validarTransferencia({ ...ok, data: "2100-12-31" })).toBeNull();
+  });
+});
+
+describe("diasNoVermelhoNoMes", () => {
+  it("conta os dias do mês que terminaram negativos, desfazendo os movimentos de trás para frente", () => {
+    // Fim do dia 10: -300 (hoje). Dia 10 saiu 100 → fim do dia 9: -200. Dia 8 saiu 500 → fim do dia 7: +300.
+    const movimentos = [
+      { data: "2026-11-10", valor: -100 },
+      { data: "2026-11-08", valor: -500 },
+    ];
+    expect(diasNoVermelhoNoMes(-300, movimentos, "2026-11-10")).toBe(3); // dias 8, 9 e 10
+  });
+
+  it("não conta o mês anterior e trata movimento futuro como de hoje", () => {
+    expect(diasNoVermelhoNoMes(-50, [], "2026-11-03")).toBe(3);
+    expect(diasNoVermelhoNoMes(-50, [{ data: "2026-11-20", valor: -80 }], "2026-11-03")).toBe(1);
+  });
+
+  it("no azul, zero; centavos não viram vermelho por arredondamento", () => {
+    expect(diasNoVermelhoNoMes(0.3, [{ data: "2026-11-02", valor: 0.1 }, { data: "2026-11-02", valor: 0.2 }], "2026-11-02")).toBe(0);
+  });
+});
+
+describe("chequeEspecial", () => {
+  it("no vermelho: quanto usa, quanto sobra do limite e dos dias sem juros", () => {
+    expect(chequeEspecial({ saldo: -320, limite_cheque_especial: 2000, dias_sem_juros: 10 }, 4)).toEqual({
+      usado: 320,
+      livre: 1680,
+      diasRestantes: 6,
+    });
+    expect(chequeEspecial({ saldo: -320, limite_cheque_especial: null, dias_sem_juros: 10 }, 12)).toEqual({
+      usado: 320,
+      livre: null,
+      diasRestantes: 0,
+    });
+  });
+
+  it("no azul, sem aviso", () => {
+    expect(chequeEspecial({ saldo: 0, limite_cheque_especial: 2000, dias_sem_juros: 10 }, 0)).toBeNull();
   });
 });

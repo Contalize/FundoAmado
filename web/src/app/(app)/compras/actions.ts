@@ -250,6 +250,85 @@ export async function repetirUltimaCompra(listaId: string): Promise<ActionResult
   });
 }
 
+// Bipou no mercado: o produto vai para o carrinho com o preço pago. O que já está na lista (pelo código ou pelo nome)
+// é marcado; o que não está entra já no carrinho. O nome fica no catálogo da família, para o próximo bipe reconhecer.
+// O preço pago fica no item, e os itens comprados formam o histórico de preço do produto.
+export async function biparNoCarrinho(listaId: string, formData: FormData): Promise<ActionResult> {
+  return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(listaId)) return falha("Lista inválida.");
+    const ean = normalizarEan(texto(formData, "ean"));
+    const nome = texto(formData, "nome");
+    const preco = lerPreco(formData);
+    if (!ean) return falha("Código de barras inválido.");
+    if (!nome || nome.length > 80) return falha("Dê um nome ao produto (até 80 letras).");
+    if (preco === "invalido") return falha("Preço inválido.");
+
+    const { data: naLista, error: erroLeitura } = await supabase
+      .from("itens_compra")
+      .select("id, nome, ean")
+      .eq("household_id", ctx.householdId)
+      .eq("lista_id", listaId)
+      .is("arquivado_em", null)
+      .returns<{ id: string; nome: string; ean: string | null }[]>();
+    if (erroLeitura) return falha(msgErro(erroLeitura, "Não foi possível pôr no carrinho."));
+    const existente =
+      (naLista ?? []).find((i) => i.ean === ean) ?? (naLista ?? []).find((i) => normalizar(i.nome) === normalizar(nome));
+
+    const agora = new Date().toISOString();
+    const comPreco = preco !== null ? { preco } : {};
+    if (existente) {
+      const { data, error } = await supabase
+        .from("itens_compra")
+        .update({ comprado_em: agora, ean, ...comPreco })
+        .eq("id", existente.id)
+        .eq("household_id", ctx.householdId)
+        .is("arquivado_em", null)
+        .select("id");
+      if (error) return falha(msgErro(error, "Não foi possível pôr no carrinho."));
+      // A outra pessoa pode ter fechado a compra (arquivando o item) entre a leitura e o update.
+      if (!data?.length) return falha("Item não encontrado. Recarregue a página.");
+    } else {
+      const { error } = await supabase.from("itens_compra").insert({
+        household_id: ctx.householdId,
+        lista_id: listaId,
+        nome,
+        secao: sugerirSecao(nome),
+        created_by: ctx.userId,
+        ean,
+        comprado_em: agora,
+        ...comPreco,
+      });
+      if (error) return falha(msgErro(error, "Não foi possível pôr no carrinho."));
+    }
+
+    // Catálogo: só o nome e o último preço; se falhar, o item já está no carrinho e o próximo bipe acha pelo histórico.
+    const { data: noCatalogo } = await supabase
+      .from("products_catalog")
+      .select("id")
+      .eq("household_id", ctx.householdId)
+      .eq("barcode_ean", ean)
+      .maybeSingle<{ id: string }>();
+    if (noCatalogo) {
+      await supabase
+        .from("products_catalog")
+        .update({ name: nome, ...(preco !== null ? { last_paid_price: preco } : {}), updated_at: agora })
+        .eq("id", noCatalogo.id)
+        .eq("household_id", ctx.householdId);
+    } else {
+      await supabase.from("products_catalog").insert({
+        household_id: ctx.householdId,
+        barcode_ean: ean,
+        name: nome,
+        source: "manual",
+        created_by: ctx.userId,
+        ...(preco !== null ? { last_paid_price: preco } : {}),
+      });
+    }
+    revalidar();
+    return OK;
+  });
+}
+
 // Marca (no carrinho) ou desmarca (volta a comprar). Item arquivado não volta por aqui.
 export async function alternarItem(id: string, comprado: boolean): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {

@@ -1,7 +1,8 @@
 import type { PostgrestError } from "@supabase/supabase-js";
 import type { createClient } from "@/lib/supabase/server";
-import type { Conta } from "@/lib/supabase/types";
+import type { Cartao, Conta } from "@/lib/supabase/types";
 import { janelaDoHistorico, type LancamentoDeFixo } from "@/lib/fixos";
+import { diasNoVermelhoNoMes } from "@/lib/contas";
 
 // Leitura de página: uma falha do banco (tabela/coluna ainda não existe, RLS, rede) não pode
 // virar "R$ 0,00" ou "nenhum item" como se fosse dado real. unwrap() quebra a página — o
@@ -39,6 +40,108 @@ export async function carregarContas(
   const saldoPorConta = new Map(linhasDeSaldo.map((s) => [s.conta_id, Number(s.saldo)]));
   const contas = unwrap(lista).map((c) => ({ ...c, saldo: saldoPorConta.get(c.id) ?? c.saldo_inicial }));
   return { disponivel: true, contas };
+}
+
+export interface FaturaProxima {
+  cartaoId: string;
+  cartao: string;
+  vencimento: string;
+  total: number;
+}
+
+// Início (0028): faturas de cartão que vencem até `ate` (as atrasadas também), uma linha por cartão e vencimento, e os
+// ids das compras delas, que saem da lista de vencimentos (paga-se a fatura, não cada compra). É auxiliar: antes da
+// 0028, ou com qualquer falha, volta vazio e as compras seguem na lista como antes.
+export async function faturasAteData(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  householdId: string,
+  ate: string,
+): Promise<{ faturas: FaturaProxima[]; idsDeCartao: Set<string> }> {
+  const [compras, cartoes] = await Promise.all([
+    supabase
+      .from("lancamentos")
+      .select("id, valor, data_pagamento, cartao_id")
+      .eq("household_id", householdId)
+      .not("cartao_id", "is", null)
+      .eq("status_pagamento", "A Pagar")
+      .lte("data_pagamento", ate)
+      .returns<{ id: string; valor: number; data_pagamento: string; cartao_id: string }[]>(),
+    supabase.from("cartoes").select("id, nome").eq("household_id", householdId).returns<{ id: string; nome: string }[]>(),
+  ]);
+  if (compras.error || cartoes.error || !compras.data || !cartoes.data) return { faturas: [], idsDeCartao: new Set() };
+  const nomes = new Map(cartoes.data.map((c) => [c.id, c.nome]));
+  const porFatura = new Map<string, FaturaProxima & { centavos: number }>();
+  for (const c of compras.data) {
+    // Compra da família no cartão pessoal do outro: a fatura é dele, que a paga. Sai da lista, sem virar linha aqui.
+    const nome = nomes.get(c.cartao_id);
+    if (nome === undefined) continue;
+    const chave = `${c.cartao_id}|${c.data_pagamento}`;
+    const f = porFatura.get(chave) ?? {
+      cartaoId: c.cartao_id,
+      cartao: nome,
+      vencimento: c.data_pagamento,
+      total: 0,
+      centavos: 0,
+    };
+    f.centavos += Math.round(Number(c.valor) * 100);
+    porFatura.set(chave, f);
+  }
+  const faturas = [...porFatura.values()]
+    .map(({ centavos, ...f }) => ({ ...f, total: centavos / 100 }))
+    .sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+  return { faturas, idsDeCartao: new Set(compras.data.map((c) => c.id)) };
+}
+
+// Início: dias deste mês em que cada conta negativa terminou o dia no vermelho (aviso do cheque especial). Lê só os
+// movimentos do mês dessas contas. Auxiliar: com falha, volta vazio e o aviso sai sem a contagem de dias.
+export async function diasNoVermelhoPorConta(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  householdId: string,
+  contas: ContaComSaldo[],
+  hoje: string,
+): Promise<Map<string, number>> {
+  const negativas = contas.filter((c) => c.saldo < 0);
+  if (!negativas.length) return new Map();
+  const ids = negativas.map((c) => c.id);
+  const inicio = `${hoje.slice(0, 8)}01`;
+  const [lancs, transf] = await Promise.all([
+    supabase
+      .from("lancamentos")
+      .select("conta_id, tipo, valor, data, data_pagamento")
+      .eq("household_id", householdId)
+      .in("conta_id", ids)
+      .eq("status_pagamento", "Pago")
+      .or(`data_pagamento.gte.${inicio},data.gte.${inicio}`)
+      .returns<{ conta_id: string; tipo: string; valor: number; data: string; data_pagamento: string | null }[]>(),
+    supabase
+      .from("transferencias")
+      .select("conta_origem, conta_destino, valor, data")
+      .eq("household_id", householdId)
+      .or(`conta_origem.in.(${ids.join(",")}),conta_destino.in.(${ids.join(",")})`)
+      .gte("data", inicio)
+      .returns<{ conta_origem: string; conta_destino: string; valor: number; data: string }[]>(),
+  ]);
+  if (lancs.error || transf.error) return new Map();
+  const movimentos = new Map<string, { data: string; valor: number }[]>(ids.map((id) => [id, []]));
+  for (const l of lancs.data ?? []) {
+    movimentos.get(l.conta_id)?.push({ data: l.data_pagamento ?? l.data, valor: (l.tipo === "Receita" ? 1 : -1) * Number(l.valor) });
+  }
+  for (const t of transf.data ?? []) {
+    movimentos.get(t.conta_origem)?.push({ data: t.data, valor: -Number(t.valor) });
+    movimentos.get(t.conta_destino)?.push({ data: t.data, valor: Number(t.valor) });
+  }
+  return new Map(negativas.map((c) => [c.id, diasNoVermelhoNoMes(c.saldo, movimentos.get(c.id) ?? [], hoje)]));
+}
+
+// Cartões que o usuário enxerga (da família + os dele). Antes da 0028 a tabela não existe: indisponível, e o app segue
+// como antes (Crédito sem cartão).
+export async function carregarCartoes(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  householdId: string,
+): Promise<{ disponivel: boolean; cartoes: Cartao[] }> {
+  const r = await supabase.from("cartoes").select("*").eq("household_id", householdId).order("nome").returns<Cartao[]>();
+  if (ausenteNoBanco(r.error)) return { disponivel: false, cartoes: [] };
+  return { disponivel: true, cartoes: unwrap(r).map((c) => ({ ...c, limite: c.limite === null ? null : Number(c.limite) })) };
 }
 
 // Últimos lançamentos dos fixos de `alvos` (cada um na janela de janelaDoHistorico), numa consulta só e só com o

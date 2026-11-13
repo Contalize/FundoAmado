@@ -14,6 +14,15 @@ interface Props {
 export function GraficoMeses({ serie, mes, ano, titulo = "Últimos 6 meses" }: Props) {
   const maximo = Math.max(...serie.flatMap((s) => [s.despesa, s.receita]), 1);
   const temReceitas = serie.some((s) => s.receita > 0);
+  const mesesComGasto = serie.filter((s) => s.despesa > 0);
+  const mediaGasto =
+    mesesComGasto.length > 0
+      ? Math.round((mesesComGasto.reduce((s, m) => s + m.despesa, 0) / mesesComGasto.length) * 100) / 100
+      : 0;
+  const primeiroAtivoIdx = serie.findIndex((s) => s.despesa > 0 || s.receita > 0);
+  const temMesSemLancamento =
+    primeiroAtivoIdx >= 0 && serie.slice(primeiroAtivoIdx + 1).some((s) => s.despesa === 0 && s.receita === 0);
+
   return (
     <>
       <div className="card-title">{titulo}</div>
@@ -26,11 +35,17 @@ export function GraficoMeses({ serie, mes, ano, titulo = "Últimos 6 meses" }: P
             <span className="amostra receita" /> Receitas
           </span>
         )}
+        {mediaGasto > 0 && (
+          <span className="legenda-item" style={{ marginLeft: "auto" }}>
+            Média: {fmtBRLCompacto(mediaGasto)}/mês
+          </span>
+        )}
       </div>
       <div className="grafico">
         {serie.map((s) => (
           <div key={`${s.ano}-${s.mes}`} className={`grafico-col${s.mes === mes && s.ano === ano ? " atual" : ""}`}>
-            <div className="grafico-valor">{fmtBRLCompacto(s.despesa)}</div>
+            {/* Mês sem nenhum lançamento mostra "—", não "0": 0 parece economia, e quase sempre é falta de lançar. */}
+            <div className="grafico-valor">{s.despesa === 0 && s.receita === 0 ? "—" : fmtBRLCompacto(s.despesa)}</div>
             <div className="grafico-barras" aria-hidden>
               <div className="barra despesa" style={{ height: `${(s.despesa / maximo) * 100}%` }} />
               {temReceitas && <div className="barra receita" style={{ height: `${(s.receita / maximo) * 100}%` }} />}
@@ -39,6 +54,11 @@ export function GraficoMeses({ serie, mes, ano, titulo = "Últimos 6 meses" }: P
           </div>
         ))}
       </div>
+      {temMesSemLancamento && (
+        <div className="resumo-sub" style={{ marginTop: 8 }}>
+          Mês com &ldquo;—&rdquo; ainda não tem lançamentos registrados.
+        </div>
+      )}
       <table className="sr-only">
         <caption>Despesas e receitas por mês</caption>
         <thead>

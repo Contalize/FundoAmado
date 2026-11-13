@@ -62,6 +62,8 @@ export interface Lancamento {
   anexo_path: string | null;
   // Conta de onde saiu/para onde entrou (0008); null = sem conta.
   conta_id: string | null;
+  // Cartão de crédito da compra (0028); ausente antes da migration.
+  cartao_id?: string | null;
   created_by: string;
   created_at: string;
   updated_at: string;
@@ -172,6 +174,24 @@ export interface Conta {
   tipo: TipoConta;
   saldo_inicial: number;
   arquivada: boolean;
+  resp_type: ResponsavelTipo;
+  resp_member_id: string | null;
+  created_by: string;
+  created_at: string;
+  // Cheque especial (0028); ausentes antes da migration, null = não informado.
+  limite_cheque_especial?: number | null;
+  dias_sem_juros?: number | null;
+}
+
+// ── Cartões de crédito (0028) ───────────────────────────────────
+export interface Cartao {
+  id: string;
+  household_id: string;
+  nome: string;
+  dia_fechamento: number;
+  dia_vencimento: number;
+  limite: number | null;
+  arquivado: boolean;
   resp_type: ResponsavelTipo;
   resp_member_id: string | null;
   created_by: string;

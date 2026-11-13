@@ -16,8 +16,12 @@ begin
   if to_regclass('public.projetos') is null
      or to_regclass('public.metas') is null
      or to_regprocedure('public.auditar_alteracao()') is null
-     or to_regprocedure('public.exigir_autor()') is null then
-    raise exception 'A 0025 exige as migrations 0004, 0010, 0017 e 0024 aplicadas antes.';
+     or to_regprocedure('public.exigir_autor()') is null
+     -- 0024 (e 0023): o gatilho auditar em pantry_items. A 0024 recria auditar_alteracao sem o ramo de
+     -- wedding_guests; aplicada depois desta, convidados de projeto privado seriam auditados como "casal".
+     or not exists (select 1 from pg_trigger
+                     where tgname = 'auditar' and tgrelid = to_regclass('public.pantry_items')) then
+    raise exception 'A 0025 exige as migrations 0004, 0010, 0017, 0023 e 0024 aplicadas antes.';
   end if;
 end
 $$;
@@ -37,6 +41,35 @@ alter table public.lancamentos
     on delete set null (meta_id);
 
 grant insert (meta_id), update (meta_id) on public.lancamentos to authenticated;
+
+-- Guard de escopo: lançamento ligado a meta tem o MESMO escopo dela (e o select em metas passa pelo RLS).
+create or replace function public.guard_meta_escopo()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $$
+begin
+  if new.meta_id is not null and not exists (
+    select 1 from public.metas m
+    where m.id = new.meta_id
+      and m.household_id = new.household_id
+      and m.resp_type = new.resp_type
+      and m.resp_member_id is not distinct from new.resp_member_id
+  ) then
+    raise exception 'A meta precisa ter o mesmo responsável (Casal ou individual) do lançamento.';
+  end if;
+  return new;
+end;
+$$;
+
+-- Função de gatilho: ninguém a chama direto (item 4 da 0016).
+revoke execute on function public.guard_meta_escopo() from public, anon, authenticated;
+
+drop trigger if exists lancamentos_guard_meta on public.lancamentos;
+create trigger lancamentos_guard_meta
+  before insert or update of meta_id, resp_type, resp_member_id, household_id
+  on public.lancamentos
+  for each row execute function public.guard_meta_escopo();
 
 -- ── 2) wedding_guests: Convidados e RSVP por Projeto ─────────────
 create table public.wedding_guests (
@@ -63,17 +96,31 @@ create index wedding_guests_projeto_idx on public.wedding_guests (projeto_id, ho
 alter table public.wedding_guests enable row level security;
 
 create policy "wedding_guests: ler" on public.wedding_guests
-  for select using (public.is_household_member(household_id));
+  for select using (
+    public.is_household_member(household_id)
+    and exists (select 1 from public.projetos p where p.id = wedding_guests.projeto_id)
+  );
 create policy "wedding_guests: criar" on public.wedding_guests
   for insert with check (
-    public.is_household_member(household_id) and created_by = (select auth.uid())
+    public.is_household_member(household_id)
+    and exists (select 1 from public.projetos p where p.id = wedding_guests.projeto_id)
+    and created_by = (select auth.uid())
   );
 create policy "wedding_guests: editar" on public.wedding_guests
   for update
-  using (public.is_household_member(household_id))
-  with check (public.is_household_member(household_id));
+  using (
+    public.is_household_member(household_id)
+    and exists (select 1 from public.projetos p where p.id = wedding_guests.projeto_id)
+  )
+  with check (
+    public.is_household_member(household_id)
+    and exists (select 1 from public.projetos p where p.id = wedding_guests.projeto_id)
+  );
 create policy "wedding_guests: apagar" on public.wedding_guests
-  for delete using (public.is_household_member(household_id));
+  for delete using (
+    public.is_household_member(household_id)
+    and exists (select 1 from public.projetos p where p.id = wedding_guests.projeto_id)
+  );
 
 revoke all on public.wedding_guests from public, anon, authenticated;
 grant select, insert, delete on public.wedding_guests to authenticated;

@@ -2,91 +2,65 @@
 
 import { getHouseholdContext } from "@/lib/household";
 import { createClient } from "@/lib/supabase/server";
-import {
-  buscarNaCosmos,
-  buscarNoOpenFoodFacts,
-  buscarProdutoEmCascata,
-  normalizarEan,
-  type Produto,
-  type ResultadoProduto,
-} from "@/lib/produtos";
+import { normalizarEan, type PrecoPago, type Produto } from "@/lib/produtos";
 
-export type BuscaProdutoResultado = ResultadoProduto | { erro: string };
+export type BuscaProdutoResultado =
+  | { encontrado: true; produto: Produto; historico: PrecoPago[] }
+  | { encontrado: false; ean: string; historico: PrecoPago[] }
+  | { erro: string };
 
-// Dupla camada: 1) catalogo da familia (products_catalog: preco, categoria customizada, historico sob RLS),
-// 2) cache global imutavel (products_global_cache: metadados brutos ON CONFLICT DO NOTHING),
-// 3) Open Food Facts, 4) Cosmos Bluesoft.
+// Só no que a família já tem (decisão de 13/11/2026: nenhum código de barras sai do app): o catálogo e, sem ele, o
+// último item bipado com esse código. Junto vêm os últimos preços pagos (os itens já comprados), o histórico do produto.
 export async function buscarProduto(codigo: string): Promise<BuscaProdutoResultado> {
   const ctx = await getHouseholdContext();
   if (!ctx) return { erro: "Sessão inválida." };
-  if (!normalizarEan(codigo)) return { erro: "Código de barras inválido." };
+  const ean = normalizarEan(codigo);
+  if (!ean) return { erro: "Código de barras inválido." };
 
   const supabase = await createClient();
-  const doCatalogo = async (ean: string): Promise<Produto | null> => {
-    const { data } = await supabase
+  const [catalogo, itens] = await Promise.all([
+    supabase
       .from("products_catalog")
-      .select("barcode_ean, name, brand, category, image_url, unit, last_paid_price")
+      .select("name, brand, category, image_url, unit, last_paid_price")
       .eq("household_id", ctx.householdId)
       .eq("barcode_ean", ean)
-      .maybeSingle();
-    return data
-      ? {
-          ean,
-          nome: data.name,
-          marca: data.brand,
-          categoria: data.category,
-          imagemUrl: data.image_url,
-          unidade: data.unit,
-          ultimoPreco: data.last_paid_price != null ? Number(data.last_paid_price) : null,
-        }
-      : null;
-  };
-
-  const doCacheGlobal = async (ean: string): Promise<Produto | null> => {
-    const { data } = await supabase
-      .from("products_global_cache")
-      .select("barcode_ean, name, brand, image_url")
-      .eq("barcode_ean", ean)
-      .maybeSingle();
-    return data
-      ? { ean, nome: data.name, marca: data.brand, categoria: null, imagemUrl: data.image_url, unidade: null }
-      : null;
-  };
-
-  const r = await buscarProdutoEmCascata(codigo, [
-    { fonte: "catalogo", buscar: doCatalogo },
-    { fonte: "cache_global", buscar: doCacheGlobal },
-    { fonte: "openfoodfacts", buscar: buscarNoOpenFoodFacts },
-    { fonte: "cosmos", buscar: buscarNaCosmos },
+      .maybeSingle<{
+        name: string;
+        brand: string | null;
+        category: string | null;
+        image_url: string | null;
+        unit: string | null;
+        last_paid_price: number | null;
+      }>(),
+    supabase
+      .from("itens_compra")
+      .select("nome, preco, comprado_em")
+      .eq("household_id", ctx.householdId)
+      .eq("ean", ean)
+      .order("created_at", { ascending: false })
+      .limit(20)
+      .returns<{ nome: string; preco: number | null; comprado_em: string | null }[]>(),
   ]);
-
-  if (r.encontrado && r.fonte !== "catalogo") {
-    const p = r.produto;
-    if (r.fonte === "openfoodfacts" || r.fonte === "cosmos") {
-      await supabase.from("products_global_cache").upsert(
-        {
-          barcode_ean: p.ean,
-          name: p.nome,
-          brand: p.marca,
-          image_url: p.imagemUrl,
-        },
-        { onConflict: "barcode_ean", ignoreDuplicates: true },
-      );
-    }
-    await supabase.from("products_catalog").upsert(
-      {
-        household_id: ctx.householdId,
-        barcode_ean: p.ean,
-        name: p.nome,
-        brand: p.marca,
-        category: p.categoria,
-        image_url: p.imagemUrl,
-        unit: p.unidade,
-        source: r.fonte === "cache_global" ? "openfoodfacts" : r.fonte,
-        created_by: ctx.userId,
-      },
-      { onConflict: "household_id,barcode_ean", ignoreDuplicates: true },
-    );
-  }
-  return r;
+  // Antes da 0023 as duas consultas falham (tabela e coluna não existem): vale como "não conhece".
+  const linhas = itens.data ?? [];
+  const historico = linhas
+    .filter((i) => i.preco != null && i.comprado_em)
+    .slice(0, 5)
+    .map((i) => ({ preco: Number(i.preco), data: i.comprado_em!.slice(0, 10) }));
+  const c = catalogo.data;
+  const nome = c?.name ?? linhas[0]?.nome;
+  if (!nome) return { encontrado: false, ean, historico };
+  return {
+    encontrado: true,
+    historico,
+    produto: {
+      ean,
+      nome,
+      marca: c?.brand ?? null,
+      categoria: c?.category ?? null,
+      imagemUrl: c?.image_url ?? null,
+      unidade: c?.unit ?? null,
+      ultimoPreco: historico[0]?.preco ?? (c?.last_paid_price != null ? Number(c.last_paid_price) : null),
+    },
+  };
 }

@@ -20,7 +20,7 @@ type Periodo = { mes: number; ano: number };
 
 const ESQUERDA: Aba[] = [
   { href: "/dashboard", label: "Início", icon: LayoutDashboard, periodo: true },
-  { href: "/lancamentos", label: "Finanças", icon: Receipt, periodo: true, rotasExtras: ["/orcamento"] },
+  { href: "/lancamentos", label: "Finanças", icon: Receipt, periodo: true },
 ];
 
 // Celular: Início e Finanças de um lado do "+", o módulo da vaga (moduloNaBarra) e "Mais" do outro. A barra segue a
@@ -28,9 +28,10 @@ const ESQUERDA: Aba[] = [
 // mostra todos os módulos ligados e não tem "Mais".
 const MAIS: Aba = { href: "/mais", label: "Mais", icon: LayoutGrid };
 
+// Conta (categorias, contas, convites) se usa mais que escolher módulos: vem antes.
 const RODAPE: Aba[] = [
-  { href: MODULOS_PATH, label: "Escolher módulos", icon: SlidersHorizontal },
   { href: "/conta", label: "Conta, família e privacidade", icon: UserRound },
+  { href: MODULOS_PATH, label: "Escolher módulos", icon: SlidersHorizontal },
 ];
 
 function TabLink({
@@ -60,7 +61,7 @@ function TabLink({
   );
 }
 
-export function TabBar({ modulos }: { modulos: ModuloId[] }) {
+export function TabBar({ modulos, emFamilia }: { modulos: ModuloId[]; emFamilia: Promise<boolean> }) {
   const pathname = usePathname();
   const params = useSearchParams();
 
@@ -81,9 +82,9 @@ export function TabBar({ modulos }: { modulos: ModuloId[] }) {
   const estaAtiva = (aba: Aba) =>
     pathname.startsWith(aba.href) || (aba.rotasExtras?.some((r) => pathname.startsWith(r)) ?? false);
   const noMais = pathname.startsWith(MAIS.href) || pathname.startsWith(MODULOS_PATH);
-  // No celular, quem está num módulo que não cabe na barra vê o "Mais" marcado (o Planejar já marca Finanças).
+  // No celular, quem está num módulo que não cabe na barra vê o "Mais" marcado.
   const maisNoCelular =
-    !noMais && abasDosModulos.some((a) => a.id !== naBarra && a.id !== "planejar" && pathname.startsWith(a.href));
+    !noMais && abasDosModulos.some((a) => a.id !== naBarra && pathname.startsWith(a.href));
 
   return (
     <nav className="tab-bar" aria-label="Principal" data-foco={ehTelaDeFluxo(pathname) || undefined}>
@@ -91,7 +92,7 @@ export function TabBar({ modulos }: { modulos: ModuloId[] }) {
         <TabLink key={aba.href} aba={aba} ativa={estaAtiva(aba)} periodo={periodo} />
       ))}
 
-      <FabAcoesRapidas />
+      <FabAcoesRapidas emFamilia={emFamilia} />
 
       {abasDosModulos.map((aba) => (
         <TabLink

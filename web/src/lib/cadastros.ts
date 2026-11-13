@@ -15,6 +15,42 @@ export function nomeDeCadastro(bruto: string): string | null {
   return nome.length >= 1 && nome.length <= 60 ? nome : null;
 }
 
+// Categoria e subcategoria: a categoria é o nivel2 ("Moradia"); cada linha da tabela é uma subcategoria, gravada com o
+// nome da categoria na frente ("Moradia - Água"), porque o nome é único na família: "Carro - Manutenção" e
+// "Moradia - Manutenção" convivem. Dentro da categoria (ou num atalho) aparece só "Água".
+const SEP = " - ";
+export const nomeCurto = (nome: string): string => (nome.includes(SEP) ? nome.slice(nome.indexOf(SEP) + SEP.length) : nome);
+
+// O prefixo que um nome já tem ("Moradia - "), para renomear "Água" sem a subcategoria sair da categoria.
+export const prefixoDe = (nome: string): string => (nome.includes(SEP) ? nome.slice(0, nome.indexOf(SEP) + SEP.length) : "");
+
+// Põe o prefixo na frente, sem repetir quando quem digitou já o escreveu. Devolve null se passar de 60 letras.
+export function nomeComPrefixo(bruto: string, prefixo: string): string | null {
+  const nome = nomeDeCadastro(bruto);
+  if (!nome) return null;
+  return prefixo && !nome.startsWith(prefixo) ? nomeDeCadastro(prefixo + nome) : nome;
+}
+export const prefixoDaCategoria = (categoria: string): string => `${categoria}${SEP}`;
+
+// Agrupa por categoria, em ordem alfabética, e as subcategorias pelo nome curto.
+export function porCategoria<T extends { nome: string; nivel2: string }>(itens: T[]): { categoria: string; itens: T[] }[] {
+  const mapa = new Map<string, T[]>();
+  for (const c of itens) mapa.set(c.nivel2, [...(mapa.get(c.nivel2) ?? []), c]);
+  return [...mapa.entries()]
+    .sort(([a], [b]) => a.localeCompare(b, "pt-BR"))
+    .map(([categoria, lista]) => ({
+      categoria,
+      itens: lista.sort((a, b) => nomeCurto(a.nome).localeCompare(nomeCurto(b.nome), "pt-BR")),
+    }));
+}
+
+// Tipo de uma categoria criada no meio de um lançamento. Investimento aparece em gasto e em receita, então a
+// subcategoria segue a mãe; no resto, receita para receita e despesa variável para gasto (conta fixa nasce no Planejar).
+export function grupoDaNova(tipo: "Despesa" | "Receita", grupoDaMae?: string): GrupoCategoria {
+  if (grupoDaMae === "Investimento") return "Investimento";
+  return tipo === "Receita" ? "Receita" : "Despesa Variável";
+}
+
 // "Crédito" é o que liga o parcelamento no formulário e o status dos fixos no cartão: trocar o
 // nome ou apagar quebraria os dois, então esta forma fica protegida.
 export const formaEhCredito = (nome: string): boolean => nome.trim().toLowerCase() === "crédito";

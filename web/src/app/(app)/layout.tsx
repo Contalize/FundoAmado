@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { exigirHousehold } from "@/lib/household";
+import { exigirHousehold, getHouseholdContext } from "@/lib/household";
 import { createClient } from "@/lib/supabase/server";
 import { TODOS_OS_MODULOS, modulosEscolhidos } from "@/lib/modulos";
 import { Logo } from "@/components/Logo";
@@ -30,16 +30,23 @@ async function Saudacao() {
 }
 
 // O menu mostra os módulos que a pessoa escolheu. Eles vêm no token (getClaims confere localmente), então o menu
-// não espera as consultas da família.
+// não espera as consultas da família. Se a família tem mais de uma pessoa vai como promessa, sem await: só o
+// "Casal / Só eu" do lançamento rápido espera por ela (getHouseholdContext é cache(): a página faz a mesma consulta).
 async function Menu() {
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
-  return <TabBar modulos={modulosEscolhidos(data?.claims.user_metadata) ?? TODOS_OS_MODULOS} />;
+  const emFamilia = getHouseholdContext()
+    .then((ctx) => (ctx?.members.length ?? 0) > 1)
+    .catch(() => false);
+  return <TabBar modulos={modulosEscolhidos(data?.claims.user_metadata) ?? TODOS_OS_MODULOS} emFamilia={emFamilia} />;
 }
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div id="app">
+      <a href="#conteudo" className="skip-link">
+        Pular para o conteúdo
+      </a>
       <div className="header">
         <div className="header-left">
           <Link href="/dashboard" className="header-logo" aria-label="FundoAmado: ir para o Início">
@@ -55,7 +62,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
       </div>
 
-      <main className="content">{children}</main>
+      <main id="conteudo" className="content">
+        {children}
+      </main>
 
       <Avisos />
 

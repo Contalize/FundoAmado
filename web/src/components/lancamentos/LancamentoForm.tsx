@@ -1,8 +1,10 @@
 "use client";
 
 import { useMemo, useState, useSyncExternalStore, useTransition } from "react";
+import Link from "next/link";
 import { Check, ChevronDown, ChevronUp, Clock, TrendingDown, TrendingUp, User, Users } from "lucide-react";
 import type {
+  Cartao,
   Categoria,
   Conta,
   FormaPagamento,
@@ -27,17 +29,20 @@ import {
   type SugestoesCategoria,
 } from "@/lib/lancamentos";
 import type { ActionResult } from "@/lib/actions";
+import { faturasPossiveis, vencimentosDasParcelas } from "@/lib/cartoes";
 import { CategoriaPicker } from "./CategoriaPicker";
 import { Chips } from "./Chips";
 
 export type ProjetoOpcao = Pick<Projeto, "id" | "nome" | "icone" | "resp_type" | "status">;
 export type ContaOpcao = Pick<Conta, "id" | "nome" | "resp_type" | "arquivada">;
+export type CartaoOpcao = Pick<Cartao, "id" | "nome" | "dia_fechamento" | "dia_vencimento" | "resp_type" | "arquivado">;
 
 interface Props {
   categorias: Categoria[];
   formasPagamento: FormaPagamento[];
   projetos: ProjetoOpcao[];
   contas: ContaOpcao[];
+  cartoes: CartaoOpcao[];
   members: HouseholdMember[];
   meuMembroId: string;
   familia: string;
@@ -78,6 +83,7 @@ export function LancamentoForm({
   formasPagamento,
   projetos,
   contas,
+  cartoes,
   members,
   meuMembroId,
   familia,
@@ -140,6 +146,9 @@ export function LancamentoForm({
   const [outroDia, setOutroDia] = useState(false);
   const [dataPagamento, setDataPagamento] = useState(lancamento?.data_pagamento ?? "");
   const [parcelas, setParcelas] = useState(1);
+  // "Outro…": número digitado (16x, 18x, 24x…) até o limite de 48 que a action aplica.
+  const [parcelasLivre, setParcelasLivre] = useState(false);
+  const [parcelasTexto, setParcelasTexto] = useState("");
 
   const categoriasDoTipo = useMemo(
     () => categorias.filter((c) => categoriaServeTipo(c.nivel1, tipo)),
@@ -158,6 +167,9 @@ export function LancamentoForm({
   const [pagoPor, setPagoPor] = useState(lancamento ? (lancamento.pago_por ?? "") : meuMembroId);
   const [semCategoria, setSemCategoria] = useState(false);
   const [semForma, setSemForma] = useState(false);
+  const [cartaoEscolhido, setCartaoEscolhido] = useState(lancamento?.cartao_id ?? "");
+  const [semCartao, setSemCartao] = useState(false);
+  const [faturaEscolhida, setFaturaEscolhida] = useState("");
   const [categoriaTocada, setCategoriaTocada] = useState(!!base || !!inicial?.categoriaId);
   const [categoriaDoHistorico, setCategoriaDoHistorico] = useState(false);
   const [detalhesAbertos, setDetalhesAbertos] = useState(!!lancamento);
@@ -166,6 +178,31 @@ export function LancamentoForm({
   const isCredito = (formaSelecionada?.nome ?? "").toLowerCase().includes("crédito");
   const parcelavel = tipo === "Despesa" && isCredito && !lancamento;
   const parcelado = parcelavel && parcelas > 1;
+
+  // Cartão (0028): só em gasto no Crédito, com a regra de escopo das contas (o da família só em gasto da família).
+  const noCredito = tipo === "Despesa" && isCredito;
+  const cartoesDoEscopo = cartoes.filter(
+    (c) => contaServeResp(c, respType) && (!c.arquivado || c.id === lancamento?.cartao_id),
+  );
+  const cartaoId = !noCredito
+    ? ""
+    : cartoesDoEscopo.some((c) => c.id === cartaoEscolhido)
+      ? cartaoEscolhido
+      : !lancamento && cartoesDoEscopo.length === 1
+        ? cartoesDoEscopo[0].id // um cartão só: já vem escolhido
+        : "";
+  const cartao = cartoesDoEscopo.find((c) => c.id === cartaoId);
+  // Compra da família no cartão pessoal do outro (o RLS o esconde daqui): nem o cartão nem a conta vão no formulário,
+  // para editar a descrição não tirar a compra da fatura dele (o banco também recusa).
+  const cartaoInvisivel = !!lancamento?.cartao_id && !cartoes.some((c) => c.id === lancamento.cartao_id);
+  // Na criação, a pessoa escolhe a fatura (a do fechamento já vem marcada) e as parcelas seguem nas faturas seguintes;
+  // a action recalcula igual. Na edição, o vencimento gravado fica.
+  const faturasDoCartao = cartao && !lancamento && data ? faturasPossiveis(data, cartao.dia_fechamento, cartao.dia_vencimento) : [];
+  const fatura = faturasDoCartao.includes(faturaEscolhida) ? faturaEscolhida : faturasDoCartao[1];
+  const vencimentosNoCartao =
+    cartao && fatura ? vencimentosDasParcelas(fatura, parcelado ? parcelas : 1, cartao.dia_vencimento) : null;
+  const formaNome = (formaSelecionada?.nome ?? "").toLowerCase();
+  const doBanco = formaNome.includes("pix") || formaNome.includes("débito");
 
   const total = Number(valor);
   const previa =
@@ -201,7 +238,9 @@ export function LancamentoForm({
     ? "Selecione uma categoria."
     : semForma
       ? "Selecione a forma de pagamento."
-      : serverError;
+      : semCartao
+        ? "Escolha o cartão."
+        : serverError;
 
   const hoje = hojeSP();
   const ontem = somarDias(hoje, -1);
@@ -273,6 +312,11 @@ export function LancamentoForm({
         }
         if (!formaPagamentoId) {
           setSemForma(true);
+          return;
+        }
+        // Com cartão cadastrado, a compra nova no Crédito precisa dizer em qual: é o que monta a fatura.
+        if (!lancamento && noCredito && cartoesDoEscopo.length > 0 && !cartaoId) {
+          setSemCartao(true);
           return;
         }
         if (!lancamento && formaPagamentoId) guardarFormaRecente(formaPagamentoId);
@@ -360,6 +404,7 @@ export function LancamentoForm({
             frequentes={sugestoesCategoria.frequentes[tipo]}
             selecionada={categoriaSelecionada}
             onSelect={escolherCategoria}
+            tipo={tipo}
           />
           {categoriaDoHistorico && (
             <p className="form-hint pre-selecionado">Sugerida pelo histórico desta descrição.</p>
@@ -445,7 +490,78 @@ export function LancamentoForm({
           {formaPreSelecionada && (
             <p className="form-hint pre-selecionado">Pré-selecionada automaticamente (1 toque para trocar).</p>
           )}
+          {noCredito && cartoes.length === 0 && !lancamento && (
+            <p className="form-hint">
+              Quer ver quanto vem em cada fatura? <Link href="/cartoes">Cadastre o cartão</Link> com o dia de fechamento.
+            </p>
+          )}
+          {doBanco && contas.length === 0 && !lancamento && (
+            <p className="form-hint">
+              Quer acompanhar o saldo do banco? <Link href="/conta/contas">Cadastre a conta</Link>.
+            </p>
+          )}
         </div>
+
+        {noCredito && cartoesDoEscopo.length > 0 && !cartaoInvisivel && (
+          <div className="form-group">
+            <label className="form-label">Qual cartão?</label>
+            <Chips
+              rotulo="Cartão"
+              opcoes={[...(lancamento ? [{ id: "", nome: "Sem cartão" }] : []), ...cartoesDoEscopo]}
+              valor={cartaoId}
+              onChange={(id) => {
+                setCartaoEscolhido(id);
+                setSemCartao(false);
+              }}
+            />
+            {cartao && vencimentosNoCartao && (
+              <>
+                <label className="form-label" style={{ marginTop: 10 }}>
+                  {parcelado ? "1ª parcela na fatura que vence em" : "Entra na fatura que vence em"}
+                </label>
+                <Chips
+                  rotulo="Fatura"
+                  opcoes={faturasDoCartao.map((v) => ({ id: v, nome: fmtDataBR(v).slice(0, 5), completo: fmtDataBR(v) }))}
+                  valor={fatura ?? ""}
+                  onChange={setFaturaEscolhida}
+                />
+                <input type="hidden" name="fatura" value={fatura ?? ""} />
+                <p className="form-hint" aria-live="polite">
+                  {fatura === faturasDoCartao[1]
+                    ? `Pelo fechamento (dia ${cartao.dia_fechamento}), é esta. Troque se o banco lançou em outra.`
+                    : "Escolhida por você."}
+                  {parcelado &&
+                    ` As outras ${parcelas - 1} parcelas vão nas faturas seguintes, até ${fmtDataBR(vencimentosNoCartao[vencimentosNoCartao.length - 1])}.`}
+                </p>
+              </>
+            )}
+            {lancamento && cartaoId !== (lancamento.cartao_id ?? "") && (
+              <p className="form-hint">Trocar o cartão não muda o vencimento: confira em “Mais opções”.</p>
+            )}
+          </div>
+        )}
+        {/* Só com cartão cadastrado: sem ele (ou antes da 0028) o campo nem vai, e a edição não mexe no cartão. */}
+        {cartoes.length > 0 && !cartaoInvisivel && <input type="hidden" name="cartaoId" value={cartaoId} />}
+
+        {/* Compra no cartão não sai de conta nenhuma agora: a conta entra ao pagar a fatura. */}
+        {contas.length > 0 && !contaInvisivel && !cartaoId && !cartaoInvisivel && (
+          <div className="form-group">
+            <label className="form-label">
+              {doBanco ? "De qual banco?" : "Conta"} <span>(opcional)</span>
+            </label>
+            {contasDoEscopo.length > 0 ? (
+              <Chips
+                rotulo="Conta"
+                opcoes={[{ id: "", nome: "Sem conta" }, ...contasDoEscopo]}
+                valor={contaId}
+                onChange={setContaEscolhida}
+              />
+            ) : (
+              <p className="form-hint">Nenhuma conta serve a este responsável.</p>
+            )}
+            <input type="hidden" name="contaId" value={contaId} />
+          </div>
+        )}
 
         <div className="form-group">
           <label className="form-label">{tipo === "Receita" ? "Data da receita" : "Data do gasto"}</label>
@@ -490,7 +606,8 @@ export function LancamentoForm({
         </div>
 
         <input type="hidden" name="statusPagamento" value={statusPagamento} />
-        {!parcelado && (
+        {/* No cartão, a compra fica a pagar até a fatura ser paga: não se pergunta. */}
+        {!parcelado && !vencimentosNoCartao && (
           <div className="form-group">
             <div className="tipo-grid" role="group" aria-label={tipo === "Receita" ? "Recebimento" : "Pagamento"}>
               <button
@@ -511,25 +628,6 @@ export function LancamentoForm({
           </div>
         )}
 
-        {contas.length > 0 && !contaInvisivel && (
-          <div className="form-group">
-            <label className="form-label">
-              Conta <span>(opcional)</span>
-            </label>
-            {contasDoEscopo.length > 0 ? (
-              <Chips
-                rotulo="Conta"
-                opcoes={[{ id: "", nome: "Sem conta" }, ...contasDoEscopo]}
-                valor={contaId}
-                onChange={setContaEscolhida}
-              />
-            ) : (
-              <p className="form-hint">Nenhuma conta serve a este responsável.</p>
-            )}
-            <input type="hidden" name="contaId" value={contaId} />
-          </div>
-        )}
-
         {parcelavel && (
           <div className="form-group">
             <label className="form-label">Em quantas vezes?</label>
@@ -539,9 +637,48 @@ export function LancamentoForm({
                 id: String(n),
                 nome: n === 1 ? "À vista" : `${n}x`,
               }))}
-              valor={String(parcelas)}
-              onChange={(val) => setParcelas(Number(val))}
-            />
+              valor={parcelasLivre ? "" : String(parcelas)}
+              onChange={(val) => {
+                setParcelasLivre(false);
+                setParcelas(Number(val));
+              }}
+            >
+              <button
+                type="button"
+                className="chip"
+                aria-pressed={parcelasLivre}
+                onClick={() => {
+                  setParcelasLivre(true);
+                  setParcelasTexto("");
+                  setParcelas(1);
+                }}
+              >
+                Outro…
+              </button>
+            </Chips>
+            {parcelasLivre && (
+              // Sem número válido (vazio, 1, mais de 48) o navegador não deixa salvar: não vira "à vista" por engano.
+              <input
+                type="number"
+                inputMode="numeric"
+                min={2}
+                max={48}
+                step={1}
+                required
+                autoFocus
+                className="form-control"
+                style={{ marginTop: 8 }}
+                aria-label="Em quantas vezes (de 2 a 48)"
+                placeholder="Ex.: 16 (de 2 a 48)"
+                value={parcelasTexto}
+                onChange={(ev) => {
+                  const texto = ev.target.value;
+                  const n = Number(texto);
+                  setParcelasTexto(texto);
+                  setParcelas(Number.isInteger(n) && n >= 2 && n <= 48 ? n : 1);
+                }}
+              />
+            )}
             <input type="hidden" name="parcelas" value={parcelas} />
             {parcelado && (
               <p className="form-hint" aria-live="polite">
@@ -553,7 +690,8 @@ export function LancamentoForm({
                     {ultima.valor !== primeira.valor && ` (última ${fmtBRL(ultima.valor)})`} · total{" "}
                     {fmtBRL(total)}
                     <br />
-                    Vence de {fmtDataBR(primeira.dataPagamento)} a {fmtDataBR(ultima.dataPagamento)}
+                    Vence de {fmtDataBR(vencimentosNoCartao?.[0] ?? primeira.dataPagamento)} a{" "}
+                    {fmtDataBR(vencimentosNoCartao?.[vencimentosNoCartao.length - 1] ?? ultima.dataPagamento)}
                   </>
                 ) : (
                   "O valor acima é o total da compra, dividido nas parcelas."
@@ -616,6 +754,8 @@ export function LancamentoForm({
             </datalist>
           </div>
 
+          {/* No cartão, o vencimento vem da fatura: o campo some para não prometer uma data que a action ignora. */}
+          {!vencimentosNoCartao && (
           <div className="form-group">
             <label className="form-label" htmlFor="dataPagamento">
               {parcelado
@@ -638,6 +778,7 @@ export function LancamentoForm({
               onChange={(ev) => setDataPagamento(ev.target.value)}
             />
           </div>
+          )}
 
           <div className="form-group">
             <label className="form-label" htmlFor="obs">

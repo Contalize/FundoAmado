@@ -1,6 +1,14 @@
 # Plano C1 — Cartões e faturas
 
-Status: **proposta, nada implementado.** Depende das migrations 0008–0010 aplicadas (contas e auditoria).
+Status (13/11/2026): **implementado, sem commit, migration 0028 não aplicada no banco real.** Decisões do usuário em
+13/11: cartão da família ou pessoal (como as contas); a conta da fatura é escolhida ao pagar; compras de crédito antigas
+ficam sem cartão; fechamento e vencimento por cartão, com o app calculando a fatura; avisos só no Início. Entraram também,
+a pedido, o **limite do cartão** (antes fora do escopo), **"De qual banco?"** no Pix/débito e o **cheque especial** com
+dias sem juros por conta corrente. Onde ficou: `lib/cartoes.ts`, migration 0028, `conta/cartoes-actions.ts`,
+`/cartoes`, formulário de lançamento, Início (linha por fatura e aviso de cheque especial), `conta/contas`.
+Diferenças do plano abaixo: dias de fechamento e vencimento vão de 1 a 31 (mês curto usa o último dia); a compra feita
+no próprio dia do fechamento já cai na fatura seguinte.
+
 Decisão já tomada pelo usuário (09/10): cartão = **fatura de verdade**, não só a forma "Crédito".
 
 ## O problema de hoje

@@ -27,7 +27,7 @@ export default async function RegimeBensPage() {
             alignItems: "center",
             gap: 4,
             fontSize: 13,
-            color: "var(--teal)",
+            color: "var(--teal-dk)",
             textDecoration: "none",
             fontWeight: 600,
           }}

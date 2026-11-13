@@ -4,7 +4,14 @@ import { revalidatePath } from "next/cache";
 import { comContexto, falha, OK, type ActionResult } from "@/lib/actions";
 import { ehUuid, texto } from "@/lib/form";
 import { msgErro } from "@/lib/erros";
-import { ehGrupoCategoria, formaEhCredito, nomeDeCadastro } from "@/lib/cadastros";
+import {
+  ehGrupoCategoria,
+  formaEhCredito,
+  nomeComPrefixo,
+  nomeDeCadastro,
+  prefixoDaCategoria,
+  prefixoDe,
+} from "@/lib/cadastros";
 
 // Categorias e formas aparecem em quase todas as telas: renova o app todo.
 function revalidar() {
@@ -16,27 +23,43 @@ const EM_USO =
   "Está em uso (lançamentos, fixos ou provisões). Renomeie em vez de excluir, para não perder o histórico.";
 
 // ── Categorias ──────────────────────────────────────────────────
-export async function criarCategoria(formData: FormData): Promise<ActionResult> {
+// Sem `pai`, cria uma categoria nova (ela é o próprio grupo); com `pai`, uma subcategoria dentro dele. Devolve o id para
+// o lançamento já sair com a categoria criada escolhida.
+export async function criarCategoria(formData: FormData): Promise<ActionResult & { id?: string }> {
   return comContexto(async (ctx, supabase) => {
-    const nome = nomeDeCadastro(texto(formData, "nome"));
+    const pai = texto(formData, "pai");
     const grupo = texto(formData, "grupo");
-    if (!nome) return falha("Informe o nome (até 60 letras).");
+    if (!nomeDeCadastro(texto(formData, "nome"))) return falha("Informe o nome (até 60 letras).");
     if (!ehGrupoCategoria(grupo)) return falha("Escolha o tipo da categoria.");
+    const nome = nomeComPrefixo(texto(formData, "nome"), pai ? prefixoDaCategoria(pai) : "");
+    if (!nome) return falha(`Com “${pai}” na frente, o nome passa de 60 letras. Encurte.`);
 
-    const { error } = await supabase
+    if (pai) {
+      const { data: mae } = await supabase
+        .from("categorias")
+        .select("id")
+        .eq("household_id", ctx.householdId)
+        .eq("nivel2", pai)
+        .limit(1)
+        .maybeSingle();
+      if (!mae) return falha("Categoria não encontrada. Atualize a página.");
+    }
+
+    const { data: criada, error } = await supabase
       .from("categorias")
-      .insert({ household_id: ctx.householdId, nome, nivel1: grupo, nivel2: nome });
+      .insert({ household_id: ctx.householdId, nome, nivel1: grupo, nivel2: pai || nome })
+      .select("id")
+      .single<{ id: string }>();
     if (error) return falha(error.code === "23505" ? JA_EXISTE : msgErro(error, "Não foi possível criar a categoria."));
     revalidar();
-    return OK;
+    return { ...OK, id: criada.id };
   });
 }
 
 export async function renomearCategoria(id: string, formData: FormData): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
-    const nome = nomeDeCadastro(texto(formData, "nome"));
     if (!ehUuid(id)) return falha("Categoria inválida.");
-    if (!nome) return falha("Informe o nome (até 60 letras).");
+    if (!nomeDeCadastro(texto(formData, "nome"))) return falha("Informe o nome (até 60 letras).");
 
     const { data: atual } = await supabase
       .from("categorias")
@@ -45,12 +68,24 @@ export async function renomearCategoria(id: string, formData: FormData): Promise
       .eq("household_id", ctx.householdId)
       .maybeSingle<{ nome: string; nivel2: string }>();
     if (!atual) return falha("Categoria não encontrada.");
+    // A tela mostra "Água" dentro de Moradia: o novo nome ganha o mesmo prefixo ("Moradia - ").
+    const nome = nomeComPrefixo(texto(formData, "nome"), prefixoDe(atual.nome));
+    if (!nome) return falha("Com a categoria na frente, o nome passa de 60 letras. Encurte.");
 
-    // nivel2 é o rótulo do agrupamento no Início ("Por categoria"). Nas categorias que eram o próprio
-    // grupo (nivel2 = nome), o grupo acompanha o novo nome; nas demais, fica como está.
+    // nivel2 é a categoria. Na que é o próprio grupo (nivel2 = nome) e está sozinha nele, o grupo acompanha o novo
+    // nome; com subcategorias dentro, o grupo fica, senão ela sairia de perto delas.
+    let grupoAcompanha = false;
+    if (atual.nivel2 === atual.nome) {
+      const { count } = await supabase
+        .from("categorias")
+        .select("id", { count: "exact", head: true })
+        .eq("household_id", ctx.householdId)
+        .eq("nivel2", atual.nivel2);
+      grupoAcompanha = count === 1;
+    }
     const { error } = await supabase
       .from("categorias")
-      .update({ nome, ...(atual.nivel2 === atual.nome ? { nivel2: nome } : {}) })
+      .update({ nome, ...(grupoAcompanha ? { nivel2: nome } : {}) })
       .eq("id", id)
       .eq("household_id", ctx.householdId);
     if (error) return falha(error.code === "23505" ? JA_EXISTE : msgErro(error, "Não foi possível renomear."));

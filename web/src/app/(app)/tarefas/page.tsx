@@ -14,13 +14,14 @@ import {
 } from "@/lib/tarefas";
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
+import { Progresso } from "@/components/projetos/Progresso";
 import { TarefaCampos } from "@/components/tarefas/TarefaCampos";
 import type { PrioridadeTarefa, Tarefa } from "@/lib/supabase/types";
 import { criarTarefa, editarTarefa, excluirTarefa, mudarStatus } from "./actions";
 
 const COR_PRIORIDADE: Record<PrioridadeTarefa, string> = {
-  Alta: "var(--red)",
-  Média: "var(--amber)",
+  Alta: "var(--amber)",
+  Média: "var(--ink-2)",
   Baixa: "var(--ink-3)",
 };
 
@@ -163,7 +164,7 @@ export default async function TarefasPage() {
       .returns<Tarefa[]>(),
     supabase
       .from("tarefas")
-      .select("*")
+      .select("*", { count: "exact" })
       .eq("household_id", ctx.householdId)
       .eq("status", "Concluída")
       .order("concluida_em", { ascending: false })
@@ -188,10 +189,25 @@ export default async function TarefasPage() {
   const listaEtapas = unwrap(resEtapas);
   const listaAbertas = unwrap(resAbertas);
   const listaConcluidas = unwrap(resConcluidas);
+  const totalConcluidas = resConcluidas.count ?? listaConcluidas.length;
+  const totalTarefas = listaAbertas.length + totalConcluidas;
 
   return (
     <>
       <PageHead titulo="Tarefas" />
+
+      {totalTarefas > 0 && (
+        <div className="card">
+          <div className="bar-head" style={{ marginBottom: 6 }}>
+            <span className="bar-head-nome">Progresso das tarefas</span>
+            <span className="bar-head-valor">
+              {totalConcluidas} de {totalTarefas} {totalTarefas === 1 ? "feita" : "feitas"}
+              <span> · {Math.round((totalConcluidas / totalTarefas) * 100)}%</span>
+            </span>
+          </div>
+          <Progresso pct={(totalConcluidas / totalTarefas) * 100} />
+        </div>
+      )}
 
       <details className="card">
         <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Nova tarefa</summary>
@@ -219,6 +235,12 @@ export default async function TarefasPage() {
       {STATUS_ABERTOS.map((status) => {
         const itens = listaAbertas.filter((t) => t.status === status).sort(porPrazoEPrioridade);
         if (itens.length === 0) return null;
+        // Sem prazo (o modelo não inventa data para o que já passou): grupo próprio no fim, sem selo e sem contar como
+        // atrasada. A ordenação já põe as sem prazo por último.
+        const semData = itens.filter((t) => !t.prazo);
+        const cartao = (t: Tarefa) => (
+          <Cartao key={t.id} t={t} ctx={ctx} hoje={hoje} projetos={listaProjetos} etapas={listaEtapas} />
+        );
         return (
           <section key={status}>
             <h2
@@ -233,16 +255,15 @@ export default async function TarefasPage() {
             >
               {status} ({itens.length})
             </h2>
-            {itens.map((t) => (
-              <Cartao
-                key={t.id}
-                t={t}
-                ctx={ctx}
-                hoje={hoje}
-                projetos={listaProjetos}
-                etapas={listaEtapas}
-              />
-            ))}
+            {itens.filter((t) => t.prazo).map(cartao)}
+            {semData.length > 0 && (
+              <>
+                <h3 style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-3)", margin: "4px 4px 8px" }}>
+                  Sem data ({semData.length})
+                </h3>
+                {semData.map(cartao)}
+              </>
+            )}
           </section>
         );
       })}

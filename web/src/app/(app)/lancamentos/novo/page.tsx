@@ -4,7 +4,7 @@ import { exigirHousehold } from "@/lib/household";
 import { ehUuid } from "@/lib/form";
 import { categoriaDoMercado } from "@/lib/compras";
 import { categoriaServeTipo, sugestoesDeCategoria, sugestoesDeTexto, ultimosValoresPorDescricao } from "@/lib/lancamentos";
-import { LancamentoForm, type ContaOpcao, type ProjetoOpcao } from "@/components/lancamentos/LancamentoForm";
+import { LancamentoForm, type CartaoOpcao, type ContaOpcao, type ProjetoOpcao } from "@/components/lancamentos/LancamentoForm";
 import { criarLancamento } from "../actions";
 import type { Categoria, FormaPagamento, Lancamento } from "@/lib/supabase/types";
 
@@ -21,7 +21,7 @@ export default async function NovoLancamentoPage({
   const tipoInicial = tipo === "Receita" || tipo === "Despesa" ? tipo : undefined;
 
   const supabase = await createClient();
-  const [{ data: categorias }, { data: formasPagamento }, { data: projetos }, { data: contas }, { data: recentes }] =
+  const [{ data: categorias }, { data: formasPagamento }, { data: projetos }, { data: contas }, { data: recentes }, { data: cartoes }] =
     await Promise.all([
       supabase
         .from("categorias")
@@ -59,6 +59,14 @@ export default async function NovoLancamentoPage({
         .order("created_at", { ascending: false })
         .limit(500)
         .returns<Pick<Lancamento, "fornecedor" | "descricao" | "categoria_id" | "tipo" | "valor">[]>(),
+      // Sem a 0028 a query falha e vira lista vazia (Crédito sem cartão, como antes).
+      supabase
+        .from("cartoes")
+        .select("id, nome, dia_fechamento, dia_vencimento, resp_type, arquivado")
+        .eq("household_id", ctx.householdId)
+        .eq("arquivado", false)
+        .order("nome")
+        .returns<CartaoOpcao[]>(),
     ]);
 
   // "Repetir": ?copiar=<id> preenche o formulário com um lançamento da família (só uuid vai à consulta).
@@ -120,6 +128,7 @@ export default async function NovoLancamentoPage({
       formasPagamento={formasPagamento ?? []}
       projetos={projetos ?? []}
       contas={contas ?? []}
+      cartoes={cartoes ?? []}
       members={ctx.members}
       meuMembroId={ctx.memberId}
       familia={ctx.householdName}

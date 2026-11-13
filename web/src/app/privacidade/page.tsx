@@ -39,15 +39,18 @@ export default function PrivacidadePage() {
         <li>
           <strong>O que você registra:</strong> lançamentos (valores, datas, descrições, categorias, formas de
           pagamento, contas), planejamento (orçamentos, fixos, provisões, metas), projetos, tarefas, listas de compras e
-          os comprovantes que você enviar.
+          os comprovantes que você enviar. Se você usar os módulos opcionais: catálogo de produtos e despensa, itens e
+          notas fiscais da casa, tarefas domésticas, agenda e ideias de passeio do casal e a lista de convidados do
+          casamento (nome de cada grupo, quantas pessoas e observações de alimentação).
         </li>
         <li>
           <strong>Histórico de alterações:</strong> quem criou, alterou ou excluiu cada registro, e quando, para que a
           família possa conferir.
         </li>
         <li>
-          <strong>Dados técnicos:</strong> cookies estritamente necessários para manter você conectado. Os provedores
-          registram dados de acesso (endereço IP, data e hora) para segurança e funcionamento.
+          <strong>Dados técnicos:</strong> cookies estritamente necessários para manter você conectado e pequenas
+          preferências guardadas só no seu aparelho (como a última forma de pagamento usada). Os provedores registram
+          dados de acesso (endereço IP, data e hora) para segurança e funcionamento.
         </li>
       </ul>
       <p>
@@ -72,7 +75,8 @@ export default function PrivacidadePage() {
       </ul>
       <p>
         As sugestões do app (categoria de um gasto, contas que se repetem) são feitas só a partir dos seus próprios
-        registros e para você. Não usamos seus dados para publicidade nem para decisões automatizadas sobre você.
+        registros e para você. Não usamos seus dados para publicidade, para treinar inteligência artificial nem para
+        decisões automatizadas sobre você.
       </p>
 
       <h2>4. Quem vê seus dados</h2>

@@ -238,8 +238,9 @@ export function prazoSugerido(chave: string | null | undefined): boolean {
   return !!modelo && !!chave && ehSugerido(modelo, chave);
 }
 
-// Convite depois de aplicar o modelo (Ψ7): gerarCronograma põe em hoje o prazo que caía antes, então tarefa gerada
-// ainda Pendente com prazo até o dia em que nasceu provavelmente já foi feita. O dia é o de Brasília, como hojeSP.
+// Convite depois de aplicar o modelo (Ψ7): a tarefa cujo prazo caía antes do dia de aplicar nasce sem prazo (antes
+// da 0026, nascia com o prazo desse dia), então gerada ainda Pendente sem prazo, ou com prazo até o dia em que nasceu,
+// provavelmente já foi feita. O dia é o de Brasília, como hojeSP.
 export function temTarefaParaConferir(
   tarefas: Pick<Tarefa, "modelo_chave" | "status" | "prazo" | "created_at">[],
 ): boolean {
@@ -247,8 +248,8 @@ export function temTarefaParaConferir(
     (t) =>
       !!t.modelo_chave &&
       t.status === "Pendente" &&
-      !!t.prazo &&
-      t.prazo <= new Date(t.created_at).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }),
+      (!t.prazo ||
+        t.prazo <= new Date(t.created_at).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" })),
   );
 }
 

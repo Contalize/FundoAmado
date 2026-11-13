@@ -37,8 +37,8 @@ export default function TermosPage() {
 
       <h2>4. O que você registra</h2>
       <p>
-        Você é responsável pelo que registrar, inclusive dados de outras pessoas, como fornecedores. Registre dados de
-        terceiros só quando tiver um motivo legítimo. O app não entra em contato com terceiros.
+        Você é responsável pelo que registrar, inclusive dados de outras pessoas, como fornecedores e convidados.
+        Registre dados de terceiros só quando tiver um motivo legítimo. O app não entra em contato com terceiros.
       </p>
 
       <h2>5. Uso não permitido</h2>

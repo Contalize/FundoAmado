@@ -400,15 +400,16 @@ describe("temTarefaParaConferir", () => {
     ...extra,
   });
 
-  it("gerada, pendente e com o prazo do dia em que nasceu (ou antes): convida", () => {
+  it("gerada, pendente e sem prazo ou com o prazo do dia em que nasceu (ou antes): convida", () => {
     expect(temTarefaParaConferir([t({})])).toBe(true);
     expect(temTarefaParaConferir([t({ prazo: "2026-11-01" })])).toBe(true);
+    expect(temTarefaParaConferir([t({ prazo: null })])).toBe(true); // o prazo já tinha passado (0026)
   });
 
-  it("prazo depois do dia em que nasceu, já mexida, feita à mão ou sem prazo: não convida", () => {
+  it("prazo depois do dia em que nasceu, já mexida ou feita à mão: não convida", () => {
     expect(temTarefaParaConferir([t({ prazo: "2026-11-06" })])).toBe(false);
     expect(temTarefaParaConferir([t({ status: "Concluída" }), t({ status: "Em andamento" })])).toBe(false);
-    expect(temTarefaParaConferir([t({ modelo_chave: null }), t({ prazo: null })])).toBe(false);
+    expect(temTarefaParaConferir([t({ modelo_chave: null }), t({ modelo_chave: null, prazo: null })])).toBe(false);
     expect(temTarefaParaConferir([])).toBe(false);
   });
 

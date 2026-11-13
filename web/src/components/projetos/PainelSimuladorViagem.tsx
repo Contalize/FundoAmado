@@ -236,7 +236,7 @@ export function PainelSimuladorViagem({ orcamentoTotalPadrao = 15000 }: Props) {
                 position: "absolute",
                 top: -10,
                 right: 12,
-                background: "var(--teal)",
+                background: "var(--teal-dk)",
                 color: "#fff",
                 fontSize: 10,
                 fontWeight: 700,

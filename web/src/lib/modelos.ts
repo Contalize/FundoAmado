@@ -215,23 +215,28 @@ export function ehModelo(v: unknown): v is ModeloProjeto {
   return typeof v === "string" && IDS.includes(v);
 }
 
-// Prazo calculado antes de hoje vira hoje: entra como "da semana", não "atrasado" (Ψ8). AAAA-MM-DD compara como texto.
+// Prazo calculado antes de hoje: a etapa vai para hoje; a tarefa fica sem prazo (decisão de 13/11/2026). Pôr todas
+// em hoje deixava dezenas "atrasadas" juntas no dia seguinte; o modelo não sabe quando fazê-las, então não inventa
+// uma data (Ψ8). AAAA-MM-DD compara como texto. A 0026 deixa aplicar_modelo aceitar a tarefa sem prazo.
 export function gerarCronograma(
   modelo: ModeloProjeto,
   ancora: string,
   hoje: string,
 ): {
   etapas: { chave: string; nome: string; prazo: string }[];
-  tarefas: { chave: string; titulo: string; prazo: string; etapa_chave: string | null }[];
+  tarefas: { chave: string; titulo: string; prazo: string | null; etapa_chave: string | null }[];
 } {
-  const prazo = (diasAntes: number) => {
-    const p = somarDias(ancora, -diasAntes);
-    return p < hoje ? hoje : p;
-  };
+  const prazo = (diasAntes: number) => somarDias(ancora, -diasAntes);
   const { etapas, tarefas } = MODELOS[modelo];
   return {
-    etapas: etapas.map((e) => ({ chave: e.chave, nome: e.nome, prazo: prazo(e.diasAntes) })),
-    tarefas: tarefas.map((t) => ({ chave: t.chave, titulo: t.titulo, prazo: prazo(t.diasAntes), etapa_chave: t.etapa })),
+    etapas: etapas.map((e) => {
+      const p = prazo(e.diasAntes);
+      return { chave: e.chave, nome: e.nome, prazo: p < hoje ? hoje : p };
+    }),
+    tarefas: tarefas.map((t) => {
+      const p = prazo(t.diasAntes);
+      return { chave: t.chave, titulo: t.titulo, prazo: p < hoje ? null : p, etapa_chave: t.etapa };
+    }),
   };
 }
 
@@ -256,7 +261,7 @@ export function problemaDaAncora(modelo: ModeloProjeto, ancora: string): string 
   const hoje = hojeSP();
   if (ancora < hoje) return "Essa data já passou: escolha uma data futura para montar o cronograma.";
   const { etapas, tarefas } = gerarCronograma(modelo, ancora, hoje);
-  if ([...etapas, ...tarefas].some((item) => !dataNaFaixa(item.prazo))) {
+  if ([...etapas, ...tarefas].some((item) => item.prazo !== null && !dataNaFaixa(item.prazo))) {
     return "Com essa data o cronograma passaria de 2100: escolha uma data anterior.";
   }
   return null;

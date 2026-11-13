@@ -22,6 +22,7 @@ import {
   validarLancamento,
   type LancamentoFormInput,
 } from "@/lib/lancamentos";
+import { faturasPossiveis, vencimentosDasParcelas } from "@/lib/cartoes";
 import type { ResponsavelTipo, StatusPagamento, TipoLancamento } from "@/lib/supabase/types";
 
 // Gasto individual é sempre do próprio usuário (memberId vem do contexto, não do form).
@@ -112,6 +113,40 @@ export async function criarLancamento(
     const parcelas =
       input.tipo === "Receita" ? 1 : Math.max(1, Math.min(48, Math.floor(input.parcelas || 1)));
 
+    // Compra no cartão (0028): o vencimento de cada parcela sai do fechamento e do vencimento do cartão, nunca do
+    // formulário. Quem confere se o cartão serve ao responsável é o gatilho do banco.
+    const cartaoId = opcional(formData, "cartaoId");
+    let vencimentos: string[] | null = null;
+    if (cartaoId) {
+      if (!ehUuid(cartaoId)) return falha("Cartão inválido.");
+      if (input.tipo !== "Despesa") return falha("Cartão de crédito é só para gasto.");
+      const [{ data: cartao }, { data: forma }] = await Promise.all([
+        supabase
+          .from("cartoes")
+          .select("dia_fechamento, dia_vencimento")
+          .eq("id", cartaoId)
+          .eq("household_id", ctx.householdId)
+          .maybeSingle<{ dia_fechamento: number; dia_vencimento: number }>(),
+        supabase
+          .from("formas_pagamento")
+          .select("nome")
+          .eq("id", input.formaPagamentoId)
+          .eq("household_id", ctx.householdId)
+          .maybeSingle<{ nome: string }>(),
+      ]);
+      if (!cartao) return falha("Cartão inválido.");
+      if (!forma?.nome.toLowerCase().includes("crédito")) return falha("Cartão só com a forma de pagamento Crédito.");
+      // A pessoa escolhe a fatura entre as três que a tela oferece (a do fechamento no meio); qualquer outro valor
+      // vira a do fechamento. A 1ª parcela cai nela e as demais nas faturas seguintes.
+      const possiveis = faturasPossiveis(input.data, cartao.dia_fechamento, cartao.dia_vencimento);
+      const pedida = texto(formData, "fatura");
+      vencimentos = vencimentosDasParcelas(
+        possiveis.includes(pedida) ? pedida : possiveis[1],
+        parcelas,
+        cartao.dia_vencimento,
+      );
+    }
+
     const base = {
       household_id: ctx.householdId,
       descricao: input.descricao,
@@ -130,8 +165,9 @@ export async function criarLancamento(
       // Só quando há projeto: sem ele o insert não depende da coluna (0004).
       ...(projetoId ? { projeto_id: projetoId } : {}),
       // Idem: sem conta escolhida o insert não depende da coluna (0008). Quem confere se a conta
-      // serve ao responsável é o trigger do banco.
-      ...(contaId ? { conta_id: contaId } : {}),
+      // serve ao responsável é o trigger do banco. Compra no cartão não tem conta: ela entra ao pagar a fatura.
+      ...(contaId && !cartaoId ? { conta_id: contaId } : {}),
+      ...(cartaoId ? { cartao_id: cartaoId } : {}),
     };
 
     let primeiraData = input.data;
@@ -140,8 +176,9 @@ export async function criarLancamento(
         ...base,
         data: input.data,
         valor: input.valor,
-        data_pagamento: input.dataPagamento || input.data,
-        status_pagamento: input.statusPagamento,
+        // No cartão, a compra fica a pagar até a fatura ser paga.
+        data_pagamento: vencimentos?.[0] ?? (input.dataPagamento || input.data),
+        status_pagamento: vencimentos ? "A Pagar" : input.statusPagamento,
       });
       if (error) return falha(msgErro(error, "Não foi possível salvar o lançamento."));
     } else {
@@ -150,11 +187,11 @@ export async function criarLancamento(
         ? new Date(`${input.dataPagamento}T12:00:00`)
         : undefined;
       const grupo = crypto.randomUUID();
-      const rows = gerarParcelas(input.valor, parcelas, dataCompra, dataPagamentoBase).map((p) => ({
+      const rows = gerarParcelas(input.valor, parcelas, dataCompra, dataPagamentoBase).map((p, i) => ({
         ...base,
         data: p.data,
         valor: p.valor,
-        data_pagamento: p.dataPagamento,
+        data_pagamento: vencimentos?.[i] ?? p.dataPagamento,
         status_pagamento: "A Pagar" as StatusPagamento,
         parcela_grupo_id: grupo,
         parcela_num: p.parcelaNum,
@@ -195,6 +232,8 @@ export async function editarLancamento(
     if (!pagador.ok) return falha(pagador.erro);
     const contaId = opcional(formData, "contaId");
     if (contaId && !ehUuid(contaId)) return falha("Conta inválida.");
+    const cartaoId = opcional(formData, "cartaoId");
+    if (cartaoId && !ehUuid(cartaoId)) return falha("Cartão inválido.");
 
     const { data: existente } = await supabase
       .from("lancamentos")
@@ -228,6 +267,8 @@ export async function editarLancamento(
         ...(formData.has("projetoId") ? { projeto_id: opcional(formData, "projetoId") } : {}),
         // Mesma regra para a conta (0008): ausente = não mexe; presente e vazio = tira da conta.
         ...(formData.has("contaId") ? { conta_id: contaId } : {}),
+        // E para o cartão (0028): o formulário só manda o campo quando a família tem cartão; o gatilho confere o escopo.
+        ...(formData.has("cartaoId") ? { cartao_id: cartaoId } : {}),
       })
       .eq("id", id)
       .eq("household_id", ctx.householdId);

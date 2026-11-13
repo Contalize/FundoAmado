@@ -27,6 +27,7 @@ export interface ResultadoLancamentoRapido extends ActionResult {
 export async function lancarGastoRapidoTextoLivre(
   entradaBruta: string,
   tipoBruto: TipoLancamento = "Despesa",
+  escopoBruto: "casal" | "meu" = "meu",
 ): Promise<ResultadoLancamentoRapido> {
   const tipo: TipoLancamento = tipoBruto === "Receita" ? "Receita" : "Despesa";
   const ctx = await getHouseholdContext();
@@ -96,8 +97,10 @@ export async function lancarGastoRapidoTextoLivre(
     listaFormas[0].id;
 
   const hoje = hojeSP();
-  // Despesa em casal nasce dividida 50/50, paga por quem lançou; receita nasce de quem lançou (como no formulário).
-  const emCasal = tipo === "Despesa" && ctx.members.length > 1;
+  // Despesa: a pessoa escolhe no modal se é da casa (dividida 50/50, paga por quem lançou) ou só dela (o RLS esconde
+  // do parceiro). Receita, e qualquer lançamento de quem está sozinho na família, é sempre de quem lançou: "casal" sem
+  // a outra pessoa deixaria à vista dela, quando entrar, o que foi lançado como pessoal. Valor desconhecido = privado.
+  const emCasal = tipo === "Despesa" && ctx.members.length > 1 && escopoBruto === "casal";
 
   const { data: inserido, error } = await supabase
     .from("lancamentos")

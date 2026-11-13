@@ -1,5 +1,55 @@
 import { describe, expect, it } from "vitest";
-import { ehGrupoCategoria, formaEhCredito, nomeDeCadastro } from "./cadastros";
+import {
+  ehGrupoCategoria,
+  formaEhCredito,
+  grupoDaNova,
+  nomeComPrefixo,
+  nomeCurto,
+  nomeDeCadastro,
+  porCategoria,
+  prefixoDaCategoria,
+  prefixoDe,
+} from "./cadastros";
+
+describe("subcategoria", () => {
+  it("nome curto tira o prefixo da categoria", () => {
+    expect(nomeCurto("Moradia - Água")).toBe("Água");
+    expect(nomeCurto("Pets")).toBe("Pets");
+  });
+
+  it("criar dentro de uma categoria põe o prefixo uma vez só", () => {
+    expect(nomeComPrefixo(" Jardim ", prefixoDaCategoria("Moradia"))).toBe("Moradia - Jardim");
+    expect(nomeComPrefixo("Moradia - Jardim", prefixoDaCategoria("Moradia"))).toBe("Moradia - Jardim");
+    expect(nomeComPrefixo("Jardim", "")).toBe("Jardim");
+  });
+
+  it("renomear mantém a subcategoria na categoria", () => {
+    expect(nomeComPrefixo("Água e esgoto", prefixoDe("Moradia - Água"))).toBe("Moradia - Água e esgoto");
+    expect(nomeComPrefixo("Bichos", prefixoDe("Pets"))).toBe("Bichos");
+  });
+
+  it("recusa vazio e o que passa de 60 letras com o prefixo", () => {
+    expect(nomeComPrefixo("  ", "Moradia - ")).toBeNull();
+    expect(nomeComPrefixo("a".repeat(55), "Moradia - ")).toBeNull();
+  });
+
+  it("agrupa por categoria em ordem alfabética, subcategorias pelo nome curto", () => {
+    const grupos = porCategoria([
+      { nome: "Moradia - Luz", nivel2: "Moradia" },
+      { nome: "Alimentação - Restaurante", nivel2: "Alimentação" },
+      { nome: "Moradia - Água", nivel2: "Moradia" },
+    ]);
+    expect(grupos.map((g) => g.categoria)).toEqual(["Alimentação", "Moradia"]);
+    expect(grupos[1].itens.map((c) => c.nome)).toEqual(["Moradia - Água", "Moradia - Luz"]);
+  });
+
+  it("tipo da criada no lançamento: segue investimento, senão receita ou despesa variável", () => {
+    expect(grupoDaNova("Despesa", "Investimento")).toBe("Investimento");
+    expect(grupoDaNova("Despesa", "Despesa Fixa")).toBe("Despesa Variável");
+    expect(grupoDaNova("Despesa")).toBe("Despesa Variável");
+    expect(grupoDaNova("Receita")).toBe("Receita");
+  });
+});
 
 describe("nomeDeCadastro", () => {
   it("apara e junta espaços repetidos", () => {

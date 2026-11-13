@@ -5,20 +5,28 @@ import {
   CalendarClock,
   CalendarRange,
   Check,
+  CreditCard,
   FolderKanban,
   Landmark,
   ListChecks,
   PiggyBank,
   Repeat,
   Scale,
+  TriangleAlert,
   ShoppingCart,
-  UserPlus,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
-import { carregarContas, historicoDosFixos, todasAsLinhas, unwrap } from "@/lib/consulta";
+import {
+  carregarContas,
+  diasNoVermelhoPorConta,
+  faturasAteData,
+  historicoDosFixos,
+  todasAsLinhas,
+  unwrap,
+} from "@/lib/consulta";
 import { mesesDaSerie, serieMensal } from "@/lib/analises";
-import { nomeDoTipoConta, somarSaldos } from "@/lib/contas";
+import { chequeEspecial, nomeDoTipoConta, somarSaldos } from "@/lib/contas";
 import { rangeDoMes, periodoAtual, hojeSP, somarDias, mesDaUrl, anoDaUrl } from "@/lib/periodo";
 import {
   compararMes,
@@ -37,7 +45,7 @@ import { parcelaTexto } from "@/lib/lancamentos";
 import { separarPendencias } from "@/lib/vencimentos";
 import { aporteSugerido, textoAporte } from "@/lib/metas";
 import { estadoDoConvite } from "@/lib/convites";
-import { gastoAteODia, textoComparativo } from "@/lib/inicio";
+import { diasSemLancar, gastoAteODia, passosConfiguracao, textoComparativo } from "@/lib/inicio";
 import { MonthSelector } from "@/components/MonthSelector";
 import { PageHead } from "@/components/PageHead";
 import { GraficoMeses } from "@/components/GraficoMeses";
@@ -114,7 +122,7 @@ export default async function DashboardPage({
   const [
     lista,
     resCategorias,
-    vencimentos,
+    vencimentosTodos,
     resProjetosAtivos,
     gastoProjetos,
     resTarefasSemana,
@@ -130,6 +138,7 @@ export default async function DashboardPage({
     linhasDaSerie,
     resRecentes,
     resPartes,
+    faturasProximas,
   ] = await Promise.all([
     // Em páginas (aqui e nas duas consultas de lançamentos abaixo): o banco corta em ~1000 linhas sem avisar, e
     // somar só parte do mês seria mentir. O `id` desempata linhas com a mesma data entre uma página e outra.
@@ -294,7 +303,14 @@ export default async function DashboardPage({
       .select("id, parte_pct")
       .eq("household_id", ctx.householdId)
       .returns<{ id: string; parte_pct: number | null }[]>(),
+    // Faturas de cartão até 7 dias (0028): auxiliar, antes dela volta vazio.
+    faturasAteData(supabase, ctx.householdId, em7Dias),
   ]);
+  // Compra no cartão sai da lista item a item: no Início ela aparece dentro da linha da fatura.
+  const vencimentos = vencimentosTodos.filter((l) => !faturasProximas.idsDeCartao.has(l.id));
+  const faturasEmDia = faturasProximas.faturas.filter((f) => f.vencimento >= hoje);
+  const faturasAtrasadas = faturasProximas.faturas.filter((f) => f.vencimento < hoje);
+  const somaFaturas = (fs: { total: number }[]) => fs.reduce((s, f) => s + Math.round(f.total * 100), 0) / 100;
 
   const categoriaPorId = new Map(unwrap(resCategorias).map((c) => [c.id, c]));
 
@@ -334,7 +350,7 @@ export default async function DashboardPage({
     if (l.projeto_id) gastoPorProjeto.set(l.projeto_id, (gastoPorProjeto.get(l.projeto_id) ?? 0) + l.valor);
   }
 
-  const vencimentosTotal = vencimentos.reduce((s, l) => s + l.valor, 0);
+  const vencimentosTotal = vencimentos.reduce((s, l) => s + l.valor, 0) + somaFaturas(faturasProximas.faturas);
   // Fixos que se lançam sozinhos: ligado quando existe a tabela de pulados (0011). "Novo" = lançado de um
   // fixo nos últimos 7 dias.
   // Qualquer falha na leitura desliga o recurso nesta tela (o servidor já se comporta assim): uma tabela
@@ -435,7 +451,10 @@ export default async function DashboardPage({
   // "Vence em 7 dias" mostra o que ainda vai vencer e, à parte, o atraso (de qualquer mês).
   const { atrasadas } = separarPendencias(vencimentos, aPagarItems, hoje);
   const proximas = vencimentos.filter((l) => (l.data_pagamento ?? hoje) >= hoje);
-  const proximasTotal = proximas.reduce((s, l) => s + l.valor, 0);
+  const proximasTotal = proximas.reduce((s, l) => s + l.valor, 0) + somaFaturas(faturasEmDia);
+  const qtdProximas = proximas.length + faturasEmDia.length;
+  const atrasoQtd = atrasadas.qtd + faturasAtrasadas.length;
+  const atrasoTotal = atrasadas.total + somaFaturas(faturasAtrasadas);
   const ate7Dias = fmtDataBR(em7Dias).slice(0, 5);
   const nomeMes = MONTH_NAMES[mes - 1].toLowerCase();
   // Gasto: no mês em andamento, só até hoje, para comparar com o mesmo trecho do mês anterior (o que já está
@@ -466,6 +485,21 @@ export default async function DashboardPage({
       l.projeto_id ? projetoPorId.get(l.projeto_id)?.nome : undefined,
     ].filter(Boolean);
   const contasAtivas = resContas.contas.filter((c) => !c.arquivada);
+  // Cheque especial (0028): conta corrente no vermelho vira aviso, com os dias sem juros que sobram no mês.
+  const noVermelho = contasAtivas.filter((c) => c.tipo === "corrente" && c.saldo < 0);
+  const diasNoVermelho = await diasNoVermelhoPorConta(supabase, ctx.householdId, noVermelho, hoje);
+  const avisosCheque = noVermelho.map((c) => ({
+    conta: c,
+    dias: diasNoVermelho.get(c.id),
+    cheque: chequeEspecial(
+      {
+        saldo: c.saldo,
+        limite_cheque_especial: c.limite_cheque_especial == null ? null : Number(c.limite_cheque_especial),
+        dias_sem_juros: c.dias_sem_juros ?? null,
+      },
+      diasNoVermelho.get(c.id) ?? 0,
+    ),
+  }));
   // Atalho para a Divisão da casa: com 2+ pessoas e alguma despesa do casal paga no mês que já diz quem pagou
   // (antes da 0020 o campo pago_por nem vem e o card não aparece).
   const temDivisao =
@@ -475,6 +509,15 @@ export default async function DashboardPage({
   // Convite só com vaga na família (households.max_members) e sem um convite ainda aberto.
   const temVaga = ctx.members.length < ctx.maxMembers;
   const temConvitePendente = unwrap(resConvites).some((c) => estadoDoConvite(c) === "pendente");
+  const semLancarHaDias = emCurso ? diasSemLancar(recentes[0]?.data, hoje) : null;
+  const checklistInicio = passosConfiguracao({
+    semRenda,
+    contasDisponiveis: resContas.disponivel,
+    temContas: contasAtivas.length > 0,
+    temSegundoMembro: ctx.members.length > 1,
+    temVaga,
+    temConvitePendente,
+  });
 
   return (
     <>
@@ -496,16 +539,19 @@ export default async function DashboardPage({
             </span>
           </Indicador>
 
-          <Indicador rotulo="Vence em 7 dias" href={vencimentos.length > 0 ? "#vence" : undefined}>
+          <Indicador
+            rotulo="Vence em 7 dias"
+            href={vencimentos.length > 0 || faturasProximas.faturas.length > 0 ? "#vence" : undefined}
+          >
             <span className="inicio-ind-valor">{fmtBRL(proximasTotal)}</span>
             <span className="inicio-ind-sub">
-              {proximas.length === 0
+              {qtdProximas === 0
                 ? `nada vence até ${ate7Dias}`
-                : `${proximas.length} ${proximas.length === 1 ? "conta" : "contas"} até ${ate7Dias}`}
+                : `${qtdProximas} ${qtdProximas === 1 ? "conta" : "contas"} até ${ate7Dias}`}
             </span>
-            {atrasadas.qtd > 0 && (
+            {atrasoQtd > 0 && (
               <span className="inicio-ind-sub forte">
-                mais {fmtBRL(atrasadas.total)} em atraso ({atrasadas.qtd})
+                mais {fmtBRL(atrasoTotal)} em atraso ({atrasoQtd})
               </span>
             )}
           </Indicador>
@@ -636,6 +682,16 @@ export default async function DashboardPage({
 
           <div className="card inicio-recentes">
             <div className="card-title">Últimos lançamentos</div>
+            {semLancarHaDias !== null && recentes[0] && (
+              // Linha discreta como a das contas e do convite: um lembrete, não um alerta (.aviso é o toast escuro).
+              <p className="inicio-discreto" style={{ flexWrap: "wrap", columnGap: 14, rowGap: 0, margin: "-4px 0 4px" }}>
+                <span style={{ flexBasis: "100%" }}>
+                  Faz {semLancarHaDias} dias que você não lança (o último foi em {fmtDataBR(recentes[0].data)}).
+                </span>
+                <Link href="/lancamentos/novo">+ Adicionar gasto</Link>
+                <Link href={`/lancamentos/importar?mes=${mes}&ano=${ano}`}>Importar extrato</Link>
+              </p>
+            )}
             {recentes.length === 0 ? (
               <p className="list-meta">Nenhum lançamento ainda. O primeiro sai pelo botão Lançar.</p>
             ) : (
@@ -750,13 +806,55 @@ export default async function DashboardPage({
               </p>
             ))}
 
-            {vencimentos.length > 0 && (
+            {avisosCheque.map(({ conta, dias, cheque }) =>
+              cheque ? (
+                <p key={conta.id} className="inicio-discreto">
+                  <TriangleAlert size={16} aria-hidden />
+                  <Link href="/conta/contas">
+                    {conta.nome} no vermelho: usando {fmtBRL(cheque.usado)} do cheque especial
+                    {cheque.livre !== null && (cheque.livre >= 0 ? ` (sobram ${fmtBRL(cheque.livre)})` : " (passou do limite)")}
+                    {cheque.diasRestantes === null
+                      ? dias !== undefined
+                        ? ` · ${dias} ${dias === 1 ? "dia" : "dias"} no vermelho este mês`
+                        : ""
+                      : cheque.diasRestantes > 0
+                        ? ` · ${cheque.diasRestantes} ${cheque.diasRestantes === 1 ? "dia" : "dias"} sem juros sobrando este mês`
+                        : " · os dias sem juros do mês acabaram: já corre juros"}
+                  </Link>
+                </p>
+              ) : null,
+            )}
+
+            {(vencimentos.length > 0 || faturasProximas.faturas.length > 0) && (
               <div className="card inicio-vence" id="vence">
                 <div className="card-title">
                   <CalendarClock size={18} aria-hidden />
                   Vencimentos
                   <span className="card-title-extra">{fmtBRL(vencimentosTotal)}</span>
                 </div>
+                {/* Fatura de cartão: uma linha por cartão e vencimento; paga-se a fatura inteira na tela de cartões. */}
+                {faturasProximas.faturas.map((f) => {
+                  const atrasada = f.vencimento < hoje;
+                  return (
+                    <div key={`${f.cartaoId}-${f.vencimento}`} className="list-row venc">
+                      <div className="list-main">
+                        <div className="list-title">
+                          <CreditCard size={14} aria-hidden /> Fatura {f.cartao}
+                        </div>
+                        <div className="list-meta">
+                          {atrasada && <span className="tag-atrasada">Atrasada</span>}
+                          {f.vencimento === hoje ? "Hoje" : fmtDataBR(f.vencimento)}
+                        </div>
+                      </div>
+                      <div className="list-side">
+                        <span className={`list-amount${atrasada ? " atrasada" : ""}`}>{fmtBRL(f.total)}</span>
+                        <Link href="/cartoes" className="row-action-btn pago">
+                          Pagar fatura
+                        </Link>
+                      </div>
+                    </div>
+                  );
+                })}
                 {vencimentos.slice(0, VENCIMENTOS_VISIVEIS).map(linhaVencimento)}
                 {/* As mais antigas já aparecem primeiro; o resto fica recolhido para o cartão não virar tela inteira. */}
                 {vencimentos.length > VENCIMENTOS_VISIVEIS && (
@@ -933,21 +1031,42 @@ export default async function DashboardPage({
             )}
           </div>
 
-          {/* Configuração que falta fica discreta, no fim: não ocupa o espaço de quem já usa o app. */}
-          <div className="inicio-rodape">
-            {resContas.disponivel && contasAtivas.length === 0 && (
-              <p className="inicio-discreto">
-                <Landmark size={16} aria-hidden />
-                <Link href="/conta/contas">Cadastre suas contas para ver os saldos</Link>
-              </p>
-            )}
-            {temVaga && !temConvitePendente && (
-              <p className="inicio-discreto">
-                <UserPlus size={16} aria-hidden />
-                <Link href="/convites">Convidar alguém para a família</Link>
-              </p>
-            )}
-          </div>
+          {/* Checklist de configuração com progresso dotado (1 de N já feito ao criar a família). Some sozinho quando
+              renda, contas e convite já estão resolvidos. */}
+          {!checklistInicio.completo && (
+            <div className="card inicio-checklist">
+              <div className="card-title">
+                <ListChecks size={18} aria-hidden />
+                Primeiros passos
+                <span className="card-title-extra">
+                  {checklistInicio.feitos} de {checklistInicio.total} feitos
+                </span>
+              </div>
+              <Progresso pct={(checklistInicio.feitos / checklistInicio.total) * 100} />
+              <div style={{ marginTop: 10 }}>
+                {checklistInicio.passos.map((p) => (
+                  <div key={p.id} className="list-row">
+                    <span className="list-main" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <Check
+                        size={16}
+                        aria-hidden
+                        style={{ color: p.feito ? "var(--casal)" : "var(--ink-3)", opacity: p.feito ? 1 : 0.35 }}
+                      />
+                      {p.feito || !p.href ? (
+                        <span className="list-meta" style={{ textDecoration: p.feito ? "line-through" : undefined }}>
+                          {p.rotulo}
+                        </span>
+                      ) : (
+                        <Link href={p.href} className="list-title" style={{ color: "var(--teal-dk)" }}>
+                          {p.rotulo}
+                        </Link>
+                      )}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </>

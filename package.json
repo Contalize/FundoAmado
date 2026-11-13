@@ -3,6 +3,7 @@
   "version": "3.1.0",
   "description": "ERP Financeiro — Afonso & Mariana",
   "scripts": {
+    "dev": "npm --prefix web run dev",
     "lint": "eslint *.gs",
     "format": "prettier --write *.gs *.html",
     "test": "jest",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, useTransition, type FormEvent } from "react";
+import { Suspense, use, useId, useRef, useState, useTransition, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeftRight, Barcode, Plus, QrCode, Receipt, ShoppingCart, SlidersHorizontal, TrendingUp, Upload, X, Zap } from "lucide-react";
@@ -14,7 +14,31 @@ import { avisar } from "@/lib/avisos";
 import { chamarAction } from "@/lib/chamar-action";
 import { fmtBRL } from "@/lib/format";
 
-export function FabAcoesRapidas() {
+// "Casal / Só eu" só existe com mais de uma pessoa na família: sozinho, todo lançamento é de quem lançou (a action
+// garante). A promessa vem do layout sem segurar o menu; só este trecho espera por ela.
+function EscolhaDeEscopo({
+  emFamilia,
+  escopo,
+  setEscopo,
+}: {
+  emFamilia: Promise<boolean>;
+  escopo: "casal" | "meu";
+  setEscopo: (e: "casal" | "meu") => void;
+}) {
+  if (!use(emFamilia)) return null;
+  return (
+    <div className="chips" role="group" aria-label="Visibilidade do lançamento" style={{ marginTop: 8 }}>
+      <button type="button" className="chip" aria-pressed={escopo === "casal"} onClick={() => setEscopo("casal")}>
+        Casal (dividido)
+      </button>
+      <button type="button" className="chip" aria-pressed={escopo === "meu"} onClick={() => setEscopo("meu")}>
+        Só eu (privado)
+      </button>
+    </div>
+  );
+}
+
+export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) {
   const ref = useRef<HTMLDialogElement>(null);
   const idBase = useId();
   const router = useRouter();
@@ -25,10 +49,12 @@ export function FabAcoesRapidas() {
   const [cupomTexto, setCupomTexto] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [modo, setModo] = useState<"gasto" | "receita" | "item" | "cupom">("gasto");
+  const [escopo, setEscopo] = useState<"casal" | "meu">("casal");
 
   function abrir() {
     setErro(null);
     setModo("gasto");
+    setEscopo("casal");
     ref.current?.showModal();
   }
 
@@ -44,7 +70,12 @@ export function FabAcoesRapidas() {
     setErro(null);
 
     startTransition(async () => {
-      const r = await chamarAction(() => lancarGastoRapidoTextoLivre(texto, modo === "receita" ? "Receita" : "Despesa"));
+      // Sem a escolha na tela (sozinho, ou a promessa ficou de antes de a outra pessoa entrar), vai como privado:
+      // ninguém grava "casal" sem ter visto os botões.
+      const escolhaVisivel = await emFamilia;
+      const r = await chamarAction(() =>
+        lancarGastoRapidoTextoLivre(texto, modo === "receita" ? "Receita" : "Despesa", escolhaVisivel ? escopo : "meu"),
+      );
       if (r.error) {
         setErro(r.error);
       } else {
@@ -171,10 +202,11 @@ export function FabAcoesRapidas() {
           <label className="form-label" htmlFor={`${idBase}-gasto`}>
             {modo === "receita" ? "Receita: descrição e valor" : "Gasto: descrição, valor e, se quiser, a forma de pagamento"}
           </label>
-          <div style={{ display: "flex", gap: 6 }}>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             <input
               id={`${idBase}-gasto`}
               className="form-control"
+              style={{ flex: "1 1 180px", minWidth: 0 }}
               value={gastoTexto}
               onChange={(e) => setGastoTexto(e.target.value)}
               placeholder={modo === "receita" ? "Ex.: Salário 5000" : "Ex.: Padaria 45,90 pix"}
@@ -185,10 +217,21 @@ export function FabAcoesRapidas() {
               onTranscricao={(falado) => setGastoTexto((atual) => (atual.trim() ? `${atual.trim()} ${falado}` : falado))}
               rotulo="Falar lançamento rápido"
             />
-            <button type="submit" className="btn-submit" disabled={pending} style={{ width: "auto", padding: "0 14px" }}>
-              {modo === "receita" ? "Lançar receita" : "Lançar gasto"}
+            <button
+              type="submit"
+              className="btn-submit"
+              disabled={pending}
+              style={{ width: "auto", padding: "0 14px", whiteSpace: "nowrap", flexShrink: 0 }}
+            >
+              {modo === "receita" ? "Adicionar receita" : "Adicionar gasto"}
             </button>
           </div>
+          {/* Receita é sempre de quem lançou: a escolha é só para gasto. */}
+          {modo === "gasto" && (
+            <Suspense fallback={null}>
+              <EscolhaDeEscopo emFamilia={emFamilia} escopo={escopo} setEscopo={setEscopo} />
+            </Suspense>
+          )}
         </form>
         )}
 

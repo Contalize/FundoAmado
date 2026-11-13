@@ -218,9 +218,12 @@ export function analisar(lancamentos: LinhaAnalise[], mes: number, ano: number, 
     atual: { despesa: atual.despesa, receita: atual.receita },
     anterior: { despesa: anterior.despesa, receita: anterior.receita },
     comparavel,
-    // Sem gasto no período anterior não existe "x% a mais": a tela simplesmente não mostra a variação.
+    // Sem gasto no período anterior não existe "x% a mais". Sem gasto no atual, o "100% a menos" seria falta de
+    // lançamento, não economia. Nos dois casos a tela não mostra variação.
     variacaoDespesaPct:
-      comparavel.anterior > 0 ? ((comparavel.atual - comparavel.anterior) / comparavel.anterior) * 100 : null,
+      comparavel.anterior > 0 && comparavel.atual > 0
+        ? ((comparavel.atual - comparavel.anterior) / comparavel.anterior) * 100
+        : null,
     porCategoria,
     maiores: [...doMes].sort((a, b) => b.valor - a.valor).slice(0, 5),
   };
@@ -318,9 +321,11 @@ export function historicoTresBaldesAnual(
 
   const totalReceitaAno = resultadoMeses.reduce((acc, m) => somar(acc, m.receita), 0);
   const totalDespesasAno = resultadoMeses.reduce((acc, m) => somar(acc, m.totalDespesas), 0);
-  const totalPoupadoAno = somar(totalReceitaAno, -totalDespesasAno);
 
+  // Poupança líquida só existe nos meses em que a receita foi lançada: subtrair despesas de meses sem receita
+  // lançada inventa um prejuízo que não aconteceu.
   const mesesComReceita = resultadoMeses.filter((m) => m.receita > 0);
+  const totalPoupadoAno = mesesComReceita.reduce((acc, m) => somar(acc, m.sobra), 0);
   const mediaTaxaPoupanca =
     mesesComReceita.length > 0
       ? Math.round(

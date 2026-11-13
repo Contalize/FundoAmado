@@ -7,6 +7,7 @@ import { avisar } from "@/lib/avisos";
 import { chamarAction } from "@/lib/chamar-action";
 import { separarItens, type ItemAcabando, type ItemDeHistorico } from "@/lib/compras";
 import { BarcodeScannerModal } from "./BarcodeScannerModal";
+import { ProdutoBipado, type Bipado } from "./ProdutoBipado";
 import { BotaoMicrofone } from "@/components/BotaoMicrofone";
 
 interface Props {
@@ -22,17 +23,17 @@ export function AdicionarItem({ listaId, acabando, frequentes, recolherSugestoes
   const [erro, setErro] = useState<string | null>(null);
   const [adicionados, setAdicionados] = useState<string[]>([]);
   const [scannerAberto, setScannerAberto] = useState(false);
-  const [eanBipado, setEanBipado] = useState("");
+  const [bipado, setBipado] = useState<Bipado | null>(null);
   const [enviando, marcarEnviando] = useOptimistic<string[], string[]>([], (atual, nomes) => [...atual, ...nomes]);
   const [, startTransition] = useTransition();
   const campo = useRef<HTMLInputElement>(null);
 
-  function enviarNatural(entrada: string, ean?: string) {
+  function enviarNatural(entrada: string) {
     const partes = separarItens(entrada);
     if (partes.length === 0) return;
     startTransition(async () => {
       marcarEnviando(partes);
-      const r = await chamarAction(() => adicionarItemNatural(listaId, entrada, ean));
+      const r = await chamarAction(() => adicionarItemNatural(listaId, entrada));
       setErro(r.error);
       if (!r.error && "ids" in r && r.ids && r.ids.length > 0) {
         const idsCriados = r.ids;
@@ -54,9 +55,8 @@ export function AdicionarItem({ listaId, acabando, frequentes, recolherSugestoes
     const form = e.currentTarget;
     const texto = String(new FormData(form).get("nome") ?? "").trim();
     if (separarItens(texto).length === 0) return;
-    enviarNatural(texto, eanBipado || undefined);
+    enviarNatural(texto);
     form.reset();
-    setEanBipado("");
     campo.current?.focus();
   }
 
@@ -131,7 +131,7 @@ export function AdicionarItem({ listaId, acabando, frequentes, recolherSugestoes
           />
           <BotaoMicrofone
             rotulo="Falar item para a lista (ex.: 2 leites 5,90)"
-            onTranscricao={(falado) => enviarNatural(falado, eanBipado || undefined)}
+            onTranscricao={(falado) => enviarNatural(falado)}
           />
           <button
             type="button"
@@ -152,19 +152,20 @@ export function AdicionarItem({ listaId, acabando, frequentes, recolherSugestoes
       <BarcodeScannerModal
         aberto={scannerAberto}
         onFechar={() => setScannerAberto(false)}
-        onProduto={({ ean, produto }) => {
+        onProduto={(resultado) => {
           setScannerAberto(false);
-          if (produto) {
-            const nomeCompleto = [produto.nome, produto.marca].filter(Boolean).join(" - ").slice(0, 80);
-            const entrada = produto.unidade ? `${produto.unidade} ${nomeCompleto}` : nomeCompleto;
-            enviarNatural(entrada, ean);
-          } else {
-            setEanBipado(ean);
-            setErro(`Código ${ean} novo. Digite o nome e preço (ex.: Biscoito 4,90) para salvar no catálogo.`);
-            campo.current?.focus();
-          }
+          setBipado(resultado);
         }}
       />
+      {bipado && (
+        <ProdutoBipado
+          key={bipado.ean}
+          listaId={listaId}
+          bipado={bipado}
+          onFechar={() => setBipado(null)}
+          onProximo={() => setScannerAberto(true)}
+        />
+      )}
 
       {enviando.length > 0 && <p className="list-meta">Adicionando {enviando.join(", ")}…</p>}
 

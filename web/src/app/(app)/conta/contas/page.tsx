@@ -3,20 +3,63 @@ import Link from "next/link";
 import { ArrowLeftRight, ChevronLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
-import { carregarContas } from "@/lib/consulta";
+import { carregarCartoes, carregarContas } from "@/lib/consulta";
 import { TIPOS_CONTA, nomeDoTipoConta, somarSaldos } from "@/lib/contas";
 import { fmtBRL } from "@/lib/format";
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
 import { PageHead } from "@/components/PageHead";
+import type { Conta } from "@/lib/supabase/types";
 import { arquivarConta, criarConta, editarConta, excluirConta } from "../contas-actions";
 
 export const metadata: Metadata = { title: "Contas e saldos" };
 
+// Cheque especial (0028), opcional e só para conta corrente: o Início avisa quando a conta fica negativa.
+function CamposChequeEspecial({ prefixo, conta }: { prefixo: string; conta?: Conta }) {
+  return (
+    <div style={{ display: "flex", gap: 10 }}>
+      <div className="form-group" style={{ flex: 1 }}>
+        <label className="form-label" htmlFor={`cheque-${prefixo}`}>
+          Cheque especial (R$) <span>(opcional)</span>
+        </label>
+        <input
+          id={`cheque-${prefixo}`}
+          name="limiteCheque"
+          type="number"
+          step="0.01"
+          min="0.01"
+          inputMode="decimal"
+          defaultValue={conta?.limite_cheque_especial ?? ""}
+          className="form-control"
+        />
+      </div>
+      <div className="form-group" style={{ flex: 1 }}>
+        <label className="form-label" htmlFor={`dias-${prefixo}`}>
+          Dias sem juros/mês <span>(opcional)</span>
+        </label>
+        <input
+          id={`dias-${prefixo}`}
+          name="diasSemJuros"
+          type="number"
+          min={0}
+          max={31}
+          inputMode="numeric"
+          defaultValue={conta?.dias_sem_juros ?? ""}
+          className="form-control"
+        />
+      </div>
+    </div>
+  );
+}
+
 export default async function ContasPage() {
   const ctx = await exigirHousehold();
   const supabase = await createClient();
-  const { disponivel, contas } = await carregarContas(supabase, ctx.householdId);
+  const [{ disponivel, contas }, { disponivel: comCheque }] = await Promise.all([
+    carregarContas(supabase, ctx.householdId),
+    // A 0028 traz cartões e o cheque especial juntos: sem ela, os campos do cheque especial não aparecem.
+    carregarCartoes(supabase, ctx.householdId),
+  ]);
 
   const ativas = contas.filter((c) => !c.arquivada);
   const arquivadas = contas.filter((c) => c.arquivada);
@@ -100,6 +143,7 @@ export default async function ContasPage() {
                 />
                 <p className="form-hint">O que a conta tem agora. Os lançamentos pagos e as transferências somam a partir daí.</p>
               </div>
+              {comCheque && <CamposChequeEspecial prefixo="nova" />}
               <button type="submit" className="btn-submit">
                 Criar conta
               </button>
@@ -123,6 +167,13 @@ export default async function ContasPage() {
                 </div>
                 <span className={`list-amount${c.saldo < 0 ? " atrasada" : ""}`}>{fmtBRL(c.saldo)}</span>
               </div>
+              {c.tipo === "corrente" && (c.limite_cheque_especial || c.saldo < 0) && (
+                <p className="list-meta" style={{ marginTop: 4 }}>
+                  {c.saldo < 0 ? `No cheque especial: usando ${fmtBRL(-c.saldo)}` : "Cheque especial"}
+                  {c.limite_cheque_especial ? ` · limite ${fmtBRL(Number(c.limite_cheque_especial))}` : ""}
+                  {c.dias_sem_juros != null ? ` · ${c.dias_sem_juros} dias sem juros por mês` : ""}
+                </p>
+              )}
               <details>
                 <summary style={{ fontSize: 13, cursor: "pointer", marginTop: 8 }}>Editar</summary>
                 <ActionForm action={editarConta.bind(null, c.id)} style={{ marginTop: 12 }}>
@@ -151,6 +202,7 @@ export default async function ContasPage() {
                       Só mude se o banco mostrar outro valor: o app acerta o saldo inicial por baixo.
                     </p>
                   </div>
+                  {comCheque && c.tipo === "corrente" && <CamposChequeEspecial prefixo={c.id} conta={c} />}
                   <button type="submit" className="btn-submit">
                     Salvar
                   </button>

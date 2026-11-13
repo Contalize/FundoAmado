@@ -1,22 +1,23 @@
 // Módulos que cada pessoa escolhe ver (decisão de 03/11/2026: pergunta no 1º acesso, vale por pessoa, muda em Mais →
 // Escolher módulos). A escolha fica nos metadados da conta (`modulos`), como o aceite dos termos: viaja no token, sem
 // consulta ao banco. Ocultar tira do menu e do Início; não apaga nada e a página continua abrindo pelo endereço.
-// Ordem fixa do menu: o 1º módulo ativo ocupa a barra do celular e os demais ficam no "Mais". Mercado vem primeiro porque
-// se usa dentro do supermercado, com uma mão, e não pode ficar escondido (decisão D1 de 06/11/2026).
+// Ordem fixa do menu, do mais importante para o menos (pedido de 13/11/2026): Planejar (orçamento e contas fixas) vem
+// primeiro na barra lateral e no "Mais". A vaga da barra do celular vai para o 1º ativo que não seja o Planejar
+// (moduloNaBarra), então o Mercado continua nela, à mão dentro do supermercado (decisão D1 de 06/11/2026).
 export const MODULOS = [
-  {
-    id: "mercado",
-    label: "Mercado",
-    href: "/compras",
-    descricao: "Lista de compras compartilhada: montem juntos e risquem no mercado.",
-    periodo: false,
-  },
   {
     id: "planejar",
     label: "Planejar",
     href: "/orcamento",
     descricao: "Orçamento do mês, contas fixas, provisões e metas.",
     periodo: true,
+  },
+  {
+    id: "mercado",
+    label: "Mercado",
+    href: "/compras",
+    descricao: "Lista de compras compartilhada: montem juntos e risquem no mercado.",
+    periodo: false,
   },
   {
     id: "projetos",

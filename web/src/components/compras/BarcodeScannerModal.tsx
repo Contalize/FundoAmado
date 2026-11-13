@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Keyboard, X } from "lucide-react";
 import { buscarProduto } from "@/app/(app)/compras/produto-actions";
-import { normalizarEan, type Produto } from "@/lib/produtos";
+import { normalizarEan, type PrecoPago, type Produto } from "@/lib/produtos";
 
 interface DetectorDeCodigo {
   detect(fonte: HTMLVideoElement): Promise<{ rawValue: string }[]>;
@@ -25,8 +25,9 @@ async function obterDetector(): Promise<DetectorCtor | null> {
 interface Props {
   aberto: boolean;
   onFechar: () => void;
-  // Chamado com o produto achado; sem produto (nao achou em nenhuma fonte) so o EAN, para cadastro manual.
-  onProduto: (resultado: { ean: string; produto: Produto | null }) => void;
+  // Chamado com o produto achado no que a familia ja tem; sem produto, so o EAN, para dar o nome na 1a vez. Junto vem
+  // o historico de precos pagos por esse codigo.
+  onProduto: (resultado: { ean: string; produto: Produto | null; historico: PrecoPago[] }) => void;
 }
 
 export function BarcodeScannerModal({ aberto, onFechar, onProduto }: Props) {
@@ -47,7 +48,7 @@ export function BarcodeScannerModal({ aberto, onFechar, onProduto }: Props) {
       startBusca(async () => {
         const r = await buscarProduto(ean);
         if ("erro" in r) setErro(r.erro);
-        else onProduto({ ean, produto: r.encontrado ? r.produto : null });
+        else onProduto({ ean, produto: r.encontrado ? r.produto : null, historico: r.historico });
         ocupado.current = false;
       });
     };

@@ -100,7 +100,7 @@ describe("ehSugerido", () => {
 });
 
 describe("gerarCronograma", () => {
-  const prazoDe = (lista: { chave: string; prazo: string }[], chave: string) =>
+  const prazoDe = (lista: { chave: string; prazo: string | null }[], chave: string) =>
     lista.find((x) => x.chave === chave)?.prazo;
 
   it("copia chave, texto e etapa de cada entrada, na ordem do modelo", () => {
@@ -120,16 +120,19 @@ describe("gerarCronograma", () => {
     expect(prazoDe(c.tarefas, "casamento.entregas")).toBe("2027-08-09"); // 60 dias depois
   });
 
-  it("prazo que cairia antes de hoje vira hoje (Ψ8), e nada fica no passado", () => {
+  it("prazo que cairia antes de hoje: etapa vai para hoje, tarefa fica sem prazo, e nada fica no passado", () => {
     const hoje = "2026-11-05";
     for (const id of IDS) {
       const c = gerarCronograma(id, "2026-12-01", hoje);
-      for (const x of [...c.etapas, ...c.tarefas]) expect(x.prazo >= hoje, x.chave).toBe(true);
+      for (const x of c.etapas) expect(x.prazo >= hoje, x.chave).toBe(true);
+      for (const x of c.tarefas) expect(x.prazo === null || x.prazo >= hoje, x.chave).toBe(true);
     }
     const c = gerarCronograma("casamento", "2026-12-01", hoje);
     expect(prazoDe(c.etapas, "casamento.12-9-meses")).toBe(hoje);
     expect(prazoDe(c.etapas, "casamento.1-mes")).toBe(hoje); // 01/11 já passou
     expect(prazoDe(c.etapas, "casamento.civil")).toBe("2026-11-16");
+    expect(prazoDe(c.tarefas, "casamento.civil-habilitacao")).toBeNull(); // 09/10 já passou
+    expect(prazoDe(c.tarefas, "casamento.entregas")).toBe("2027-01-30"); // 60 dias depois
   });
 
   it("vira o ano contando para trás", () => {
@@ -143,10 +146,16 @@ describe("gerarCronograma", () => {
     expect(prazoDe(c.etapas, "casamento.semana")).toBe(ancora);
 
     const noDia = gerarCronograma("casamento", ancora, ancora);
-    for (const x of [...MODELOS.casamento.etapas, ...MODELOS.casamento.tarefas]) {
-      const gerado = [...noDia.etapas, ...noDia.tarefas].find((g) => g.chave === x.chave)!;
+    for (const x of MODELOS.casamento.etapas) {
+      const gerado = noDia.etapas.find((g) => g.chave === x.chave)!;
       if (x.diasAntes >= 0) expect(gerado.prazo, x.chave).toBe(ancora);
       else expect(gerado.prazo > ancora, x.chave).toBe(true);
+    }
+    for (const x of MODELOS.casamento.tarefas) {
+      const gerado = noDia.tarefas.find((g) => g.chave === x.chave)!;
+      if (x.diasAntes > 0) expect(gerado.prazo, x.chave).toBeNull();
+      else if (x.diasAntes === 0) expect(gerado.prazo, x.chave).toBe(ancora);
+      else expect(gerado.prazo! > ancora, x.chave).toBe(true);
     }
   });
 });
