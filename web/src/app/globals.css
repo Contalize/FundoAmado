@@ -421,6 +421,330 @@ body {
   font-weight: 600;
 }
 
+/* Telas de entrada (login, cadastro, esqueci e nova senha; AuthCard com `titulo`): cartão mais largo, texto à
+   esquerda, título visível e rodapé em faixa. /aceitar-termos, onboarding e 404 seguem com o cartão centralizado. */
+.login-card.entrada {
+  max-width: 380px;
+  padding: 28px 24px 24px;
+  text-align: left;
+}
+.entrada-topo {
+  margin-bottom: 24px;
+}
+.logo-img--entrada {
+  width: 150px;
+  margin: 0 0 24px;
+}
+.entrada-icone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 16px;
+  border-radius: 50%;
+  background: rgba(171, 129, 124, 0.16);
+  color: var(--teal-dk);
+}
+.entrada-titulo {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.5px;
+  color: var(--ink);
+  margin: 0 0 6px;
+}
+.entrada-sub {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-3);
+  margin: 0;
+}
+.entrada-esqueci,
+.entrada-rodape a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--teal-dk);
+  font-weight: 600;
+  text-decoration: none;
+}
+.entrada-esqueci {
+  display: flex; /* margem automática só alinha à direita em bloco */
+  width: fit-content;
+  margin: 0 0 -12px auto; /* à direita, logo abaixo do campo, sem empurrar o botão */
+  font-size: 13px;
+}
+.entrada-rodape {
+  margin: 24px -24px -24px; /* faixa de ponta a ponta no pé do cartão */
+  padding: 4px 24px;
+  border-top: 1px solid var(--card-bd);
+  background: #faf8f7;
+  text-align: center;
+  font-size: 13.5px;
+  color: var(--ink-3);
+}
+.entrada-rodape a {
+  padding: 0 4px;
+}
+@media (hover: hover) {
+  .entrada-esqueci:hover,
+  .entrada-rodape a:hover {
+    text-decoration: underline;
+  }
+}
+.entrada a.btn-submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+/* ── Apresentação (página pública da raiz) ───────────────────── */
+.vitrine {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: calc(8px + var(--safe-t)) 16px calc(24px + var(--safe-b));
+}
+.vitrine-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 60px;
+}
+.vitrine-entrar {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1.5px solid var(--card-bd);
+  border-radius: 999px;
+  background: var(--card-bg);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.vitrine-hero {
+  max-width: 640px;
+  padding: 40px 0 56px;
+}
+.vitrine-kicker {
+  margin: 0 0 12px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--teal-dk);
+}
+.vitrine-hero h1 {
+  margin: 0 0 16px;
+  font-size: clamp(34px, 9vw, 52px);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -1.2px;
+  color: var(--ink);
+}
+.vitrine-lead {
+  margin: 0 0 28px;
+  font-size: 17px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.vitrine-acoes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.vitrine a.btn-submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 0;
+  text-decoration: none;
+}
+.vitrine-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 12px;
+  color: var(--teal-dk);
+  font-weight: 600;
+  text-decoration: none;
+}
+.vitrine-secao {
+  margin-bottom: 48px;
+}
+.vitrine h2 {
+  margin: 0 0 16px;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.4px;
+  color: var(--ink);
+}
+.vitrine-grade {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vitrine-item {
+  margin: 0;
+  padding: 20px;
+}
+.vitrine-item h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.vitrine-item p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.vitrine-icone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(171, 129, 124, 0.16);
+  color: var(--teal-dk);
+}
+.vitrine-nota {
+  margin: 16px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+/* Passos numerados pelo próprio <ol>: o número vira um círculo em cima do título. */
+.vitrine-passos {
+  counter-reset: passo;
+}
+.vitrine-passos li {
+  counter-increment: passo;
+}
+.vitrine-passos li::before {
+  content: counter(passo);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-bottom: 12px;
+  border-radius: 50%;
+  background: var(--teal-dk);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+}
+.vitrine-perguntas {
+  margin: 0;
+  padding: 0 20px;
+}
+.vitrine-perguntas details + details {
+  border-top: 1px solid var(--card-bd);
+}
+.vitrine-perguntas summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 14px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+  list-style: none;
+}
+.vitrine-perguntas summary::-webkit-details-marker {
+  display: none;
+}
+.vitrine-perguntas summary::after {
+  content: "+";
+  flex: none;
+  font-size: 22px;
+  font-weight: 400;
+  line-height: 1;
+  color: var(--teal-dk);
+}
+.vitrine-perguntas details[open] summary::after {
+  content: "−";
+}
+.vitrine-perguntas details p {
+  margin: 0 0 16px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.vitrine-perguntas a,
+.vitrine-rodape a {
+  color: var(--teal-dk);
+  font-weight: 600;
+}
+.vitrine-final {
+  margin: 0 0 24px;
+  padding: 32px 20px;
+  text-align: center;
+}
+.vitrine-final p {
+  margin: 0 0 20px;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+.vitrine-final .btn-submit {
+  max-width: 320px;
+  margin: 0 auto;
+}
+.vitrine-rodape {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 16px;
+  font-size: 13px;
+}
+.vitrine-rodape a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .vitrine-link:hover,
+  .vitrine-rodape a:hover {
+    text-decoration: underline;
+  }
+}
+@media (min-width: 640px) {
+  .vitrine-acoes {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+  }
+  .vitrine-acoes .btn-submit {
+    width: auto;
+    padding: 14px 32px;
+  }
+  .vitrine-grade {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .vitrine-passos {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 900px) {
+  .vitrine-hero {
+    padding: 72px 0 80px;
+  }
+  .vitrine-grade {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 /* Termos de Uso e Política de Privacidade: leitura longa, coluna estreita. */
 .legal {
   max-width: 720px;

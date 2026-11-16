@@ -32,13 +32,14 @@ beforeEach(() => {
 describe("updateSession", () => {
   it("sem sessão: página protegida vai para o login; as públicas passam", async () => {
     expect(destino(await updateSession(pedido("/dashboard")))).toBe("http://localhost:3000/login");
-    for (const publica of ["/login", "/cadastro", "/termos", "/privacidade"]) {
+    for (const publica of ["/", "/login", "/cadastro", "/termos", "/privacidade"]) {
       expect(destino(await updateSession(pedido(publica))), publica).toBeNull();
     }
   });
 
-  it("com sessão: abrir o login ou o cadastro (GET) leva ao dashboard", async () => {
+  it("com sessão: abrir a apresentação, o login ou o cadastro (GET) leva ao dashboard", async () => {
     estado.user = comAceite;
+    expect(destino(await updateSession(pedido("/")))).toBe("http://localhost:3000/dashboard");
     expect(destino(await updateSession(pedido("/login")))).toBe("http://localhost:3000/dashboard");
     expect(destino(await updateSession(pedido("/cadastro")))).toBe("http://localhost:3000/dashboard");
     expect(destino(await updateSession(pedido("/dashboard")))).toBeNull();

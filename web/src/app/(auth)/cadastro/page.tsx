@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import Link from "next/link";
-import { Logo } from "@/components/Logo";
+import { MailCheck } from "lucide-react";
 import { PasswordInput } from "@/components/PasswordInput";
 import { AuthCard } from "@/components/auth/AuthCard";
 import { CampoEmail } from "@/components/auth/CampoEmail";
@@ -19,26 +19,26 @@ export default function CadastroPage() {
 
   if (state.sent) {
     return (
-      <AuthCard>
-        <h1 className="login-title">Quase lá!</h1>
-        <p className="login-subtitle">
-          Se o e-mail informado for novo, enviamos um link de confirmação. Abra o e-mail e
-          clique no link para ativar sua conta. Não chegou em alguns minutos? Veja o spam ou lixo eletrônico.
-        </p>
-        <Link href="/login" className="login-switch-link">
-          Voltar para o login
-        </Link>
-      </AuthCard>
+      <AuthCard
+        icone={<MailCheck size={24} />}
+        titulo="Confirme seu e-mail"
+        subtitulo="Se o e-mail informado for novo, enviamos um link de confirmação. Abra o e-mail e toque no link para ativar a conta. Não chegou em alguns minutos? Veja o spam ou lixo eletrônico."
+        rodape={<Link href="/login">Voltar para o login</Link>}
+      />
     );
   }
 
   return (
-    <AuthCard action={formAction}>
-      <h1 className="login-title">Criar conta</h1>
-      <div className="login-subtitle">
-        <Logo className="logo-img--sm" />
-      </div>
-
+    <AuthCard
+      action={formAction}
+      titulo="Criar conta"
+      subtitulo="Comece a organizar o dinheiro de vocês."
+      rodape={
+        <>
+          Já tem conta? <Link href="/login">Entrar</Link>
+        </>
+      }
+    >
       <div className="form-group">
         <label className="form-label" htmlFor="displayName">
           Seu nome
@@ -58,7 +58,7 @@ export default function CadastroPage() {
 
       <div className="form-group">
         <label className="form-label" htmlFor="password">
-          Senha
+          Senha <span>(mínimo {SENHA_MIN} caracteres)</span>
         </label>
         <PasswordInput id="password" name="password" autoComplete="new-password" required minLength={SENHA_MIN} />
       </div>
@@ -75,10 +75,6 @@ export default function CadastroPage() {
       <MensagemErro erro={state.error} />
 
       <BotaoEnviar label="Criar conta" pendingLabel="Criando..." />
-
-      <p className="login-switch">
-        Já tem conta? <Link href="/login">Entrar</Link>
-      </p>
     </AuthCard>
   );
 }

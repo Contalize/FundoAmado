@@ -3,13 +3,14 @@ import { NextResponse, type NextRequest } from "next/server";
 import { ACEITE_PATH, aceitouTermosVigentes } from "@/lib/termos";
 import { MODULOS_PATH, modulosEscolhidos } from "@/lib/modulos";
 
-// Acessíveis sem sessão (os textos legais também: o cadastro os linka antes de existir conta).
-const PUBLIC_PATHS = ["/login", "/cadastro", "/esqueci-senha", "/redefinir-senha", "/termos", "/privacidade"];
+// Acessíveis sem sessão (os textos legais também: o cadastro os linka antes de existir conta). "/" é a página que
+// apresenta o app (texto fixo, sem dado nenhum).
+const PUBLIC_PATHS = ["/", "/login", "/cadastro", "/esqueci-senha", "/redefinir-senha", "/termos", "/privacidade"];
 // Dentre as públicas, essas mandam quem já está logado direto pro dashboard
-// (não faz sentido logado ver tela de login/cadastro/recuperação de senha).
+// (não faz sentido logado ver a apresentação nem a tela de login/cadastro/recuperação de senha).
 // "/redefinir-senha" fica de fora de propósito: o link de recuperação cria
 // uma sessão válida, e é nela que o usuário precisa cair para trocar a senha.
-const REDIRECT_IF_AUTHENTICATED = ["/login", "/cadastro", "/esqueci-senha"];
+const REDIRECT_IF_AUTHENTICATED = ["/", "/login", "/cadastro", "/esqueci-senha"];
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
