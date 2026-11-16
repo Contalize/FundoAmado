@@ -89,3 +89,6 @@ Untitled-*.md
 # OS
 .DS_Store
 Thumbs.db
+
+# Prints e logs do navegador de teste (Playwright MCP): podem mostrar telas com dados, nunca versionar
+.playwright-mcp/
