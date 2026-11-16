@@ -8,14 +8,15 @@ const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT
 
 // CSP (fase 1, sem nonce): barra iframe, <object>, <base>, formulário para fora e conexão a qualquer host que
 // não seja o app e o Supabase. `script-src 'unsafe-inline'` é o ponto fraco: o Next injeta scripts inline na
-// hidratação; a fase 2 (nonce no src/proxy.ts) o troca. `style-src 'unsafe-inline'` fica porque o app usa
+// hidratação; a fase 2 (nonce no src/proxy.ts) o troca. 'wasm-unsafe-eval' é só para compilar o WebAssembly do leitor de
+// código de barras (iOS), sem liberar eval de JavaScript. `style-src 'unsafe-inline'` fica porque o app usa
 // style={{...}} em muitas telas e um nonce não cobre atributo style.
 // Só em produção: em desenvolvimento o React usa eval e o hot reload quebraria.
 // CSP_MODO=report grava a política como "só relatório" (não bloqueia nada): válvula de escape se uma tela
 // legítima for barrada, sem precisar mexer no código.
 const csp = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' blob: data: ${supabase}`.trim(),
   "font-src 'self' data:",

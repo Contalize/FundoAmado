@@ -459,22 +459,23 @@ no Início em tela cheia; lançar uma despesa no celular de um aparece no do out
 *Limites conhecidos:* sem modo offline (de propósito: são dados financeiros e devem vir sempre do servidor) e
 sem notificações por push (entram com os lembretes, fase A1 de `docs/NAVEGACAO_E_EXPERIENCIA.md`).
 
-## Staging (projeto Supabase separado)
+## Ambiente de teste (projeto Supabase separado)
 
-O `.env.local` aponta para o banco **real** do casal. Para testar migrations e popular
-dados sem risco, use um segundo projeto Supabase só de teste:
+Regra: **nada roda no banco real a partir desta máquina**. O banco real e o site publicado vivem na Vercel (variáveis
+do painel da Vercel). Aqui, o `.env.local` aponta para o projeto de **teste**, `FundoAmado-teste` (ref
+`pcqloubofvswgyaeaxud`, região us-east-1, plano gratuito). `npm run dev` e `npm run build` usam esse projeto.
+`.env.staging` tem o mesmo conteúdo, para o `npm run dev:staging`. Os dois estão no `.gitignore`.
 
-1. Crie outro projeto no painel do Supabase.
-2. Aplique nele **todas** as migrations, na ordem (seção acima), e crie **dois
-   usuários** (Authentication → Users → Add user, com "Auto Confirm User"); com eles
-   dá para testar rateio, divisão do casal e a privacidade "Só eu".
-3. Copie `.env.staging.example` para `.env.staging` e preencha com a URL e a chave do
-   projeto de teste (`.env.staging` está no `.gitignore`; só os `*.example` são versionados).
-4. `npm run dev:staging` roda o app contra o staging: o Node carrega o `.env.staging` e,
-   no Next, `process.env` tem prioridade sobre o `.env.local`. `npm run dev` continua no
-   banco real.
-
-Antes de gravar qualquer dado, confira o ID do projeto na URL do Supabase.
+- O projeto de teste tem as migrations 0001 a 0029 e dois usuários de teste (e-mail `teste-a@fundoamado.test` e
+  `teste-b@fundoamado.test`, já confirmados). A senha não fica no repositório: redefina em Authentication → Users.
+- **Aplicar uma migration nova:** primeiro no teste, depois no real. Como a CLI v3 usa o banco local por padrão e o
+  vínculo da pasta aponta para o banco **real**, o jeito seguro de empurrar para o teste é uma cópia temporária da
+  pasta `supabase/` vinculada só ao teste (`supabase link --project-ref pcqloubofvswgyaeaxud` dentro da cópia, depois
+  `supabase db push --remote`). Nunca troque o vínculo da pasta do projeto.
+- Para testar com a política de segurança (CSP) valendo, compile e rode em modo produção com `CSP_MODO=report` no
+  `npm run build` (as violações aparecem no console sem bloquear). No `localhost` (HTTP), sem `CSP_MODO=report`, a
+  regra `upgrade-insecure-requests` faz o navegador tentar HTTPS e as navegações falham: isso não ocorre na Vercel.
+- Conferir o ID do projeto na URL do Supabase antes de gravar qualquer dado continua valendo.
 
 ## Criar um usuário sem passar pelo cadastro
 

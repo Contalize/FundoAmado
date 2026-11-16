@@ -11,11 +11,17 @@ interface DetectorDeCodigo {
 type DetectorCtor = new (opcoes: { formats: ("ean_13" | "ean_8" | "upc_a" | "upc_e")[] }) => DetectorDeCodigo;
 
 // BarcodeDetector nativo (Chrome/Android) primeiro; em iOS/Safari carrega o ponyfill ZXing Wasm sob demanda.
+// O .wasm vem do próprio site (public/zxing/): o padrão da biblioteca é baixá-lo de um CDN (jsDelivr), o que entregaria
+// o IP da pessoa a um terceiro e seria barrado pela CSP (connect-src 'self'). Ao atualizar o zxing-wasm, a cópia em
+// public/ tem de acompanhar (src/lib/zxing-wasm.test.ts confere).
 async function obterDetector(): Promise<DetectorCtor | null> {
   const nativo = (globalThis as unknown as { BarcodeDetector?: DetectorCtor }).BarcodeDetector;
   if (nativo) return nativo;
   try {
     const mod = await import("barcode-detector/ponyfill");
+    mod.setZXingModuleOverrides({
+      locateFile: (caminho: string, prefixo: string) => (caminho.endsWith(".wasm") ? "/zxing/zxing_reader.wasm" : prefixo + caminho),
+    });
     return mod.BarcodeDetector as unknown as DetectorCtor;
   } catch {
     return null;

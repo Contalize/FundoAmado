@@ -152,12 +152,12 @@ export default async function PetsPage() {
             <Receipt size={18} aria-hidden /> Gasto com pets neste mês
           </div>
           <p style={{ fontSize: 26, fontWeight: 800, margin: "4px 0" }}>{fmtBRL(gastoDoMes)}</p>
-          <p className="list-meta">
-            Soma dos gastos lançados na categoria Pets (ração, veterinário, banho e tosa).{" "}
-            <Link href={`/lancamentos?categoria=${categoriaId}`}>Ver no Extrato</Link>
-          </p>
+          <p className="list-meta">Soma dos gastos lançados na categoria Pets (ração, veterinário, banho e tosa).</p>
           <Link href="/lancamentos/novo?tipo=Despesa" className="card-link">
             Lançar gasto do pet
+          </Link>{" "}
+          <Link href={`/lancamentos?categoria=${categoriaId}`} className="card-link">
+            Ver no Extrato
           </Link>
         </section>
       )}
