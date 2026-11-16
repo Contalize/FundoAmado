@@ -398,6 +398,57 @@ Open Finance e WhatsApp (portões abaixo), conta de criança (ECA Digital), vend
 
 ---
 
+### 3.12 Pets — mercado, custo e o que o app pode fazer (pesquisa de 14/11/2026)
+
+> Pedido do Afonso (14/11): criar um espaço para o pet (idade, vacinas, banho e tosa agendado, ração na lista de
+> compras, preço da última ração) e ver se há API de ração ou de produtos. Pesquisa feita por mim (13 buscas, 1
+> página lida, 1 teste direto nas bases abertas de produto). Quase tudo vem de notícias que reproduzem releases e
+> pesquisas: os relatórios originais não foram lidos. Fontes em §8 `[F122]`–`[F134]`.
+
+| Tema | Achado resumido | Fonte | Força |
+|---|---|---|---|
+| Tamanho do mercado | Cerca de R$ 78 bilhões em 2025 (R$ 77,96 bi, +3,45% nominal, abaixo da inflação de 4,26%). Ração é mais da metade: 53,1% | [F122] | **[busca]**; as fontes divergem na casa decimal |
+| Quantos pets | 164,6 milhões de animais: 63,7 milhões de cães e 32,2 milhões de gatos (Censo Pet 2024). Gatos crescem mais rápido (+4,5% contra +2,4%) | [F123] | **[busca]** |
+| Quantas casas | Cerca de 53% dos domicílios têm cão ou gato (44% cão, 21% gato) | [F127] | **[busca]**; pesquisa privada de 2021 |
+| Custo por mês | CVA Petcare 2026 (4.032 pessoas, março/2026): R$ 690 por cão e R$ 574 por gato, perto de 8% do orçamento da família. Ração: R$ 202 (cão) e R$ 158 (gato). Banho e tosa: R$ 174 (cão). Plano de saúde: R$ 135 e R$ 125 | [F124] | **[busca]** |
+| Custo por mês, outra conta | Instituto Pet Brasil: R$ 431,40 por cão e R$ 258,40 por gato. Bem abaixo da CVA: o número depende de quem responde | [F125] | **[busca]** |
+| Peso na renda | Serasa/Opinion Box (1.618 entrevistas, ago–set/2025): para 48% o pet custa até 5% da renda; para 31%, de 6% a 10%. 52% já puseram o pet à frente de uma necessidade própria | [F126] | **[busca]** |
+| Despesa dividida | Cerca de 40% dos tutores dividem as despesas do pet com outra pessoa | [F126] | **[busca]** |
+| Imprevisto | 92% não têm plano de saúde para o pet; 7 em 10 desses gostariam de ter. Para 93% o pet é membro da família | [F127] | **[busca]**; data de campo não confirmada |
+| Gasto recorrente | O pet aparece entre as despesas recorrentes de 12% dos brasileiros | [F128] | **[busca]** |
+| Onde compram | Pet shop de bairro é o canal principal (35,9% dos tutores de cão, 30,5% de gato); loja online, 7% e 9,4%. Para 61,2%, é a compra de ração que decide a loja | [F124] | **[busca]** |
+| Compra programada | Petlove e Cobasi dão 10% de desconto na entrega programada de ração. Não achei quantos clientes usam | [F134] | páginas das lojas **[busca]** |
+| Vacinas | Antirrábica: 1ª dose a partir dos 3 meses e reforço a cada 12 meses (Ministério da Saúde, Instituto Pasteur). Polivalente (V8/V10 no cão; V3/V4/V5 no gato): série do filhote da 6ª–8ª semana até a 16ª e, na maioria das fontes, reforço anual | [F129] | **[busca]**; blogs e imprensa, não a diretriz original |
+| Vermífugo e antipulgas | Vermífugo no adulto: a cada 3 a 6 meses (cão) ou 4 a 6 (gato), conforme a rotina do animal. Antipulgas: depende do produto; sem frequência única | [F130] | **[busca]** |
+| Apps de pet | 11pets, Flockr, Au-miau e SeuFlor fazem carteira de vacina, lembrete, peso e remédio. Nenhum dos descritos junta isso com o dinheiro da casa | [F131] | **[busca]**; não li avaliações nas lojas |
+| API aberta de ração | Open Pet Food Facts tem **90 produtos** do Brasil. Teste em 14/11: 3 códigos de barras reais de ração (Alpo, Herói, Qualidy) não foram achados, nem lá nem no Open Food Facts | [F132] | página lida + teste próprio |
+| API aberta de comida | Open Food Facts achou os 3 produtos conhecidos testados (Leite Moça, Coca-Cola 2 L, açúcar União) | [F132] | teste próprio, amostra pequena |
+| API paga brasileira | Bluesoft Cosmos: grátis até 25 consultas por dia; depois R$ 499,99/mês (100/dia). Termos de uso e de guarda dos dados **não verificados** | [F133] | **[busca]**; a página respondeu 403 de novo |
+
+**Leitura (inferência, não fato):**
+- O pet é um **centro de custo da casa**, com ração como gasto fixo e veterinário como susto. O app já tem as peças
+  para isso: categoria e subcategoria, contas fixas, provisões e Divisão. Falta juntar em um lugar.
+- O que só este app faria: mostrar **quanto o pet custa por mês** e **a parte de cada um**, ao lado dos cuidados em
+  dia. Os apps de pet não olham o dinheiro; os de finanças tratam o pet como mais uma categoria.
+- **Não há API que resolva a ração.** A base aberta não tem os produtos e a paga custa caro para o tamanho do app.
+  O que funciona é o que já existe: bipar o saco uma vez, dar o nome, e dali em diante o app mostra o último preço.
+- O app **não receita**. Intervalo de vacina e vermífugo é sugestão editável, com o aviso de confirmar com o
+  veterinário (as fontes mesmas divergem).
+- Comparar preço entre lojas não é viável: o canal principal é o pet shop de bairro, que não tem API.
+
+**Proposta (aguarda o "ok" do Afonso), por valor ÷ esforço:**
+
+| # | Função | Esf. | Por quê |
+|---|---|---|---|
+| PT1 | **Ficha do pet**: nome, espécie, nascimento (o app mostra a idade) e peso. Módulo opcional "Pets", como Casa e Casal | P (1 migração) | Base para o resto; quem não tem pet não vê nada |
+| PT2 | **Cuidados com data**: vacina, vermífugo, antipulgas, banho e tosa, consulta. Cada um com "feito em" e "próximo em"; o intervalo vem sugerido (vacina 12 meses, vermífugo 3) e a pessoa muda. Avisa no Início quando está perto | P–M | É a carteirinha e a agenda de banho e tosa num lugar só |
+| PT3 | **Quanto o pet custa**: categoria "Pet" com subcategorias (Ração, Veterinário, Banho e tosa, Remédios, Plano) e o total do mês na ficha, com a parte de cada um | P | Usa lançamentos e Divisão que já existem; 40% dividem a despesa [F126] |
+| PT4 | **Ração no Mercado**: o bipe já guarda o último preço e o "Está acabando" já avisa pelo ritmo de compra. Só falta ligar a ração à ficha do pet | P | Nada de API: é a memória da família |
+| PT5 | **Reserva do pet**: uma provisão "Veterinário" sugerida ao criar o pet | P | 92% sem plano [F127]: o gasto alto chega sem aviso |
+| fora | Plano de saúde, marketplace, veterinário por perto, prontuário com exames | — | Outro produto; não é finança da casa |
+
+---
+
 ## 4. Modelo de domínio proposto (**proposta — pendente de decisão**)
 
 Reaproveita o que existe (`projetos`, `projeto_etapas`, `projeto_fornecedores`, `tarefas`, `metas`,
@@ -552,6 +603,11 @@ As 4 decisões de `AVALIACAO_FUNCOES_2026-11.md` §8, todas como recomendado. Fe
   - **Contas fixas:** cria os fixos; a categoria que falta, como Aluguel, é criada pelo nome.
 
   Quem entra por convite não duplica fixo nem projeto. O cartão "Vamos começar" saiu do Início.
+
+### Decisões tomadas em 14/11/2026 (Afonso)
+
+- **Pets (§3.12):** abrir exceção à regra das 3 semanas e construir já PT1 (ficha do pet, módulo opcional `pets`) e PT2 (cuidados com data e aviso no Início), mais o gasto do mês na categoria Pets (`0029_pets.sql`, `/pets`).
+- **Open Food Facts no bipe:** voltar a consultar o Open Food Facts pelo servidor quando a família ainda não conhece o código de barras; atualizado em `/privacidade` (§4) com `TERMOS_VERSAO = "2026-11-14"`.
 
 ### Ainda em aberto
 
@@ -716,3 +772,19 @@ Pesquisa de 03/11/2026 (§3.10), feita por agente; **fontes não reconferidas po
 - [F119] Leitores abertos de NFC-e por estado: [pynfce (BA)](https://github.com/matheuscas/pynfce) e [nota-parser (MG)](https://github.com/williamtcastro/nota-parser) (READMEs lidos); [nfceget (PR)](https://pypi.org/project/nfceget), [scraping-nfce-sefazes (ES)](https://socket.dev/npm/package/scraping-nfce-sefazes) **[busca]**
 - [F120] Captcha na consulta: [SEF-SC](https://www.sef.sc.gov.br/servicos/servico/62/NF-e_-_Nota_Fiscal_Eletr%25C3%25B4nica); SP divergente: [Cidesp](https://cidesp.com.br/v3/conteudo/consulta-nfc-e-sp-como-acessar-e-verificar-sua-nota) **[busca; fraco]**
 - [F121] SEFAZ-SP, sistema de consulta e download de NFC-e por e-CNPJ: [Reforma Tributária](https://www.reformatributaria.com/tecnologia/sefaz-sp-lanca-sistema-para-consulta-e-download-de-nfc-e/) (página lida)
+
+Consultadas em 14/11/2026 (pets, §3.12). Quase todas pelo resumo da busca; os relatórios originais não foram lidos.
+
+- [F122] Mercado pet em 2025 (R$ 77,96 bi; ração 53,1%): [Panorama PetVet](https://panoramapetvet.com.br/resultados-do-varejo-pet-brasileiro-em-2025/); projeções do ano: [release na Câmara Setorial do MAPA](https://www.gov.br/agricultura/pt-br/assuntos/camaras-setoriais-tematicas/documentos/camaras-setoriais/animais-e-estimacao/2025/43a-ro-15-07-2025/release-projecao1tri25-setor-pet.pdf), [Fator Brasil](https://www.revistafatorbrasil.com.br/2025/09/24/setor-pet-deve-faturar-772-bilhoes-em-2025/) **[busca]**
+- [F123] Censo Pet 2024, 164,6 milhões: [Petfood Forum Brasil](https://www.petfoodforumbrasil.com/ultimas-noticias/article/15750669/censo-pet-brasil-ultrapassa-164-milhes-com-destaque-para-gatos-e-pequenos-animais) **[busca]**
+- [F124] Estudo CVA Petcare 2026 (gasto mensal, canais de compra): [CVA Solutions](https://www.cvasolutions.com/pt/pet-shops-de-bairro-seguem-lideres-nas-compras-mas-grandes-redes-e-e-commerce-ganham-espaco-no-mercado-pet/), [Cães e Gatos](https://caesegatos.com.br/pet-shops-de-bairro-seguem-lideres-nas-compras/), [Xataka](https://www.xataka.com.br/diversos/a-nova-economia-familiar-custo-tratar-caes-e-gatos-como-filhos-ja-consome-8-do-orcamento-dos-brasileiros) **[busca]**
+- [F125] Custo mensal segundo o Instituto Pet Brasil: [Revista Oeste](https://revistaoeste.com/oestegeral/2025/06/17/cachorro-ou-gato-quem-pesa-mais-no-bolso-do-brasileiro/) **[busca]**
+- [F126] Serasa/Opinion Box, 2025: [Serasa](https://www.serasa.com.br/imprensa/os-beneficios-emocionais-de-ter-um-pet/), [Meio & Mensagem](https://www.meioemensagem.com.br/marketing/tutores-brasileiros-investem-dinheiro-em-seus-pets-diz-serasa) **[busca]**; as matérias divergem em um número (41% ou 56% gastam até R$ 300/mês), que por isso ficou fora da tabela
+- [F127] Lares com pet (Radar Pet/H2R): [ABC da Comunicação](https://www.abcdacomunicacao.com.br/pesquisa-radar-pet-brasil-conta-com-a-segunda-maior-populacao-pet-do-mundo/); plano de saúde e "membro da família" (Quaest/Petlove): [CNN Brasil](https://www.cnnbrasil.com.br/nacional/92-dos-pets-nao-tem-plano-de-saude-no-brasil-aponta-pesquisa-quaest/), [Itatiaia](https://www.itatiaia.com.br/pets-e-animais/tutores-gostariam-de-plano-de-saude-para-os-pets-avalia-pesquisa/) **[busca]**
+- [F128] Pet entre as despesas recorrentes (Vindi/Opinion Box): [Itatiaia](https://www.itatiaia.com.br/pets-e-animais/planos-para-pets-avancam-no-brasil-e-entram-na-lista-de-gastos-fixos-das-familias/) **[busca]**
+- [F129] Vacinação: [Quero Bolsa, citando Ministério da Saúde e Instituto Pasteur](https://querobolsa.com.br/revista/quais-vacinas-o-cachorro-deve-tomar), [Tribuna do Sertão](https://tribunadosertao.com.br/blogs/coluna-pet/2026/07/14/939990-saude-animal-comeca-pela-prevencao-e-passa-pela-vacinacao), [Petlove](https://www.petlove.com.br/dicas/vacina-de-cachorro/) **[busca; não é a diretriz original]**
+- [F130] Vermifugação: [Petlove](https://www.petlove.com.br/dicas/vermifugo-para-cachorro), [revisão técnica da Virbac, citando o TroCCAP](https://br.virbac.com/files/live/sites/virbac-br/files/Endogard%20Revisao%20Tecnica_final%20(1).pdf) **[busca]**
+- [F131] Apps de pet: [Au-miau](https://apps.apple.com/us/app/-/id6742193574), [Canaltech, melhores apps](https://canaltech.com.br/apps/melhores-aplicativos-para-pet/), [Canaltech, Flockr](https://canaltech.com.br/startup/flockr-app-brasileiro-quer-ser-o-veterinario-de-bolso-do-seu-pet-191259/) **[busca]**
+- [F132] Open Pet Food Facts Brasil, 90 produtos: [br.openpetfoodfacts.org](https://br.openpetfoodfacts.org/) (página lida). Teste próprio em 14/11/2026 na API v2 das duas bases (`/api/v2/product/{código}.json`): rações 7891000240380, 7896048901552 e 7898363315922 não achadas; 7891000100103, 7894900011517 e 7891910000197 achados no Open Food Facts
+- [F133] Bluesoft Cosmos, planos: [api.cosmos.bluesoft.com.br/api-pricings](https://api.cosmos.bluesoft.com.br/api-pricings) (respondeu 403; números do resumo da busca) **[busca]**
+- [F134] Entrega programada de ração: [Petlove](https://www.petlove.com.br/compra-recorrente), [Cobasi](https://www.cobasi.com.br/assinatura) **[busca]**

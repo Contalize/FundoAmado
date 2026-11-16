@@ -208,7 +208,7 @@ Cada item abaixo diz se precisa de migration; as que faltam o app avisa na próp
   n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' and c.relrowsecurity and not exists
   (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = 'auditar');` — a lista esperada
   hoje é `profiles`, `households`, `household_invites`, `auditoria`, `recorrentes_pulados` (sem o gatilho de
-  propósito: veja o cabeçalho da 0011), `listas_compras` e `itens_compra` (idem: cabeçalho da 0012).
+  propósito: veja o cabeçalho da 0011), `listas_compras`, `itens_compra` (idem: cabeçalho da 0012), `pets` e `pet_cuidados` (idem: cabeçalho da 0029).
 
   **Eliminar o registro de uma família** (pedido de exclusão de dados): é de propósito um passo manual do
   dono do banco, nunca do app. No SQL Editor, numa transação, desligue os dois gatilhos de imutabilidade,
@@ -223,6 +223,13 @@ Cada item abaixo diz se precisa de migration; as que faltam o app avisa na próp
   (quem lança, o "quem paga" do fixo, quem importa, quem fecha a compra), parte combinada por pessoa (padrão:
   partes iguais; muda pela RPC `definir_partes`), acertos e saldo acumulado. Entram só despesas do casal pagas,
   com pagador, fora Investimento (`src/lib/divisao.ts`); o que está sem pagador aparece à parte.
+- **Pets** (`/pets`, módulo opcional; **exige a 0029**): ficha do pet com espécie, nascimento (mostra a idade
+  calculada) e peso; cuidados com data (vacina, vermífugo, antipulgas, banho e tosa, consulta) e intervalo sugerido
+  editável (vacina 365 dias, vermífugo 90 dias); botão "Feito hoje" que move as datas; aviso no Início para o que
+  vence em até 7 dias ou está atrasado; e total do mês na categoria Pets.
+- **Consulta ao Open Food Facts no bipe** (`src/lib/produtos.ts`, `src/app/(app)/compras/produto-actions.ts`): quando
+  a família bipa um código de barras ainda desconhecido no catálogo e nas compras passadas, o servidor consulta apenas
+  o número do código no Open Food Facts para sugerir o nome (Política de Privacidade §4, `TERMOS_VERSAO = "2026-11-14"`).
 
 ## Identidade visual (FundoAmado)
 
@@ -283,6 +290,7 @@ e-mail — fases seguintes do roteiro.
    26. `0026_tarefa_de_modelo_sem_prazo.sql` (exige a 0022 e **independe da 0023–0025**: pode ir antes delas; `aplicar_modelo` passa a aceitar tarefa sem prazo — a que caía antes do dia de aplicar não ganha mais o prazo desse dia. **O app depois dela manda essas tarefas sem prazo: sem a 0026, aplicar um modelo com prazo já passado falha com "Confira as tarefas do modelo"; aplique antes de publicar o código.** Depois, uma vez só: `supabase/verificacoes/tarefas_de_modelo_sem_prazo.sql`)
    27. `0027_auth_uid_uma_vez_nas_policies.sql` (exige a 0019 e **independe da 0023–0026**; só desempenho: as 4 policies de `profiles` e `termos_aceites` passam a chamar `auth.uid()` uma vez por consulta, não por linha — aviso `auth_rls_initplan` do Performance Advisor. Mesmas regras de acesso; o app não depende dela)
    28. `0028_cartoes_e_cheque_especial.sql` (exige 0003, 0004, 0008, 0010 e 0017 e **independe da 0023–0027**; cartões de crédito com fechamento, vencimento e limite, `lancamentos.cartao_id`, `pagar_fatura` e os campos de cheque especial em `contas`. Testada do zero em PGlite com 0001–0028 e dois usuários em 13/11/2026. Sem ela o app segue como antes: Crédito sem cartão, sem campos de cheque especial; a tela `/cartoes` avisa que falta a migration)
+   29. `0029_pets.sql` (exige 0001 e 0017 e **independe da 0023–0028**; tabelas `pets` e `pet_cuidados`. Sem ela a tela `/pets` avisa que falta a migration e o card do Início não aparece)
 
    As 0016 a 0018 são de **segurança** (`docs/SEGURANCA.md`): aplique na ordem, uma por vez. Passo a passo para quem
    não é DBA em [`docs/APLICAR_MIGRACOES.md`](docs/APLICAR_MIGRACOES.md); confira antes e depois com
@@ -352,7 +360,9 @@ select
   to_regprocedure('public.escolher_cotacao(uuid,uuid,uuid,uuid,uuid,jsonb)')
     is not null                                                                as "0021 cotação vira gasto",
   to_regprocedure('public.aplicar_modelo(uuid,uuid,text,jsonb,jsonb)')
-    is not null                                                                as "0022 modelos de projeto";
+    is not null                                                                as "0022 modelos de projeto",
+  to_regclass('public.pets') is not null
+    and to_regclass('public.pet_cuidados') is not null                         as "0029 pets";
 ```
 
 ## Aplicar uma migration nova (staging → banco real)
@@ -380,11 +390,12 @@ não foi vinculado nem reparado. `.claude/settings.json` pede confirmação para
 
 ## Configuração necessária no painel do Supabase
 
-1. **Authentication → URL Configuration**: defina Site URL como `http://localhost:3000`
-   (troque para o domínio real quando tiver) e adicione `http://localhost:3000/**` em
-   Redirect URLs.
+1. **Authentication → URL Configuration**: Site URL = o endereço público (`https://fundoamado.vercel.app`). Em
+   Redirect URLs, `https://fundoamado.vercel.app/**` e, para desenvolvimento, `http://localhost:3000/**`.
+   Com o Site URL em `localhost`, quem confirma o cadastro pelo celular é mandado para um endereço que não abre
+   (aconteceu em 13/11/2026).
 2. **Authentication → Email Templates**: os templates "Confirm signup" e "Reset
-   Password" precisam apontar para `/auth/confirm` em vez do link padrão do Supabase.
+   Password" devem apontar para `/auth/confirm` em vez do link padrão do Supabase.
    Edite o `Body` de cada um trocando o link para:
    - **Confirm signup**:
      ```
@@ -395,10 +406,16 @@ não foi vinculado nem reparado. `.claude/settings.json` pede confirmação para
      {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/redefinir-senha
      ```
 
-Sem isso, os e-mails de confirmação/recuperação são enviados, mas o link neles não vai
-achar a rota certa no app. O link de "Reset Password" também é o único jeito de chegar em
-`/redefinir-senha` com permissão de trocar a senha: o `/auth/confirm` grava um cookie assinado (`RECOVERY_COOKIE_SECRET`),
-preso a quem entrou pelo link e válido por 10 minutos (`docs/SEGURANCA.md`).
+O app aceita os dois formatos de link (`src/app/auth/confirm/route.ts`), mas eles não valem o mesmo:
+
+| | Template acima (`token_hash`) | Template padrão do Supabase (`code`) |
+|---|---|---|
+| Abrir o e-mail em outro aparelho ou navegador | funciona | **falha**: o código só vale no navegador que fez o pedido |
+| Leitor de e-mail que abre os links antes da pessoa (Outlook, antivírus) | não gasta o link de senha: ele só é conferido ao enviar a senha nova | **gasta o link** |
+
+Por isso o template acima é o recomendado. O link de "Reset Password" é o único jeito de chegar em
+`/redefinir-senha` com permissão de trocar a senha: pelo `token_hash` conferido no envio ou, no formato `code`, por um
+cookie assinado (`RECOVERY_COOKIE_SECRET`), preso a quem entrou pelo link e válido por 10 minutos (`docs/SEGURANCA.md`).
 
 ## Colocar no ar (Vercel) e instalar no celular
 

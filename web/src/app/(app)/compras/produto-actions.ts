@@ -2,15 +2,31 @@
 
 import { getHouseholdContext } from "@/lib/household";
 import { createClient } from "@/lib/supabase/server";
-import { normalizarEan, type PrecoPago, type Produto } from "@/lib/produtos";
+import { adaptarOpenFoodFacts, normalizarEan, type PrecoPago, type Produto } from "@/lib/produtos";
 
 export type BuscaProdutoResultado =
   | { encontrado: true; produto: Produto; historico: PrecoPago[] }
   | { encontrado: false; ean: string; historico: PrecoPago[] }
   | { erro: string };
 
-// Só no que a família já tem (decisão de 13/11/2026: nenhum código de barras sai do app): o catálogo e, sem ele, o
-// último item bipado com esse código. Junto vêm os últimos preços pagos (os itens já comprados), o histórico do produto.
+// Código que a família ainda não conhece: o Open Food Facts sugere o nome. Vai só o número do código, daqui do
+// servidor (o IP da pessoa não chega lá). Fora do ar, lento ou sem o produto: null, e a pessoa dá o nome.
+async function sugerirPeloOpenFoodFacts(ean: string): Promise<Produto | null> {
+  try {
+    const campos = "product_name,product_name_pt,generic_name,generic_name_pt,brands,quantity";
+    const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${ean}.json?fields=${campos}`, {
+      // Eles pedem um User-Agent que identifique o app (documentação da API).
+      headers: { "User-Agent": "FundoAmado/1.0 (https://fundoamado.vercel.app)", Accept: "application/json" },
+      signal: AbortSignal.timeout(4000),
+    });
+    return res.ok ? adaptarOpenFoodFacts(ean, await res.json()) : null;
+  } catch {
+    return null;
+  }
+}
+
+// Primeiro o que a família já tem: o catálogo e, sem ele, o último item bipado com esse código. Junto vêm os
+// últimos preços pagos (os itens já comprados), o histórico do produto.
 export async function buscarProduto(codigo: string): Promise<BuscaProdutoResultado> {
   const ctx = await getHouseholdContext();
   if (!ctx) return { erro: "Sessão inválida." };
@@ -49,7 +65,12 @@ export async function buscarProduto(codigo: string): Promise<BuscaProdutoResulta
     .map((i) => ({ preco: Number(i.preco), data: i.comprado_em!.slice(0, 10) }));
   const c = catalogo.data;
   const nome = c?.name ?? linhas[0]?.nome;
-  if (!nome) return { encontrado: false, ean, historico };
+  if (!nome) {
+    // Leitura que falhou não é "código desconhecido": sem saber, o código não sai do app.
+    if (catalogo.error || itens.error) return { encontrado: false, ean, historico };
+    const sugerido = await sugerirPeloOpenFoodFacts(ean);
+    return sugerido ? { encontrado: true, produto: sugerido, historico } : { encontrado: false, ean, historico };
+  }
   return {
     encontrado: true,
     historico,

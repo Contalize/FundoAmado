@@ -33,8 +33,8 @@ export const MODULOS = [
     descricao: "O que precisa ser feito e até quando, de cada um ou da família.",
     periodo: false,
   },
-  // Casa e Casal não são finança: só aparecem para quem os ligar (decisão de 12/11/2026). Quem já tinha escolhido os
-  // módulos antes não os tem na lista gravada, então ficam desligados.
+  // Casa, Casal e Pets não são finança: só aparecem para quem os ligar (decisões de 12/11 e 14/11/2026). Quem já
+  // tinha escolhido os módulos antes não os tem na lista gravada, então ficam desligados.
   {
     id: "casa",
     label: "Casa",
@@ -47,6 +47,13 @@ export const MODULOS = [
     label: "Casal",
     href: "/casal",
     descricao: "Agenda do casal e lugares que vocês querem conhecer.",
+    periodo: false,
+  },
+  {
+    id: "pets",
+    label: "Pets",
+    href: "/pets",
+    descricao: "Ficha de cada pet, vacinas, vermífugo, banho e tosa com data, e o gasto do mês.",
     periodo: false,
   },
 ] as const;

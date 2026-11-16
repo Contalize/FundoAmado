@@ -40,12 +40,12 @@ export default function PrivacidadePage() {
           <strong>O que você registra:</strong> lançamentos (valores, datas, descrições, categorias, formas de
           pagamento, contas), planejamento (orçamentos, fixos, provisões, metas), projetos, tarefas, listas de compras e
           os comprovantes que você enviar. Se você usar os módulos opcionais: catálogo de produtos e despensa, itens e
-          notas fiscais da casa, tarefas domésticas, agenda e ideias de passeio do casal e a lista de convidados do
-          casamento (nome de cada grupo, quantas pessoas e observações de alimentação).
+          notas fiscais da casa, tarefas domésticas, agenda e ideias de passeio do casal, ficha e cuidados dos pets e a
+          lista de convidados do casamento (nome de cada grupo, quantas pessoas e observações de alimentação).
         </li>
         <li>
           <strong>Histórico de alterações:</strong> quem criou, alterou ou excluiu cada registro, e quando, para que a
-          família possa conferir.
+          família possa conferir. A ficha e os cuidados dos pets não entram nesse histórico.
         </li>
         <li>
           <strong>Dados técnicos:</strong> cookies estritamente necessários para manter você conectado e pequenas
@@ -89,6 +89,12 @@ export default function PrivacidadePage() {
         <li>
           <strong>Os provedores que operam o app</strong> (operadores, art. 39): Supabase (banco de dados, login,
           arquivos e e-mails da conta) e Vercel (hospedagem do site). Eles tratam os dados só para prestar esse serviço.
+        </li>
+        <li>
+          <strong>Open Food Facts</strong> (base aberta de produtos, com sede na França): quando você lê ou digita um
+          código de barras que a sua família ainda não cadastrou, o app consulta esse número lá para sugerir o nome do
+          produto. Vai só o número do código de barras, enviado pelo nosso servidor, sem nada que identifique você, a
+          sua família ou o seu aparelho.
         </li>
         <li>
           <strong>Autoridades</strong>, quando houver ordem judicial ou obrigação legal.

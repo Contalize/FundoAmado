@@ -13,6 +13,7 @@ import {
   Repeat,
   Scale,
   TriangleAlert,
+  PawPrint,
   ShoppingCart,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -135,6 +136,7 @@ export default async function DashboardPage({
     resHistoricoReceitas,
     resPulados,
     resCompras,
+    resPets,
     linhasDaSerie,
     resRecentes,
     resPartes,
@@ -271,6 +273,12 @@ export default async function DashboardPage({
       .eq("household_id", ctx.householdId)
       .is("comprado_em", null)
       .is("arquivado_em", null),
+    // Cuidados dos pets (0029) atrasados ou para os próximos 7 dias: só a contagem. Antes dela o card some.
+    supabase
+      .from("pet_cuidados")
+      .select("id", { count: "exact", head: true })
+      .eq("household_id", ctx.householdId)
+      .lte("proximo_em", em7Dias),
     // Receitas e despesas dos 6 meses que terminam no mês visto (o gráfico "Últimos 6 meses"). Em páginas, porque
     // seis meses podem passar do limite de 1000 linhas do banco. É um card auxiliar: qualquer falha o esconde.
     todasAsLinhas<{ data: string; valor: number; tipo: string }>((de, ate) =>
@@ -340,6 +348,7 @@ export default async function DashboardPage({
   const tarefasSemana = ver("tarefas") ? unwrap(resTarefasSemana) : [];
   // Uma tabela auxiliar nunca derruba o Início: qualquer falha na leitura (ex.: antes da 0012) esconde o card.
   const itensAComprar = !ver("mercado") || resCompras.error ? 0 : (resCompras.count ?? 0);
+  const cuidadosDosPets = !ver("pets") || resPets.error ? 0 : (resPets.count ?? 0);
   const serie6 = linhasDaSerie ? serieMensal(linhasDaSerie, mes, ano, 6) : null;
 
   const projetosAtivos = unwrap(resProjetosAtivos);
@@ -906,6 +915,21 @@ export default async function DashboardPage({
                 </div>
                 <Link href="/compras" className="card-link">
                   Abrir a lista <ArrowRight size={16} aria-hidden />
+                </Link>
+              </div>
+            )}
+
+            {cuidadosDosPets > 0 && (
+              <div className="card">
+                <div className="card-title">
+                  <PawPrint size={18} aria-hidden />
+                  Pets
+                  <span className="card-title-extra">
+                    {cuidadosDosPets === 1 ? "1 cuidado até 7 dias" : `${cuidadosDosPets} cuidados até 7 dias`}
+                  </span>
+                </div>
+                <Link href="/pets" className="card-link">
+                  Ver os cuidados <ArrowRight size={16} aria-hidden />
                 </Link>
               </div>
             )}

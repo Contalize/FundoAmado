@@ -98,6 +98,9 @@ export function ProdutoBipado({
             placeholder="Ex.: Leite integral 1L"
           />
           {!produto && <p className="form-hint">Código {ean} ainda não conhecido: na próxima vez o app já reconhece.</p>}
+          {produto?.sugerido && (
+            <p className="form-hint">Nome sugerido pelo Open Food Facts. Confira e ajuste se precisar.</p>
+          )}
         </div>
         <div className="form-group">
           <label className="form-label" htmlFor={`bipado-preco-${ean}`}>

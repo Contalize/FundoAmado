@@ -5,8 +5,8 @@ import { ausenteNoBanco } from "@/lib/consulta";
 // (`termos_versao` + `termos_aceitos_em`), que viajam no token: o proxy confere sem consultar o banco. A prova fica no
 // banco (registrarAceite, abaixo). Mudou o texto de forma relevante → nova versão: quem aceitou a anterior é levado a
 // /aceitar-termos na próxima página que abrir.
-export const TERMOS_VERSAO = "2026-11-13";
-export const TERMOS_DATA = "13 de novembro de 2026";
+export const TERMOS_VERSAO = "2026-11-14";
+export const TERMOS_DATA = "14 de novembro de 2026";
 export const ACEITE_PATH = "/aceitar-termos";
 
 // Quem responde pelos dados (controlador) e o canal para pedidos do titular. Controlador decidido pelo dono em
