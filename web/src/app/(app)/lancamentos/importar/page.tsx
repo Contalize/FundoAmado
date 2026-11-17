@@ -54,7 +54,7 @@ export default async function ImportarPage({
       <PageHead titulo="Extrato">
         <MonthSelector mes={mes} ano={ano} />
       </PageHead>
-      <AbasExtrato atual="importar" mes={mes} ano={ano} />
+      <AbasExtrato atual="importar" mes={mes} ano={ano} comDivisao={ctx.members.length > 1} />
       <ImportarExtrato
         categorias={categorias ?? []}
         formasPagamento={formas ?? []}

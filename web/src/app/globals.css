@@ -1875,6 +1875,55 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
   font-weight: 600;
   cursor: pointer;
 }
+/* Totais do Extrato: receitas, despesas e saldo do período filtrado. */
+.extrato-totais {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.extrato-totais > div {
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--card-bg);
+  border: 1px solid var(--card-bd);
+  min-width: 0;
+}
+.extrato-totais span {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-3);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.extrato-totais strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.extrato-totais .receita strong {
+  color: var(--casal);
+}
+.extrato-totais .despesa strong {
+  color: var(--red);
+}
+/* Cabeçalho de cada dia na lista do Extrato e do Fluxo de caixa (negativo: o saldo do dia fica no vermelho). */
+.dia-cab {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.dia-cab.negativo {
+  color: var(--red);
+}
 .barra-lote {
   display: flex;
   flex-wrap: wrap;

@@ -7,9 +7,10 @@ import { criarFamilia, entrarComConvite } from "./actions";
 const initialState: ActionResult = { error: null };
 
 export function OnboardingForm({ nomeSugerido }: { nomeSugerido: string }) {
-  // Sem modo inicial de propósito: reduz a chance de quem chega por convite criar uma família por engano. O erro continua
-  // sem volta (não há como sair da família e accept_invite recusa quem já tem uma), por isso o aviso no modo "criar".
-  const [modo, setModo] = useState<"criar" | "convite" | null>(null);
+  // Sem modo inicial de propósito: reduz a chance de quem chega por convite criar um espaço por engano. O erro continua
+  // sem volta (não há como sair do espaço e accept_invite recusa quem já tem um), por isso o aviso ao criar.
+  // "solo" e "dupla" gravam a mesma coisa (um espaço); só mudam o que se pergunta: sozinho, o espaço leva o seu nome.
+  const [modo, setModo] = useState<"solo" | "dupla" | "convite" | null>(null);
   const [criarState, criarAction, criarPending] = useActionState(criarFamilia, initialState);
   const [convidarState, convidarAction, convidarPending] = useActionState(
     entrarComConvite,
@@ -22,23 +23,29 @@ export function OnboardingForm({ nomeSugerido }: { nomeSugerido: string }) {
         <h1 className="login-title">Bem-vindo(a)!</h1>
         <div className="login-subtitle">
           {modo === null
-            ? "Como você vai entrar na família?"
-            : modo === "criar"
-              ? "Vamos criar o espaço da sua família no app"
-              : "Entre com o código de convite que você recebeu"}
+            ? "Como você quer começar?"
+            : modo === "solo"
+              ? "Vamos criar o seu espaço no app"
+              : modo === "dupla"
+                ? "Vamos criar o espaço de vocês no app"
+                : "Entre com o código de convite que você recebeu"}
         </div>
 
-        <div className="chips" role="group" aria-label="Como entrar" style={{ justifyContent: "center", marginBottom: 16 }}>
-          <button type="button" className="chip" aria-pressed={modo === "criar"} onClick={() => setModo("criar")}>
-            Criar família
-          </button>
+        <div className="chips" role="group" aria-label="Como começar" style={{ justifyContent: "center", marginBottom: 16 }}>
           <button type="button" className="chip" aria-pressed={modo === "convite"} onClick={() => setModo("convite")}>
             Tenho um convite
           </button>
+          <button type="button" className="chip" aria-pressed={modo === "solo"} onClick={() => setModo("solo")}>
+            Só eu
+          </button>
+          <button type="button" className="chip" aria-pressed={modo === "dupla"} onClick={() => setModo("dupla")}>
+            Eu e outra pessoa
+          </button>
         </div>
 
-        {modo === null ? null : modo === "criar" ? (
+        {modo === null ? null : modo !== "convite" ? (
           <form action={criarAction}>
+            {modo === "solo" && <input type="hidden" name="solo" value="1" />}
             <div className="form-group">
               <label className="form-label" htmlFor="displayName">
                 Seu nome
@@ -55,20 +62,22 @@ export function OnboardingForm({ nomeSugerido }: { nomeSugerido: string }) {
               />
             </div>
 
-            <div className="form-group">
-              <label className="form-label" htmlFor="familyName">
-                Nome da família
-              </label>
-              <input
-                id="familyName"
-                name="familyName"
-                type="text"
-                className="form-control"
-                placeholder="Ex: Afonso & Mariana"
-                required
-                maxLength={80}
-              />
-            </div>
+            {modo === "dupla" && (
+              <div className="form-group">
+                <label className="form-label" htmlFor="familyName">
+                  Nome do espaço
+                </label>
+                <input
+                  id="familyName"
+                  name="familyName"
+                  type="text"
+                  className="form-control"
+                  placeholder="Ex: Afonso & Mariana"
+                  required
+                  maxLength={80}
+                />
+              </div>
+            )}
 
             {criarState.error && (
               <p className="login-error" role="alert">
@@ -77,11 +86,13 @@ export function OnboardingForm({ nomeSugerido }: { nomeSugerido: string }) {
             )}
 
             <p className="form-hint">
-              Recebeu um código? Use <strong>Tenho um convite</strong>. Depois de criar, não dá para trocar de família.
+              {modo === "solo" ? "Dá para convidar alguém depois, quando quiser. " : ""}
+              Depois de criar, não dá para trocar de espaço. Se alguém te mandou um código, volte e escolha{" "}
+              <strong>Tenho um convite</strong>.
             </p>
 
             <button type="submit" className="btn-submit" disabled={criarPending}>
-              {criarPending ? "Criando..." : "Criar minha família"}
+              {criarPending ? "Criando..." : modo === "solo" ? "Criar meu espaço" : "Criar o espaço de vocês"}
             </button>
           </form>
         ) : (
@@ -125,7 +136,7 @@ export function OnboardingForm({ nomeSugerido }: { nomeSugerido: string }) {
             )}
 
             <button type="submit" className="btn-submit" disabled={convidarPending}>
-              {convidarPending ? "Entrando..." : "Entrar na família"}
+              {convidarPending ? "Entrando..." : "Entrar no espaço"}
             </button>
           </form>
         )}

@@ -14,9 +14,11 @@ export async function criarFamilia(
   formData: FormData,
 ): Promise<ActionResult> {
   const displayName = texto(formData, "displayName");
-  const familyName = texto(formData, "familyName");
+  // "Só eu": o espaço leva o nome da pessoa e ninguém precisa inventar um nome de família. Convidar alguém depois não
+  // muda nada no banco: o espaço de uma pessoa só é o mesmo espaço, com um membro.
+  const familyName = formData.get("solo") === "1" ? displayName : texto(formData, "familyName");
   if (!displayName) return falha("Informe seu nome.");
-  if (!familyName) return falha("Dê um nome pra família.");
+  if (!familyName) return falha("Dê um nome ao espaço de vocês.");
   if (familyName.length > 80) return falha("O nome da família pode ter até 80 caracteres.");
   // Uma pessoa pertence a uma só família (o banco também garante, desde a 0016).
   if (await getHouseholdContext()) return falha("Você já pertence a uma família.");

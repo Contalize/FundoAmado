@@ -131,7 +131,7 @@ export default async function AnalisesPage({
       <PageHead titulo="Extrato">
         <MonthSelector mes={mes} ano={ano} />
       </PageHead>
-      <AbasExtrato atual="analises" mes={mes} ano={ano} />
+      <AbasExtrato atual="analises" mes={mes} ano={ano} comDivisao={ctx.members.length > 1} />
 
       {ctx.members.length > 1 && (
         <div className="chips" role="navigation" aria-label="Lente de análise" style={{ marginBottom: 12 }}>
@@ -139,8 +139,8 @@ export default async function AnalisesPage({
             [
               { id: "tudo", rotulo: "Visão Geral" },
               { id: "meu", rotulo: "Meu Lado (Minha Cota + Privados)" },
-              { id: "casa", rotulo: `Só Rateio (${ctx.householdName})` },
-              { id: "privado", rotulo: "Só Meus Privados" },
+              { id: "casa", rotulo: "De todos" },
+              { id: "privado", rotulo: "Só meu" },
             ] as const
           ).map((op) => {
             const ativo = visao === op.id;

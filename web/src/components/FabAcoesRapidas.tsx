@@ -29,10 +29,10 @@ function EscolhaDeEscopo({
   return (
     <div className="chips" role="group" aria-label="Visibilidade do lançamento" style={{ marginTop: 8 }}>
       <button type="button" className="chip" aria-pressed={escopo === "casal"} onClick={() => setEscopo("casal")}>
-        Casal (dividido)
+        De todos (dividido)
       </button>
       <button type="button" className="chip" aria-pressed={escopo === "meu"} onClick={() => setEscopo("meu")}>
-        Só eu (privado)
+        Só meu (privado)
       </button>
     </div>
   );
@@ -44,6 +44,7 @@ export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) 
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [scannerAberto, setScannerAberto] = useState(false);
+  const [valorTexto, setValorTexto] = useState("");
   const [gastoTexto, setGastoTexto] = useState("");
   const [itemTexto, setItemTexto] = useState("");
   const [cupomTexto, setCupomTexto] = useState("");
@@ -55,7 +56,11 @@ export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) 
     setErro(null);
     setModo("gasto");
     setEscopo("casal");
+    setValorTexto("");
+    setGastoTexto("");
     ref.current?.showModal();
+    // Dentro do toque que abriu: é o que faz o teclado numérico subir (o autoFocus do React não vale num <dialog> já montado).
+    document.getElementById(`${idBase}-valor`)?.focus();
   }
 
   function fechar() {
@@ -65,8 +70,13 @@ export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) 
   // 1. Quick Add de Gasto em Linha Única ("Padaria 45,90", "Uber 24,50 pix")
   function enviarGastoRapido(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const texto = gastoTexto.trim();
-    if (!texto) return;
+    // O valor vem do campo próprio; sem ele, o servidor ainda o acha na descrição ("Padaria 45,90").
+    const valorDigitado = valorTexto.trim().replace(/^([.,])/, "0$1");
+    const texto = [gastoTexto.trim(), valorDigitado && `R$ ${valorDigitado}`].filter(Boolean).join(" ");
+    if (!texto) {
+      setErro("Digite o valor (ex.: 45,90).");
+      return;
+    }
     setErro(null);
 
     startTransition(async () => {
@@ -80,6 +90,7 @@ export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) 
         setErro(r.error);
       } else {
         setGastoTexto("");
+        setValorTexto("");
         fechar();
         const idCriado = "id" in r ? r.id : undefined;
         const desc = "descricao" in r ? r.descricao : undefined;
@@ -166,65 +177,81 @@ export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) 
 
       <dialog ref={ref} className="sheet" aria-labelledby={`${idBase}-titulo`}>
         <div className="sheet-head">
-          <h2 id={`${idBase}-titulo`}>O que você quer lançar?</h2>
+          <h2 id={`${idBase}-titulo`}>
+            {modo === "item" ? "Item de mercado" : modo === "cupom" ? "Cupom fiscal" : modo === "receita" ? "Nova receita" : "Novo gasto"}
+          </h2>
           <button type="button" className="sheet-close" aria-label="Fechar" onClick={fechar}>
             <X size={20} aria-hidden />
           </button>
         </div>
 
-        {/* Um campo por vez: escolhe-se o tipo e só o formulário dele aparece. */}
         <div className="chips" role="group" aria-label="Tipo de lançamento">
           {(
             [
               ["gasto", "Gasto", Receipt],
               ["receita", "Receita", TrendingUp],
-              ["item", "Item de mercado", ShoppingCart],
-              ["cupom", "Cupom fiscal", QrCode],
             ] as const
           ).map(([id, nome, Icone]) => (
             <button
               key={id}
               type="button"
               className="chip"
+              style={{ flex: 1, justifyContent: "center", minHeight: 48 }}
               aria-pressed={modo === id}
               onClick={() => {
                 setErro(null);
                 setModo(id);
               }}
             >
-              <Icone size={15} aria-hidden /> {nome}
+              <Icone size={16} aria-hidden /> {nome}
             </button>
           ))}
         </div>
 
         {(modo === "gasto" || modo === "receita") && (
-        <form onSubmit={enviarGastoRapido}>
-          <label className="form-label" htmlFor={`${idBase}-gasto`}>
-            {modo === "receita" ? "Receita: descrição e valor" : "Gasto: descrição, valor e, se quiser, a forma de pagamento"}
-          </label>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            <input
-              id={`${idBase}-gasto`}
-              className="form-control"
-              style={{ flex: "1 1 180px", minWidth: 0 }}
-              value={gastoTexto}
-              onChange={(e) => setGastoTexto(e.target.value)}
-              placeholder={modo === "receita" ? "Ex.: Salário 5000" : "Ex.: Padaria 45,90 pix"}
-              autoComplete="off"
-              autoFocus
-            />
-            <BotaoMicrofone
-              onTranscricao={(falado) => setGastoTexto((atual) => (atual.trim() ? `${atual.trim()} ${falado}` : falado))}
-              rotulo="Falar lançamento rápido"
-            />
-            <button
-              type="submit"
-              className="btn-submit"
-              disabled={pending}
-              style={{ width: "auto", padding: "0 14px", whiteSpace: "nowrap", flexShrink: 0 }}
-            >
-              {modo === "receita" ? "Adicionar receita" : "Adicionar gasto"}
-            </button>
+        <form onSubmit={enviarGastoRapido} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <div>
+            <label className="form-label" htmlFor={`${idBase}-valor`}>
+              Quanto?
+            </label>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+              <span style={{ fontSize: 24, fontWeight: 700, color: "var(--ink-3)" }} aria-hidden>
+                R$
+              </span>
+              <input
+                id={`${idBase}-valor`}
+                className="form-control"
+                style={{ fontSize: 36, fontWeight: 700, minHeight: 60, flex: 1, minWidth: 0 }}
+                value={valorTexto}
+                onChange={(e) => setValorTexto(e.target.value.replace(/[^\d.,]/g, ""))}
+                inputMode="decimal"
+                enterKeyHint="go"
+                placeholder="0,00"
+                autoComplete="off"
+                autoFocus
+              />
+            </div>
+          </div>
+          <div>
+            <label className="form-label" htmlFor={`${idBase}-gasto`}>
+              O que foi?
+            </label>
+            <div style={{ display: "flex", gap: 6 }}>
+              <input
+                id={`${idBase}-gasto`}
+                className="form-control"
+                style={{ flex: 1, minWidth: 0 }}
+                value={gastoTexto}
+                onChange={(e) => setGastoTexto(e.target.value)}
+                placeholder={modo === "receita" ? "Ex.: Salário" : "Ex.: Padaria (pix, cartão… se quiser)"}
+                autoComplete="off"
+                enterKeyHint="send"
+              />
+              <BotaoMicrofone
+                onTranscricao={(falado) => setGastoTexto((atual) => (atual.trim() ? `${atual.trim()} ${falado}` : falado))}
+                rotulo="Falar lançamento rápido"
+              />
+            </div>
           </div>
           {/* Receita é sempre de quem lançou: a escolha é só para gasto. */}
           {modo === "gasto" && (
@@ -232,6 +259,9 @@ export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) 
               <EscolhaDeEscopo emFamilia={emFamilia} escopo={escopo} setEscopo={setEscopo} />
             </Suspense>
           )}
+          <button type="submit" className="btn-submit" disabled={pending} style={{ minHeight: 52, fontSize: 17 }}>
+            {pending ? "Lançando…" : `${modo === "receita" ? "Registrar" : "Lançar"}${valorTexto.trim() ? ` R$ ${valorTexto.trim()}` : ""}`}
+          </button>
         </form>
         )}
 
@@ -313,12 +343,15 @@ export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) 
         )}
 
         {/* Outras portas, nomeadas: o que antes só se achava navegando pelo app. */}
-        <p className="form-label" style={{ margin: "4px 0 0" }}>
-          Outras opções
-        </p>
-        <div className="chips">
+        <div className="chips" style={{ marginTop: 4 }}>
+          <button type="button" className="chip" aria-pressed={modo === "item"} onClick={() => { setErro(null); setModo("item"); }}>
+            <ShoppingCart size={15} aria-hidden /> Item de mercado
+          </button>
+          <button type="button" className="chip" aria-pressed={modo === "cupom"} onClick={() => { setErro(null); setModo("cupom"); }}>
+            <QrCode size={15} aria-hidden /> Cupom fiscal
+          </button>
           <Link href="/lancamentos/novo" onClick={fechar} className="chip">
-            <SlidersHorizontal size={15} aria-hidden /> Mais opções (parcelar, projeto…)
+            <SlidersHorizontal size={15} aria-hidden /> Mais opções
           </Link>
           <Link href="/lancamentos/transferir" onClick={fechar} className="chip">
             <ArrowLeftRight size={15} aria-hidden /> Transferir

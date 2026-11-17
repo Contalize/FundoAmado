@@ -22,6 +22,7 @@ import { ActionForm } from "@/components/ActionForm";
 import { RespFields } from "@/components/planejamento/RespFields";
 import { EditarRecorrente } from "@/components/planejamento/EditarRecorrente";
 import { EditarProvisao } from "@/components/planejamento/EditarProvisao";
+import { ReceitasFixas } from "@/components/planejamento/ReceitasFixas";
 import { AbaMetas } from "@/components/planejamento/AbaMetas";
 import type {
   Categoria,
@@ -582,6 +583,8 @@ async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) 
           </button>
         </ActionForm>
       </details>
+
+      <ReceitasFixas ctx={ctx} />
     </>
   );
 }

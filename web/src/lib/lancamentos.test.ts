@@ -11,6 +11,7 @@ import {
   statusDaFixa,
   sugestoesDeCategoria,
   sugestoesDeTexto,
+  totaisDaLista,
   validarLancamento,
 } from "./lancamentos";
 
@@ -333,5 +334,22 @@ describe("interpretarTextoLivre", () => {
   it("respeita o tipo do lançamento ao sugerir categoria", () => {
     expect(interpretarTextoLivre("salario 5000 pix", { ...opcoes, tipo: "Despesa" }).categoriaId).toBeNull();
     expect(interpretarTextoLivre("salario 5000 pix", { ...opcoes, tipo: "Receita" }).categoriaId).toBe("c-sal");
+  });
+});
+
+describe("totaisDaLista", () => {
+  it("soma receita e despesa à parte e o saldo é a diferença", () => {
+    expect(
+      totaisDaLista([
+        { tipo: "Receita", valor: 8200 },
+        { tipo: "Despesa", valor: 340.1 },
+        { tipo: "Despesa", valor: 0.2 },
+      ]),
+    ).toEqual({ receitas: 8200, despesas: 340.3, saldo: 7859.7 });
+  });
+
+  it("lista vazia dá zero e despesa maior que a receita dá saldo negativo", () => {
+    expect(totaisDaLista([])).toEqual({ receitas: 0, despesas: 0, saldo: 0 });
+    expect(totaisDaLista([{ tipo: "Despesa", valor: 10 }]).saldo).toBe(-10);
   });
 });

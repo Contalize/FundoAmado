@@ -81,7 +81,7 @@ export function passosConfiguracao(opts: {
   completo: boolean;
 } {
   const passos: PassoConfiguracao[] = [
-    { id: "familia", rotulo: "Criar a família", feito: true },
+    { id: "familia", rotulo: "Criar o espaço", feito: true },
     {
       id: "renda",
       rotulo: "Lançar a renda do mês",
@@ -102,8 +102,8 @@ export function passosConfiguracao(opts: {
       id: "parceiro",
       rotulo:
         opts.temConvitePendente && !opts.temSegundoMembro
-          ? "Convite enviado para a família"
-          : "Convidar parceiro(a) para a família",
+          ? "Convite enviado"
+          : "Convidar alguém",
       feito: opts.temSegundoMembro || opts.temConvitePendente,
       href: "/convites",
     });

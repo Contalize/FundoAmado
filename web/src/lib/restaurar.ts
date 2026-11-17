@@ -28,6 +28,7 @@ const COLUNAS = [
   "parcela_num",
   "parcela_total",
   "recorrente_id",
+  "receita_fixa_id", // 0031: sem ela o salário restaurado perderia o vínculo com a receita fixa
   "projeto_id",
   "cotacao_id",
   "conta_id",

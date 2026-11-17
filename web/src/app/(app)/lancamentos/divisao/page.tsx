@@ -49,7 +49,7 @@ export default async function DivisaoCasalPage({
             quê e a parte de cada um assim que a outra pessoa aceitar o convite.
           </p>
           <Link href="/convites" className="row-action-btn pago">
-            Convidar parceiro(a)
+            Convidar alguém
           </Link>
         </div>
       </>

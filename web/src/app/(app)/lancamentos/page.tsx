@@ -4,9 +4,10 @@ import { ArrowLeftRight, ArrowRight, Check, Clock, Paperclip } from "lucide-reac
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
 import { ausenteNoBanco, carregarContas, todasAsLinhas, unwrap } from "@/lib/consulta";
-import { rangeDoMes, periodoAtual, mesDaUrl, anoDaUrl } from "@/lib/periodo";
+import { rangeDoMes, periodoAtual, mesDaUrl, anoDaUrl, hojeSP, somarDias } from "@/lib/periodo";
 import { fmtBRL, fmtDataBR, MONTH_NAMES } from "@/lib/format";
-import { parcelaTexto } from "@/lib/lancamentos";
+import { parcelaTexto, totaisDaLista } from "@/lib/lancamentos";
+import { somarMeses } from "@/lib/projecao";
 import { ActionButton } from "@/components/ActionButton";
 import { AbasExtrato } from "@/components/AbasExtrato";
 import { MonthSelector } from "@/components/MonthSelector";
@@ -28,6 +29,7 @@ export default async function LancamentosPage({
     categoria?: string;
     resp?: string;
     situacao?: string;
+    tipo?: string;
   }>;
 }) {
   const ctx = await exigirHousehold();
@@ -99,18 +101,45 @@ export default async function LancamentosPage({
   const respFiltro =
     sp.resp === "casal" || ctx.members.some((m) => m.id === sp.resp) ? (sp.resp ?? "") : "";
   const situacaoFiltro = sp.situacao === "A Pagar" || sp.situacao === "Pago" ? sp.situacao : "";
+  const tipoFiltro = sp.tipo === "Receita" || sp.tipo === "Despesa" ? sp.tipo : "";
   const qNorm = norm(q);
   const lista = todos.filter(
     (l) =>
       (!qNorm || norm(`${l.descricao} ${l.fornecedor ?? ""}`).includes(qNorm)) &&
       (!categoriaFiltro || l.categoria_id === categoriaFiltro) &&
       (!situacaoFiltro || l.status_pagamento === situacaoFiltro) &&
+      (!tipoFiltro || l.tipo === tipoFiltro) &&
       (!respFiltro ||
         (respFiltro === "casal" ? l.resp_type === "casal" : l.resp_member_id === respFiltro)),
   );
-  const nFiltros = [q, categoriaFiltro, respFiltro, situacaoFiltro].filter(Boolean).length;
-  const emAberto = lista.filter((l) => l.status_pagamento === "A Pagar");
-  const emAbertoTotal = emAberto.reduce((s, l) => s + l.valor, 0);
+  const nFiltros = [q, categoriaFiltro, respFiltro, situacaoFiltro, tipoFiltro].filter(Boolean).length;
+  const totais = totaisDaLista(lista);
+  // Fechamento: como foi o mês anterior, para comparar de relance. Só sem filtros (filtrado, a comparação seria injusta).
+  const anterior = somarMeses({ mes, ano }, -1);
+  const { inicio: inicioAnterior, fimExclusivo: fimAnterior } = rangeDoMes(anterior.mes, anterior.ano);
+  const totaisAnterior =
+    nFiltros === 0
+      ? totaisDaLista(
+          await todasAsLinhas<Pick<Lancamento, "tipo" | "valor">>((de, ate) =>
+            supabase
+              .from("lancamentos")
+              .select("tipo, valor")
+              .eq("household_id", ctx.householdId)
+              .gte("data", inicioAnterior)
+              .lt("data", fimAnterior)
+              .order("id")
+              .range(de, ate)
+              .returns<Pick<Lancamento, "tipo" | "valor">[]>(),
+          ).catch(() => []),
+        )
+      : null;
+  // Despesa e receita em aberto ficam em barras separadas: somar as duas (e marcar as duas "pagas") misturava o que
+  // sai com o que entra.
+  const abertas = lista.filter((l) => l.status_pagamento === "A Pagar");
+  const barrasDeLote = [
+    { receita: false, itens: abertas.filter((l) => l.tipo === "Despesa") },
+    { receita: true, itens: abertas.filter((l) => l.tipo === "Receita") },
+  ].filter((b) => b.itens.length > 1);
   const limparHref = `/lancamentos?mes=${mes}&ano=${ano}`;
 
   const idsCategoria = new Set(todos.map((l) => l.categoria_id));
@@ -136,7 +165,20 @@ export default async function LancamentosPage({
     : [];
   const [anoVer, mesVer] = (ultimos[0]?.data ?? "").split("-").map(Number);
 
-  function linha(l: Lancamento) {
+  // A lista já vem ordenada do dia mais novo ao mais antigo: cada dia vira um grupo com o saldo (receitas − despesas).
+  const hoje = hojeSP();
+  const ontem = somarDias(hoje, -1);
+  const rotuloDoDia = (d: string) => (d === hoje ? `Hoje, ${fmtDataBR(d).slice(0, 5)}` : d === ontem ? `Ontem, ${fmtDataBR(d).slice(0, 5)}` : fmtDataBR(d));
+  const diasDaLista: { data: string; itens: Lancamento[]; saldo: number }[] = [];
+  for (const l of lista) {
+    const ultimoDia = diasDaLista[diasDaLista.length - 1];
+    if (ultimoDia?.data === l.data) ultimoDia.itens.push(l);
+    else diasDaLista.push({ data: l.data, itens: [l], saldo: 0 });
+  }
+  for (const d of diasDaLista) d.saldo = totaisDaLista(d.itens).saldo;
+
+  // `comData`: no mês cada dia tem seu cabeçalho; nos "últimos lançamentos" (meses antigos) a data fica na linha.
+  function linha(l: Lancamento, comData = false) {
     const categoria = categoriaPorId.get(l.categoria_id);
     const forma = formaPorId.get(l.forma_pagamento_id);
     const parcela = parcelaTexto(l.parcela_num, l.parcela_total);
@@ -151,7 +193,7 @@ export default async function LancamentosPage({
             {l.anexo_path && <Paperclip size={14} className="icone-anexo" aria-label="Tem comprovante" />}
           </div>
           <div className="list-meta">
-            {[categoria?.nome ?? "Sem categoria", fmtDataBR(l.data), projeto].filter(Boolean).join(" · ")}
+            {[categoria?.nome ?? "Sem categoria", comData ? fmtDataBR(l.data) : null, projeto].filter(Boolean).join(" · ")}
           </div>
           <div className="list-meta">
             {[nomeResponsavel(l), forma?.nome].filter(Boolean).join(" · ")}
@@ -164,12 +206,13 @@ export default async function LancamentosPage({
           </div>
           <div className={`status ${pago ? "pago" : "pendente"}`}>
             {pago ? <Check size={14} aria-hidden /> : <Clock size={14} aria-hidden />}
-            {pago ? "Pago" : "A pagar"}
+            {l.tipo === "Receita" ? (pago ? "Recebido" : "A receber") : pago ? "Pago" : "A pagar"}
           </div>
         </div>
         <LancamentoActions
           id={l.id}
           statusPagamento={l.status_pagamento}
+          receita={l.tipo === "Receita"}
           householdId={ctx.householdId}
           temAnexo={!!l.anexo_path}
           descricao={`${l.descricao}${parcela ? ` ${parcela}` : ""}`}
@@ -185,7 +228,7 @@ export default async function LancamentosPage({
       <PageHead titulo="Extrato">
         <MonthSelector mes={mes} ano={ano} />
       </PageHead>
-      <AbasExtrato atual="lancamentos" mes={mes} ano={ano} />
+      <AbasExtrato atual="lancamentos" mes={mes} ano={ano} comDivisao={ctx.members.length > 1} />
 
       {ctx.members.length > 1 && (
         <div className="chips" role="navigation" aria-label="Visão rápida do extrato" style={{ marginBottom: 12 }}>
@@ -211,7 +254,7 @@ export default async function LancamentosPage({
                 : undefined
             }
           >
-            Só Rateio ({ctx.householdName})
+            De todos
           </Link>
           <Link
             href={`/lancamentos?mes=${mes}&ano=${ano}&resp=${ctx.memberId}`}
@@ -223,12 +266,12 @@ export default async function LancamentosPage({
                 : undefined
             }
           >
-            Só Meu (Privado)
+            Só meu
           </Link>
         </div>
       )}
 
-      <details className="card" key={`${q}|${categoriaFiltro}|${respFiltro}|${situacaoFiltro}`}>
+      <details className="card" key={`${q}|${categoriaFiltro}|${respFiltro}|${situacaoFiltro}|${tipoFiltro}`}>
         <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>
           Filtros{nFiltros > 0 && ` (${nFiltros})`}
         </summary>
@@ -289,12 +332,33 @@ export default async function LancamentosPage({
             </div>
           )}
           <div className="form-group">
+            <span className="form-label">Tipo</span>
+            <div className="chips" role="group" aria-label="Tipo">
+              {[
+                { id: "", rotulo: "Todos" },
+                { id: "Despesa", rotulo: "Despesas" },
+                { id: "Receita", rotulo: "Receitas" },
+              ].map((op) => (
+                <label key={op.id} className="chip" style={{ cursor: "pointer" }}>
+                  <input
+                    type="radio"
+                    name="tipo"
+                    value={op.id}
+                    defaultChecked={tipoFiltro === op.id}
+                    style={{ marginRight: 6 }}
+                  />
+                  {op.rotulo}
+                </label>
+              ))}
+            </div>
+          </div>
+          <div className="form-group">
             <span className="form-label">Situação</span>
             <div className="chips" role="group" aria-label="Situação">
               {[
                 { id: "", rotulo: "Todas" },
-                { id: "A Pagar", rotulo: "A pagar" },
-                { id: "Pago", rotulo: "Pago" },
+                { id: "A Pagar", rotulo: "Em aberto" },
+                { id: "Pago", rotulo: "Pago / recebido" },
               ].map((op) => (
                 <label key={op.id} className="chip" style={{ cursor: "pointer" }}>
                   <input
@@ -350,18 +414,53 @@ export default async function LancamentosPage({
         </div>
       )}
 
-      {emAberto.length > 1 && (
-        <div className="card barra-lote">
-          <span>
-            <strong>{emAberto.length} em aberto</strong> nesta lista · {fmtBRL(emAbertoTotal)}
-          </span>
-          <PagarEmLote
-            ids={emAberto.map((l) => l.id)}
-            total={emAbertoTotal}
-            rotulo="Marcar todas como pagas"
-          />
+      {lista.length > 0 && (
+        <div className="extrato-totais" role="group" aria-label="Totais do período">
+          <div className="receita">
+            <span>Receitas</span>
+            <strong>{fmtBRL(totais.receitas)}</strong>
+          </div>
+          <div className="despesa">
+            <span>Despesas</span>
+            <strong>{fmtBRL(totais.despesas)}</strong>
+          </div>
+          <div className={totais.saldo < 0 ? "despesa" : "receita"}>
+            <span>Saldo</span>
+            <strong>
+              {totais.saldo > 0 ? "+" : totais.saldo < 0 ? "-" : ""}
+              {fmtBRL(Math.abs(totais.saldo))}
+            </strong>
+          </div>
         </div>
       )}
+
+      {totaisAnterior && (totaisAnterior.receitas > 0 || totaisAnterior.despesas > 0) && (
+        <p className="form-hint" style={{ margin: "-4px 4px 12px" }}>
+          {MONTH_NAMES[anterior.mes - 1]}: receitas {fmtBRL(totaisAnterior.receitas)} · despesas {fmtBRL(totaisAnterior.despesas)} ·
+          saldo {totaisAnterior.saldo < 0 ? "-" : ""}
+          {fmtBRL(Math.abs(totaisAnterior.saldo))}
+        </p>
+      )}
+
+      {barrasDeLote.map(({ receita, itens }) => {
+        const total = itens.reduce((soma, l) => soma + Math.round(l.valor * 100), 0) / 100;
+        return (
+          <div className="card barra-lote" key={receita ? "receitas" : "despesas"}>
+            <span>
+              <strong>
+                {itens.length} {receita ? "a receber" : "a pagar"}
+              </strong>{" "}
+              nesta lista · {fmtBRL(total)}
+            </span>
+            <PagarEmLote
+              ids={itens.map((l) => l.id)}
+              total={total}
+              rotulo={receita ? "Marcar todas como recebidas" : "Marcar todas como pagas"}
+              receita={receita}
+            />
+          </div>
+        );
+      })}
 
       {lista.length === 0 && todos.length > 0 ? (
         <div className="empty">
@@ -380,7 +479,20 @@ export default async function LancamentosPage({
           </Link>
         </div>
       ) : (
-        <div className="card lista">{lista.map(linha)}</div>
+        <div className="card lista">
+          {diasDaLista.map(({ data, itens, saldo }) => (
+            <div key={data}>
+              <div className="dia-cab">
+                <span>{rotuloDoDia(data)}</span>
+                <span>
+                  {saldo > 0 ? "+" : saldo < 0 ? "-" : ""}
+                  {fmtBRL(Math.abs(saldo))}
+                </span>
+              </div>
+              {itens.map((l) => linha(l))}
+            </div>
+          ))}
+        </div>
       )}
 
       {ultimos.length > 0 && (
@@ -389,7 +501,7 @@ export default async function LancamentosPage({
             <Clock size={18} aria-hidden />
             Últimos lançamentos
           </div>
-          {ultimos.map(linha)}
+          {ultimos.map((l) => linha(l, true))}
           <Link href={`/lancamentos?mes=${mesVer}&ano=${anoVer}`} className="card-link">
             Ver {MONTH_NAMES[mesVer - 1].toLowerCase()}
             {anoVer !== ano && ` de ${anoVer}`} <ArrowRight size={16} aria-hidden />

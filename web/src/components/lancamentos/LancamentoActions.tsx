@@ -18,6 +18,8 @@ import { descartarEnvio, enviarComprovante } from "@/lib/comprovante-cliente";
 interface Props {
   id: string;
   statusPagamento: string;
+  // Receita: o botão diz "recebido" em vez de "pago".
+  receita?: boolean;
   householdId: string;
   temAnexo: boolean;
   // Já formatados: a confirmação de excluir diz exatamente o que vai embora.
@@ -27,7 +29,7 @@ interface Props {
 }
 
 // Na linha ficam as ações do dia a dia (editar, marcar pago); o resto vai no menu "Mais", com texto.
-export function LancamentoActions({ id, statusPagamento, householdId, temAnexo, descricao, valor, data }: Props) {
+export function LancamentoActions({ id, statusPagamento, receita, householdId, temAnexo, descricao, valor, data }: Props) {
   const [isPending, startTransition] = useTransition();
   const [erro, setErro] = useState<string | null>(null);
   const [linkPronto, setLinkPronto] = useState<string | null>(null);
@@ -44,7 +46,7 @@ export function LancamentoActions({ id, statusPagamento, householdId, temAnexo, 
       const resultado = await chamarAction(() => marcarComoPago(id));
       if (resultado.error) setErro(resultado.error);
       else if ("anteriores" in resultado && resultado.anteriores) {
-        avisarPagamento(resultado.anteriores, "Marcado como pago.");
+        avisarPagamento(resultado.anteriores, receita ? "Marcada como recebida." : "Marcado como pago.");
       }
     });
   }
@@ -108,10 +110,10 @@ export function LancamentoActions({ id, statusPagamento, householdId, temAnexo, 
           className="row-action-btn pago"
           onClick={handleMarcarPago}
           disabled={isPending}
-          aria-label="Marcar pago"
-          title="Marcar pago"
+          aria-label={receita ? "Marcar recebido" : "Marcar pago"}
+          title={receita ? "Marcar recebido" : "Marcar pago"}
         >
-          <Check size={16} aria-hidden /> <span className="rotulo">Marcar pago</span>
+          <Check size={16} aria-hidden /> <span className="rotulo">{receita ? "Marcar recebido" : "Marcar pago"}</span>
         </button>
       )}
 

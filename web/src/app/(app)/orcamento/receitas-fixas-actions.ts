@@ -1,0 +1,170 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+import { getHouseholdContext } from "@/lib/household";
+import { comContexto, falha, OK, type ActionResult } from "@/lib/actions";
+import { ausenteNoBanco } from "@/lib/consulta";
+import { msgErro } from "@/lib/erros";
+import { ehUuid, numero, texto } from "@/lib/form";
+import { deveLancarSozinho, fixosJaCobertos, vencimentoDoFixo } from "@/lib/fixos";
+import { categoriaServeTipo } from "@/lib/lancamentos";
+import { hojeSP, rangeDoMes } from "@/lib/periodo";
+import type { ReceitaFixa } from "@/lib/supabase/types";
+
+// Receitas fixas (0031): salário e outras entradas que se repetem. Sempre individuais (de quem cadastra).
+
+function revalidar() {
+  revalidatePath("/orcamento");
+  revalidatePath("/dashboard");
+  revalidatePath("/lancamentos");
+}
+
+export async function criarReceitaFixa(formData: FormData): Promise<ActionResult> {
+  return comContexto(async (ctx, supabase) => {
+    const descricao = texto(formData, "descricao");
+    const categoriaId = texto(formData, "categoriaId");
+    const formaPagamentoId = texto(formData, "formaPagamentoId");
+    const valor = numero(formData, "valor");
+    const dia = Math.floor(numero(formData, "dia"));
+    if (!descricao || !categoriaId || !formaPagamentoId) return falha("Preencha todos os campos.");
+    if (descricao.length > 200) return falha("A descrição pode ter até 200 caracteres.");
+    if (!(valor > 0) || valor >= 1e10) return falha("Valor inválido.");
+    if (!Number.isInteger(dia) || dia < 1 || dia > 31) return falha("Dia de recebimento inválido.");
+    if (!ehUuid(categoriaId) || !ehUuid(formaPagamentoId)) return falha("Categoria ou forma inválida.");
+
+    // Categoria e forma têm que ser da família (a chave estrangeira aceitaria o uuid de outra) e a categoria tem que
+    // servir a receita.
+    const [{ data: categoria }, { data: forma }] = await Promise.all([
+      supabase
+        .from("categorias")
+        .select("nivel1")
+        .eq("id", categoriaId)
+        .eq("household_id", ctx.householdId)
+        .maybeSingle<{ nivel1: string }>(),
+      supabase
+        .from("formas_pagamento")
+        .select("nome")
+        .eq("id", formaPagamentoId)
+        .eq("household_id", ctx.householdId)
+        .maybeSingle<{ nome: string }>(),
+    ]);
+    if (!categoria || !categoriaServeTipo(categoria.nivel1, "Receita")) return falha("Categoria inválida para receita.");
+    // Receita não cai em Crédito (o formulário já não oferece; aqui fecha a porta para um POST forjado).
+    if (!forma || forma.nome.toLowerCase().includes("crédito")) return falha("Forma de recebimento inválida.");
+
+    const { error } = await supabase.from("receitas_fixas").insert({
+      household_id: ctx.householdId,
+      member_id: ctx.memberId, // vem do contexto, nunca do formulário
+      descricao,
+      valor,
+      dia_recebimento: dia,
+      categoria_id: categoriaId,
+      forma_pagamento_id: formaPagamentoId,
+    });
+    if (error) {
+      if (ausenteNoBanco(error)) return falha("Receitas fixas ainda não estão disponíveis: falta aplicar a migração 0031.");
+      return falha(msgErro(error, "Não foi possível criar a receita fixa."));
+    }
+    revalidar();
+    return OK;
+  });
+}
+
+// Parar de lançar. Os lançamentos que já existem ficam (são histórico).
+export async function excluirReceitaFixa(id: string): Promise<ActionResult> {
+  return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(id)) return falha("Receita fixa inválida.");
+    const { error } = await supabase.from("receitas_fixas").delete().eq("id", id).eq("household_id", ctx.householdId);
+    if (error) return falha(msgErro(error, "Não foi possível excluir a receita fixa."));
+    revalidar();
+    return OK;
+  });
+}
+
+// Chamada pelo próprio app ao abrir (junto dos fixos de despesa). A receita entra "A receber" (nunca "Recebida": o app
+// não sabe se o dinheiro caiu) na janela [vencimento − 7 dias, vencimento]. Passou do vencimento sem o app ter aberto?
+// Não entra sozinha. Idempotente: `ultima_competencia` lembra o mês (inclusive se a pessoa excluir o lançamento) e o
+// índice (receita_fixa_id, data) barra a corrida entre dois aparelhos (23505 = já existe).
+// Antes da 0031 a tabela não existe: nada a fazer, sem erro.
+export async function lancarReceitasFixasSozinhas(): Promise<{ lancados: number; erro: boolean }> {
+  const ctx = await getHouseholdContext();
+  if (!ctx) return { lancados: 0, erro: false };
+  const supabase = await createClient();
+
+  const hoje = hojeSP();
+  const [ano, mes] = hoje.split("-").map(Number);
+  const competencia = hoje.slice(0, 7);
+  const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
+
+  const [resFixas, resDoMes] = await Promise.all([
+    supabase.from("receitas_fixas").select("*").eq("household_id", ctx.householdId).eq("ativo", true).returns<ReceitaFixa[]>(),
+    // Todas as receitas do mês: uma "Salário" lançada à mão também cobre a receita fixa.
+    supabase
+      .from("lancamentos")
+      .select("receita_fixa_id, descricao, categoria_id, valor")
+      .eq("household_id", ctx.householdId)
+      .eq("tipo", "Receita")
+      .gte("data", inicio)
+      .lt("data", fimExclusivo)
+      .returns<{ receita_fixa_id: string | null; descricao: string; categoria_id: string; valor: number }[]>(),
+  ]);
+  if (ausenteNoBanco(resFixas.error)) return { lancados: 0, erro: false };
+  if (resFixas.error || resDoMes.error) return { lancados: 0, erro: true };
+
+  const fixas = (resFixas.data ?? []).filter((f) => f.member_id === ctx.memberId);
+  const cobertas = fixosJaCobertos(
+    fixas,
+    (resDoMes.data ?? []).map((l) => ({ ...l, recorrente_id: l.receita_fixa_id })),
+  );
+  const paraLancar = fixas.filter((f) => {
+    const vencimento = vencimentoDoFixo(f.dia_recebimento, mes, ano);
+    return (
+      f.ultima_competencia !== competencia &&
+      !cobertas.has(f.id) &&
+      deveLancarSozinho({ formaNome: undefined, vencimento, hoje })
+    );
+  });
+
+  let lancados = 0;
+  let erro = false;
+  const resultados = await Promise.all(
+    paraLancar.map(async (f) => {
+      const data = vencimentoDoFixo(f.dia_recebimento, mes, ano);
+      const { error } = await supabase.from("lancamentos").insert({
+        household_id: ctx.householdId,
+        data,
+        descricao: f.descricao,
+        categoria_id: f.categoria_id,
+        forma_pagamento_id: f.forma_pagamento_id,
+        tipo: "Receita",
+        resp_type: "member",
+        resp_member_id: ctx.memberId,
+        split_pct: null,
+        valor: f.valor,
+        data_pagamento: data,
+        status_pagamento: "A Pagar",
+        receita_fixa_id: f.id,
+        created_by: ctx.userId,
+      });
+      // 23505: outro aparelho já lançou (não é falha, mas também não é um lançamento nosso).
+      if (error && error.code !== "23505") return { f, ok: false, novo: false };
+      return { f, ok: true, novo: !error };
+    }),
+  );
+  for (const r of resultados) {
+    if (r.novo) lancados += 1;
+    if (!r.ok) erro = true;
+  }
+  // O mês fica lembrado só para o que deu certo; o que falhou tenta de novo na próxima abertura.
+  for (const r of resultados) {
+    if (!r.ok) continue;
+    await supabase
+      .from("receitas_fixas")
+      .update({ ultima_competencia: competencia })
+      .eq("id", r.f.id)
+      .eq("household_id", ctx.householdId);
+  }
+  if (lancados > 0) revalidar();
+  return { lancados, erro };
+}

@@ -87,10 +87,10 @@ export default async function NovoLancamentoPage({
     ? (
         await supabase
           .from("listas_compras")
-          .select("nome")
+          .select("nome, compartilhada_com")
           .eq("id", compra)
           .eq("household_id", ctx.householdId)
-          .maybeSingle<{ nome: string }>()
+          .maybeSingle<{ nome: string; compartilhada_com: string[] | null }>()
       ).data
     : null;
   // "Comprado" num item da Casa (/casa): ?item=<id> começa o lançamento com o nome, o cômodo e o preço do item e uma
@@ -109,7 +109,8 @@ export default async function NovoLancamentoPage({
   const categoriasDespesa = (categorias ?? []).filter((c) => categoriaServeTipo(c.nivel1, "Despesa"));
   const inicial = lista
     ? {
-        descricao: lista.nome,
+        // Lista de algumas pessoas: o nome não vai para o lançamento, que a família inteira pode ver.
+        descricao: lista.compartilhada_com === null ? lista.nome : "Mercado",
         // Soma dos preços do carrinho (só vem quando todos têm preço); só número com até 2 casas vai ao campo.
         valor: valor && /^\d{1,9}(\.\d{1,2})?$/.test(valor) ? valor : undefined,
         categoriaId: categoriaDoMercado(categoriasDespesa),

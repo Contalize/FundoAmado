@@ -55,6 +55,8 @@ export interface Lancamento {
   parcela_num: number | null;
   parcela_total: number | null;
   recorrente_id: string | null;
+  // Receita fixa que gerou este lançamento (0031); ausente antes da migration.
+  receita_fixa_id?: string | null;
   projeto_id: string | null;
   // Cotação que virou este gasto (0021); ausente antes da migration.
   cotacao_id?: string | null;
@@ -103,6 +105,22 @@ export interface Acerto {
   data: string;
   created_by: string;
   created_at: string;
+}
+
+// ── Receitas fixas (0031) ───────────────────────────────────────
+// Salário e outras entradas mensais; sempre individuais (de quem cadastrou).
+export interface ReceitaFixa {
+  id: string;
+  household_id: string;
+  member_id: string;
+  descricao: string;
+  valor: number;
+  dia_recebimento: number;
+  categoria_id: string;
+  forma_pagamento_id: string;
+  ativo: boolean;
+  // Último mês ("AAAA-MM") em que o app a lançou.
+  ultima_competencia: string | null;
 }
 
 export interface Provisao {
@@ -279,6 +297,8 @@ export interface ListaCompras {
   nome: string;
   created_by: string;
   created_at: string;
+  // null = toda a família; array = o criador e esses household_members.id (vazio = só o criador). Migração 0030.
+  compartilhada_com: string[] | null;
 }
 
 export interface ItemCompra {

@@ -307,3 +307,20 @@ export function validarLancamento(input: Partial<LancamentoFormInput>): string |
   }
   return null;
 }
+
+// Totais de uma lista do Extrato: receita e despesa somadas à parte (nunca com o mesmo sinal), saldo = receitas − despesas.
+// Em centavos inteiros para a soma de muitos valores não acumular erro de ponto flutuante.
+export function totaisDaLista(linhas: { tipo: TipoLancamento; valor: number }[]): {
+  receitas: number;
+  despesas: number;
+  saldo: number;
+} {
+  let receitas = 0;
+  let despesas = 0;
+  for (const l of linhas) {
+    const centavos = Math.round(l.valor * 100);
+    if (l.tipo === "Receita") receitas += centavos;
+    else despesas += centavos;
+  }
+  return { receitas: receitas / 100, despesas: despesas / 100, saldo: (receitas - despesas) / 100 };
+}

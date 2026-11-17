@@ -71,7 +71,7 @@ export async function lancarGastoRapidoTextoLivre(
     tipo,
   });
 
-  const descricao = interpretado.descricao || "Gasto rápido";
+  const descricao = interpretado.descricao || (tipo === "Receita" ? "Receita" : "Gasto rápido");
   const descChave = normalizarDescricao(descricao);
   const ultimoMesmaDesc = (recentes ?? []).find(
     (l) => l.tipo === tipo && normalizarDescricao(l.descricao) === descChave,
@@ -80,7 +80,7 @@ export async function lancarGastoRapidoTextoLivre(
   // Se não digitou valor mas o item já existe no histórico (ex.: "Luz"), sugere o último valor pago.
   const valor = interpretado.valor ?? ultimoMesmaDesc?.valor ?? null;
   if (!valor || valor <= 0) {
-    return falha("Inclua o valor no texto (ex.: Padaria 45,90).");
+    return falha("Digite o valor (ex.: 45,90).");
   }
 
   const categoriaId =

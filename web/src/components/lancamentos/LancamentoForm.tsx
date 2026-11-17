@@ -125,8 +125,13 @@ export function LancamentoForm({
       : !lancamento
         ? formaPadrao
         : "";
-  const formaPagamentoId = formaEscolhida ?? formaSugerida;
-  const formaPreSelecionada = formaEscolhida === null && formaSugerida !== "";
+  // Receita não cai em Crédito: a forma lembrada que não serve ao tipo cede lugar ao Pix (ou à primeira que serve).
+  const formasDoTipo =
+    tipo === "Receita" ? formasPagamento.filter((f) => !f.nome.toLowerCase().includes("crédito")) : formasPagamento;
+  const formaBruta = formaEscolhida ?? formaSugerida;
+  const formaPagamentoId = formasDoTipo.some((f) => f.id === formaBruta) || (lancamento && formaBruta === base?.forma_pagamento_id)
+    ? formaBruta
+    : (formasDoTipo.find((f) => f.nome.toLowerCase().includes("pix")) ?? formasDoTipo[0])?.id ?? "";
   const [statusPagamento, setStatusPagamento] = useState<StatusPagamento>(
     lancamento?.status_pagamento ?? "Pago",
   );
@@ -139,7 +144,8 @@ export function LancamentoForm({
     valorInicialNum > 0 ? formatarCentavosBRL(valorInicialNum) : "",
   );
   const [valorTocado, setValorTocado] = useState(valorInicialNum > 0);
-  const [valorDoHistorico, setValorDoHistorico] = useState(false);
+  // Último valor pago nesta descrição: vira um botão "Usar R$ X", nunca entra sozinho no campo (mercado e Uber variam).
+  const [valorDoUltimo, setValorDoUltimo] = useState(0);
 
   const [descricao, setDescricao] = useState(base?.descricao ?? inicial?.descricao ?? "");
   const [data, setData] = useState(lancamento?.data ?? hojeSP());
@@ -154,14 +160,9 @@ export function LancamentoForm({
     () => categorias.filter((c) => categoriaServeTipo(c.nivel1, tipo)),
     [categorias, tipo],
   );
-  const categoriaPadraoInicial =
-    base?.categoria_id ??
-    inicial?.categoriaId ??
-    sugestoesCategoria.frequentes[base?.tipo ?? tipoInicial ?? "Despesa"]?.[0] ??
-    categoriasDoTipo[0]?.id ??
-    "";
-
-  const [categoriaId, setCategoriaId] = useState(categoriaPadraoInicial);
+  // Sem modelo nem lista de origem, a categoria nasce vazia: o histórico da descrição preenche, ou a pessoa escolhe.
+  // Marcar a mais usada sem avisar fazia "Pix de Uber" virar "Mercado" sem ninguém notar.
+  const [categoriaId, setCategoriaId] = useState(base?.categoria_id ?? inicial?.categoriaId ?? "");
   const [projetoEscolhido, setProjetoEscolhido] = useState(base?.projeto_id ?? "");
   const [contaEscolhida, setContaEscolhida] = useState(base?.conta_id ?? "");
   const [pagoPor, setPagoPor] = useState(lancamento ? (lancamento.pago_por ?? "") : meuMembroId);
@@ -171,8 +172,8 @@ export function LancamentoForm({
   const [semCartao, setSemCartao] = useState(false);
   const [faturaEscolhida, setFaturaEscolhida] = useState("");
   const [categoriaTocada, setCategoriaTocada] = useState(!!base || !!inicial?.categoriaId);
-  const [categoriaDoHistorico, setCategoriaDoHistorico] = useState(false);
   const [detalhesAbertos, setDetalhesAbertos] = useState(!!lancamento);
+  const [quemComoAberto, setQuemComoAberto] = useState(!!base);
 
   const formaSelecionada = formasPagamento.find((f) => f.id === formaPagamentoId);
   const isCredito = (formaSelecionada?.nome ?? "").toLowerCase().includes("crédito");
@@ -234,6 +235,16 @@ export function LancamentoForm({
     nome: m.profiles?.display_name ?? "—",
     inicial: (m.profiles?.display_name ?? "M").trim().charAt(0).toUpperCase(),
   }));
+  const mostrarVence = !vencimentosNoCartao && !parcelado && statusPagamento === "A Pagar";
+  const quemComoVisivel = quemComoAberto || noCredito || semForma || semCartao;
+  const resumoQuemComo = [
+    formaSelecionada?.nome,
+    members.length > 1 ? (respType === "casal" ? familia : (eu?.profiles?.display_name ?? "Eu")) : null,
+    cartao?.nome,
+    "alterar",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const erro = semCategoria
     ? "Selecione uma categoria."
     : semForma
@@ -251,53 +262,48 @@ export function LancamentoForm({
     setValorDisplay(formatarCentavosBRL(num));
     setValor(num > 0 ? num.toFixed(2) : "");
     setValorTocado(num > 0);
-    setValorDoHistorico(false);
+    setValorDoUltimo(0);
   }
 
   function escolherTipo(novo: TipoLancamento) {
     setTipo(novo);
     if (categoriaSelecionada && !categoriaServeTipo(categoriaSelecionada.nivel1, novo)) {
-      const novaFreq = sugestoesCategoria.frequentes[novo]?.[0] ?? "";
-      setCategoriaId(novaFreq);
-      setCategoriaDoHistorico(false);
+      setCategoriaId("");
+      setCategoriaTocada(false);
+      sugerirPeloHistorico(descricao, novo, true);
     }
   }
 
   function escolherCategoria(id: string) {
     setCategoriaId(id);
     setCategoriaTocada(true);
-    setCategoriaDoHistorico(false);
     setSemCategoria(false);
   }
 
-  function sugerirPeloHistorico(textoDesc: string) {
-    if (!categoriaTocada) {
+  // `tipoAlvo`/`refazer`: ao trocar Despesa↔Receita a categoria é refeita para o tipo novo (o estado ainda é o antigo).
+  function sugerirPeloHistorico(textoDesc: string, tipoAlvo: TipoLancamento = tipo, refazer = false) {
+    if (refazer || !categoriaTocada) {
+      const doTipo = categorias.filter((c) => categoriaServeTipo(c.nivel1, tipoAlvo));
       const id = categoriaSugerida(sugestoesCategoria.porDescricao, textoDesc);
-      if (id && categoriasDoTipo.some((c) => c.id === id)) {
+      if (id && doTipo.some((c) => c.id === id)) {
         setCategoriaId(id);
-        setCategoriaDoHistorico(true);
         setSemCategoria(false);
       } else {
         const interpretado = interpretarTextoLivre(textoDesc, {
           formas: formasPagamento,
           categorias,
           porDescricao: sugestoesCategoria.porDescricao,
-          tipo,
+          tipo: tipoAlvo,
         });
-        if (interpretado.categoriaId && categoriasDoTipo.some((c) => c.id === interpretado.categoriaId)) {
+        if (interpretado.categoriaId && doTipo.some((c) => c.id === interpretado.categoriaId)) {
           setCategoriaId(interpretado.categoriaId);
-          setCategoriaDoHistorico(true);
           setSemCategoria(false);
         }
       }
     }
     if (!valorTocado) {
       const ultimoVal = valorSugerido(ultimosValores, textoDesc);
-      if (ultimoVal && ultimoVal > 0) {
-        setValor(ultimoVal.toFixed(2));
-        setValorDisplay(formatarCentavosBRL(ultimoVal));
-        setValorDoHistorico(true);
-      }
+      setValorDoUltimo(ultimoVal && ultimoVal > 0 ? ultimoVal : 0);
     }
   }
 
@@ -369,8 +375,20 @@ export function LancamentoForm({
             required
           />
           <input type="hidden" name="valor" value={valor} />
-          {valorDoHistorico && (
-            <p className="form-hint pre-selecionado">Último valor pago nesta descrição sugerido automaticamente.</p>
+          {valorDoUltimo > 0 && !valorTocado && (
+            <button
+              type="button"
+              className="chip"
+              style={{ marginTop: 8 }}
+              onClick={() => {
+                setValor(valorDoUltimo.toFixed(2));
+                setValorDisplay(formatarCentavosBRL(valorDoUltimo));
+                setValorTocado(true);
+                setValorDoUltimo(0);
+              }}
+            >
+              Usar {fmtBRL(valorDoUltimo)} (último desta descrição)
+            </button>
           )}
         </div>
 
@@ -406,32 +424,137 @@ export function LancamentoForm({
             onSelect={escolherCategoria}
             tipo={tipo}
           />
-          {categoriaDoHistorico && (
-            <p className="form-hint pre-selecionado">Sugerida pelo histórico desta descrição.</p>
-          )}
           <input type="hidden" name="categoriaId" value={categoriaId} />
         </div>
 
+        <input type="hidden" name="statusPagamento" value={statusPagamento} />
+        {/* No cartão, a compra fica a pagar até a fatura ser paga: não se pergunta. */}
+        {!parcelado && !vencimentosNoCartao && (
+          <div className="form-group">
+            <div className="tipo-grid" role="group" aria-label={tipo === "Receita" ? "Recebimento" : "Pagamento"}>
+              <button
+                type="button"
+                className={`tipo-btn ${statusPagamento === "Pago" ? "active-receita" : ""}`}
+                aria-pressed={statusPagamento === "Pago"}
+                onClick={() => setStatusPagamento("Pago")}
+              >
+                <Check size={18} aria-hidden /> {tipo === "Receita" ? "Já recebi" : "Já paguei"}
+              </button>
+              <button
+                type="button"
+                className={`tipo-btn ${statusPagamento === "A Pagar" ? "active-despesa" : ""}`}
+                aria-pressed={statusPagamento === "A Pagar"}
+                onClick={() => {
+                  setStatusPagamento("A Pagar");
+                  // Voltar de "pago" para "a pagar": a data do pagamento antigo não vira vencimento (a conta nasceria atrasada).
+                  if (lancamento?.status_pagamento === "Pago") setDataPagamento("");
+                }}
+              >
+                <Clock size={18} aria-hidden /> {tipo === "Receita" ? "Vou receber" : "Agendar"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {mostrarVence && (
+          <div className="form-group">
+            <label className="form-label" htmlFor="dataPagamento">
+              {tipo === "Receita" ? "Previsto para" : "Vence em"}
+            </label>
+            <input
+              id="dataPagamento"
+              name="dataPagamento"
+              type="date"
+              className="form-control"
+              value={dataPagamento || data}
+              onChange={(ev) => setDataPagamento(ev.target.value)}
+              required
+            />
+          </div>
+        )}
+
         <div className="form-group">
-          <label className="form-label">
-            {tipo === "Receita" ? "De quem é esta receita?" : "De quem é este gasto?"}
-          </label>
-          <div className="resp-grid">
+          <label className="form-label">{tipo === "Receita" ? "Data da receita" : "Data do gasto"}</label>
+          <div className="chips" role="group" aria-label="Data">
             <button
               type="button"
-              className={`resp-btn ${respType === "member" ? "active-afonso" : ""}`}
-              onClick={() => setRespType("member")}
+              className="chip"
+              aria-pressed={!dataLivre && data === hoje}
+              onClick={() => {
+                setData(hoje);
+                setOutroDia(false);
+              }}
             >
-              <User size={18} aria-hidden /> {eu?.profiles?.display_name ?? "Eu"}
+              Hoje
             </button>
             <button
               type="button"
-              className={`resp-btn ${respType === "casal" ? "active-casal" : ""}`}
-              onClick={() => setRespType("casal")}
+              className="chip"
+              aria-pressed={!dataLivre && data === ontem}
+              onClick={() => {
+                setData(ontem);
+                setOutroDia(false);
+              }}
             >
-              <Users size={18} aria-hidden /> {familia}
+              Ontem
+            </button>
+            <button type="button" className="chip" aria-pressed={dataLivre} onClick={() => setOutroDia(true)}>
+              Outro dia
             </button>
           </div>
+          {dataLivre && (
+            <input
+              type="date"
+              className="form-control"
+              aria-label="Escolher a data"
+              value={data}
+              onChange={(ev) => setData(ev.target.value)}
+              style={{ marginTop: 8 }}
+            />
+          )}
+          <input type="hidden" name="data" value={data} />
+        </div>
+
+        {/* Quem e como: o padrão (você, Pix) cabe numa linha; só abre sozinho no Crédito, que precisa de cartão e parcelas. */}
+        {!noCredito && (
+          <button
+            type="button"
+            className="detalhes-toggle"
+            aria-expanded={quemComoVisivel}
+            aria-controls="lancamento-quem-como"
+            onClick={() => setQuemComoAberto((aberto) => !aberto)}
+          >
+            <span className="detalhes-titulo">{resumoQuemComo}</span>
+            {quemComoVisivel ? <ChevronUp size={18} aria-hidden /> : <ChevronDown size={18} aria-hidden />}
+          </button>
+        )}
+
+        <div id="lancamento-quem-como" hidden={!quemComoVisivel}>
+        <div className="form-group">
+          {/* Sozinho não há com quem dividir: a pergunta some (o valor segue no envio, como "só meu"). */}
+          {members.length > 1 && (
+            <>
+              <label className="form-label">
+                {tipo === "Receita" ? "De quem é esta receita?" : "De quem é este gasto?"}
+              </label>
+              <div className="resp-grid">
+                <button
+                  type="button"
+                  className={`resp-btn ${respType === "member" ? "active-afonso" : ""}`}
+                  onClick={() => setRespType("member")}
+                >
+                  <User size={18} aria-hidden /> {eu?.profiles?.display_name ?? "Eu"}
+                </button>
+                <button
+                  type="button"
+                  className={`resp-btn ${respType === "casal" ? "active-casal" : ""}`}
+                  onClick={() => setRespType("casal")}
+                >
+                  <Users size={18} aria-hidden /> {familia}
+                </button>
+              </div>
+            </>
+          )}
           <input type="hidden" name="respType" value={respType} />
           {respType === "casal" && <input type="hidden" name="splitPct" value={splitPct} />}
         </div>
@@ -479,7 +602,7 @@ export function LancamentoForm({
           <label className="form-label">{tipo === "Receita" ? "Forma de recebimento" : "Forma de pagamento"}</label>
           <Chips
             rotulo="Forma de pagamento"
-            opcoes={formasPagamento}
+            opcoes={formasDoTipo}
             valor={formaPagamentoId}
             onChange={(id) => {
               setFormaEscolhida(id);
@@ -487,9 +610,6 @@ export function LancamentoForm({
             }}
           />
           <input type="hidden" name="formaPagamentoId" value={formaPagamentoId} />
-          {formaPreSelecionada && (
-            <p className="form-hint pre-selecionado">Pré-selecionada automaticamente (1 toque para trocar).</p>
-          )}
           {noCredito && cartoes.length === 0 && !lancamento && (
             <p className="form-hint">
               Quer ver quanto vem em cada fatura? <Link href="/cartoes">Cadastre o cartão</Link> com o dia de fechamento.
@@ -560,71 +680,6 @@ export function LancamentoForm({
               <p className="form-hint">Nenhuma conta serve a este responsável.</p>
             )}
             <input type="hidden" name="contaId" value={contaId} />
-          </div>
-        )}
-
-        <div className="form-group">
-          <label className="form-label">{tipo === "Receita" ? "Data da receita" : "Data do gasto"}</label>
-          <div className="chips" role="group" aria-label="Data">
-            <button
-              type="button"
-              className="chip"
-              aria-pressed={!dataLivre && data === hoje}
-              onClick={() => {
-                setData(hoje);
-                setOutroDia(false);
-              }}
-            >
-              Hoje
-            </button>
-            <button
-              type="button"
-              className="chip"
-              aria-pressed={!dataLivre && data === ontem}
-              onClick={() => {
-                setData(ontem);
-                setOutroDia(false);
-              }}
-            >
-              Ontem
-            </button>
-            <button type="button" className="chip" aria-pressed={dataLivre} onClick={() => setOutroDia(true)}>
-              Outro dia
-            </button>
-          </div>
-          {dataLivre && (
-            <input
-              type="date"
-              className="form-control"
-              aria-label="Escolher a data"
-              value={data}
-              onChange={(ev) => setData(ev.target.value)}
-              style={{ marginTop: 8 }}
-            />
-          )}
-          <input type="hidden" name="data" value={data} />
-        </div>
-
-        <input type="hidden" name="statusPagamento" value={statusPagamento} />
-        {/* No cartão, a compra fica a pagar até a fatura ser paga: não se pergunta. */}
-        {!parcelado && !vencimentosNoCartao && (
-          <div className="form-group">
-            <div className="tipo-grid" role="group" aria-label={tipo === "Receita" ? "Recebimento" : "Pagamento"}>
-              <button
-                type="button"
-                className={`tipo-btn ${statusPagamento === "Pago" ? "active-receita" : ""}`}
-                onClick={() => setStatusPagamento("Pago")}
-              >
-                <Check size={18} aria-hidden /> {tipo === "Receita" ? "Já recebi" : "Já paguei"}
-              </button>
-              <button
-                type="button"
-                className={`tipo-btn ${statusPagamento === "A Pagar" ? "active-despesa" : ""}`}
-                onClick={() => setStatusPagamento("A Pagar")}
-              >
-                <Clock size={18} aria-hidden /> {tipo === "Receita" ? "Vou receber" : "Ainda vou pagar"}
-              </button>
-            </div>
           </div>
         )}
 
@@ -700,6 +755,7 @@ export function LancamentoForm({
             )}
           </div>
         )}
+        </div>
 
         <button
           type="button"
@@ -755,7 +811,7 @@ export function LancamentoForm({
           </div>
 
           {/* No cartão, o vencimento vem da fatura: o campo some para não prometer uma data que a action ignora. */}
-          {!vencimentosNoCartao && (
+          {!vencimentosNoCartao && !mostrarVence && (
           <div className="form-group">
             <label className="form-label" htmlFor="dataPagamento">
               {parcelado
