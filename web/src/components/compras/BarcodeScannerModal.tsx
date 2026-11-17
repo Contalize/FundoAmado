@@ -1,32 +1,53 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Keyboard, X } from "lucide-react";
+import { Flashlight, Keyboard, X } from "lucide-react";
 import { buscarProduto } from "@/app/(app)/compras/produto-actions";
 import { normalizarEan, type PrecoPago, type Produto } from "@/lib/produtos";
 
-interface DetectorDeCodigo {
-  detect(fonte: HTMLVideoElement): Promise<{ rawValue: string }[]>;
-}
-type DetectorCtor = new (opcoes: { formats: ("ean_13" | "ean_8" | "upc_a" | "upc_e")[] }) => DetectorDeCodigo;
+type Formato = "ean_13" | "ean_8" | "upc_a" | "upc_e";
+const FORMATOS: Formato[] = ["ean_13", "ean_8", "upc_a", "upc_e"];
 
-// BarcodeDetector nativo (Chrome/Android) primeiro; em iOS/Safari carrega o ponyfill ZXing Wasm sob demanda.
+interface DetectorDeCodigo {
+  detect(fonte: HTMLVideoElement | ImageData): Promise<{ rawValue: string }[]>;
+}
+type DetectorCtor = new (opcoes: { formats: Formato[] }) => DetectorDeCodigo;
+
+// BarcodeDetector nativo (Chrome/Android) só se de fato funciona: o Chrome expõe o construtor mesmo sem o módulo do Google
+// Play Services (detect lança NotSupportedError). Um detect de teste decide; senão, ponyfill ZXing Wasm sob demanda.
 // O .wasm vem do próprio site (public/zxing/): o padrão da biblioteca é baixá-lo de um CDN (jsDelivr), o que entregaria
 // o IP da pessoa a um terceiro e seria barrado pela CSP (connect-src 'self'). Ao atualizar o zxing-wasm, a cópia em
 // public/ tem de acompanhar (src/lib/zxing-wasm.test.ts confere).
 async function obterDetector(): Promise<DetectorCtor | null> {
   const nativo = (globalThis as unknown as { BarcodeDetector?: DetectorCtor }).BarcodeDetector;
-  if (nativo) return nativo;
+  if (nativo) {
+    try {
+      await new nativo({ formats: FORMATOS }).detect(new ImageData(1, 1));
+      return nativo;
+    } catch {
+      // cai no ponyfill
+    }
+  }
   try {
     const mod = await import("barcode-detector/ponyfill");
     mod.setZXingModuleOverrides({
       locateFile: (caminho: string, prefixo: string) => (caminho.endsWith(".wasm") ? "/zxing/zxing_reader.wasm" : prefixo + caminho),
     });
-    return mod.BarcodeDetector as unknown as DetectorCtor;
+    const Ctor = mod.BarcodeDetector as unknown as DetectorCtor;
+    await new Ctor({ formats: FORMATOS }).detect(new ImageData(1, 1)); // força o wasm a carregar agora
+    return Ctor;
   } catch {
     return null;
   }
 }
+
+const BLOQUEADA = "A câmera está bloqueada. Libere nas permissões do navegador (cadeado ao lado do endereço) e abra de novo.";
+const MSG_ERRO_CAMERA: Record<string, string> = {
+  NotAllowedError: BLOQUEADA,
+  SecurityError: BLOQUEADA,
+  NotFoundError: "Este aparelho não tem câmera.",
+  NotReadableError: "A câmera está em uso por outro app. Feche-o e tente de novo.",
+};
 
 interface Props {
   aberto: boolean;
@@ -38,9 +59,11 @@ interface Props {
 
 export function BarcodeScannerModal({ aberto, onFechar, onProduto }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const trilha = useRef<MediaStreamTrack | null>(null);
   const [manual, setManual] = useState("");
   const [erro, setErro] = useState<string | null>(null);
-  const [semCamera, setSemCamera] = useState(false);
+  const [falha, setFalha] = useState<string | null>(null);
+  const [lanterna, setLanterna] = useState<boolean | null>(null); // null = aparelho sem lanterna
   const [buscando, startBusca] = useTransition();
   const ocupado = useRef(false);
 
@@ -53,8 +76,12 @@ export function BarcodeScannerModal({ aberto, onFechar, onProduto }: Props) {
       setErro(null);
       startBusca(async () => {
         const r = await buscarProduto(ean);
-        if ("erro" in r) setErro(r.erro);
-        else onProduto({ ean, produto: r.encontrado ? r.produto : null, historico: r.historico });
+        if ("erro" in r) {
+          setErro(r.erro);
+          setTimeout(() => (ocupado.current = false), 2500); // não relê o mesmo código 4x por segundo
+          return;
+        }
+        onProduto({ ean, produto: r.encontrado ? r.produto : null, historico: r.historico });
         ocupado.current = false;
       });
     };
@@ -62,8 +89,12 @@ export function BarcodeScannerModal({ aberto, onFechar, onProduto }: Props) {
 
   useEffect(() => {
     if (!aberto) return;
+    queueMicrotask(() => {
+      setManual("");
+      setErro(null);
+    });
     if (!navigator.mediaDevices?.getUserMedia) {
-      queueMicrotask(() => setSemCamera(true));
+      queueMicrotask(() => setFalha("Câmera indisponível aqui (o navegador só libera a câmera em página segura, https). Digite o código abaixo."));
       return;
     }
     let ativo = true;
@@ -71,48 +102,79 @@ export function BarcodeScannerModal({ aberto, onFechar, onProduto }: Props) {
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     void (async () => {
+      // Câmera primeiro: o aviso de permissão aparece na hora e o vídeo já mostra a imagem enquanto o leitor carrega.
+      // 640x480 (o padrão) deixa um EAN pequeno demais para ler; pede-se 1280x720.
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false,
+        });
+      } catch (e) {
+        if (ativo) setFalha(`${MSG_ERRO_CAMERA[(e as DOMException).name] ?? "Não consegui abrir a câmera."} Digite o código abaixo.`);
+        return;
+      }
+      if (!ativo) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      const video = videoRef.current;
+      if (video) {
+        video.srcObject = stream;
+        await video.play().catch(() => {});
+      }
+
+      // Foco contínuo e lanterna só se o aparelho declarar suporte (applyConstraints rejeita o que não existe).
+      const t = stream.getVideoTracks()[0];
+      trilha.current = t;
+      const cap = (t.getCapabilities?.() ?? {}) as { focusMode?: string[]; torch?: boolean };
+      if (cap.focusMode?.includes("continuous")) {
+        await t.applyConstraints({ advanced: [{ focusMode: "continuous" } as MediaTrackConstraintSet] }).catch(() => {});
+      }
+      if (ativo && cap.torch) setLanterna(false);
+
       const Detector = await obterDetector();
       if (!ativo) return;
       if (!Detector) {
-        setSemCamera(true);
+        stream.getTracks().forEach((t) => t.stop());
+        setFalha("O leitor de código de barras não carregou. Digite o código abaixo.");
         return;
       }
-      const detector = new Detector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e"] });
+      const detector = new Detector({ formats: FORMATOS });
 
       const laco = async () => {
-        const video = videoRef.current;
         if (ativo && video && video.readyState >= 2 && !ocupado.current) {
           try {
             const [achado] = await detector.detect(video);
             if (achado) aoLer.current(achado.rawValue);
           } catch {
-            // frame sem codigo legivel: segue
+            // detect só lança se o serviço falhou ("sem código no quadro" devolve []): avisa em vez de ficar mudo
+            stream?.getTracks().forEach((t) => t.stop());
+            if (ativo) setFalha("O leitor falhou neste aparelho. Digite o código abaixo.");
+            return;
           }
         }
         if (ativo) timer = setTimeout(laco, 250);
       };
-
-      try {
-        const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
-        if (!ativo) {
-          s.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        stream = s;
-        if (videoRef.current) videoRef.current.srcObject = s;
-        void videoRef.current?.play();
-        void laco();
-      } catch {
-        if (ativo) setSemCamera(true);
-      }
+      void laco();
     })();
 
     return () => {
       ativo = false;
       clearTimeout(timer);
       stream?.getTracks().forEach((t) => t.stop());
+      trilha.current = null;
+      setFalha(null);
+      setLanterna(null);
     };
   }, [aberto]);
+
+  function alternarLanterna() {
+    const ligar = !lanterna;
+    void trilha.current
+      ?.applyConstraints({ advanced: [{ torch: ligar } as MediaTrackConstraintSet] })
+      .then(() => setLanterna(ligar))
+      .catch(() => setLanterna(null)); // falhou: esconde o botão
+  }
 
   if (!aberto) return null;
 
@@ -130,12 +192,53 @@ export function BarcodeScannerModal({ aberto, onFechar, onProduto }: Props) {
         </button>
       </div>
 
-      {!semCamera && (
-        <video ref={videoRef} playsInline muted style={{ width: "100%", maxHeight: "50dvh", objectFit: "cover" }} />
+      {!falha && (
+        <div style={{ position: "relative", overflow: "hidden" }}>
+          <video ref={videoRef} playsInline muted autoPlay style={{ width: "100%", maxHeight: "50dvh", objectFit: "cover", display: "block" }} />
+          {/* moldura de mira: guia para centralizar o código e chegar perto */}
+          <div
+            aria-hidden
+            style={{
+              position: "absolute",
+              top: "50%",
+              left: "50%",
+              width: "80%",
+              height: "35%",
+              transform: "translate(-50%,-50%)",
+              border: "2px solid #fff",
+              borderRadius: 12,
+              boxShadow: "0 0 0 100vmax rgba(0,0,0,.35)",
+              pointerEvents: "none",
+            }}
+          />
+          {lanterna !== null && (
+            <button
+              type="button"
+              onClick={alternarLanterna}
+              aria-label={lanterna ? "Apagar lanterna" : "Acender lanterna"}
+              aria-pressed={lanterna}
+              style={{
+                position: "absolute",
+                right: 12,
+                top: 12,
+                minWidth: 44,
+                minHeight: 44,
+                borderRadius: 22,
+                color: "#fff",
+                background: lanterna ? "#f59e0b" : "rgba(0,0,0,.55)",
+              }}
+            >
+              <Flashlight size={20} aria-hidden />
+            </button>
+          )}
+          <p style={{ position: "absolute", left: 0, right: 0, bottom: 8, textAlign: "center", color: "#fff", fontSize: 13 }}>
+            Centralize o código na moldura, a uns 15 cm
+          </p>
+        </div>
       )}
-      {semCamera && (
-        <p style={{ color: "#fff", padding: "0 16px" }}>
-          Câmera indisponível neste aparelho ou sem permissão. Digite o código abaixo.
+      {falha && (
+        <p role="alert" style={{ color: "#fff", padding: "0 16px" }}>
+          {falha}
         </p>
       )}
 

@@ -67,14 +67,16 @@ export async function reporDaDespensaParaLista(
   if (!ctx || !ehUuid(pantryId) || !ehUuid(listaId)) return falha("Item inválido.");
   const supabase = await (await import("@/lib/supabase/server")).createClient();
 
-  await supabase
-    .from("pantry_items")
-    .update({ quantity: 0, updated_at: new Date().toISOString() })
-    .eq("id", pantryId)
-    .eq("household_id", ctx.householdId);
-
+  // A lista primeiro: se o item não entrar (lista invisível, apagada ou já com ele), a despensa não é zerada à toa.
   const entrada = quantidadePadrao ? `${quantidadePadrao} ${nome}` : nome;
   const r = await adicionarItemNatural(listaId, entrada);
+  if (!r.error) {
+    await supabase
+      .from("pantry_items")
+      .update({ quantity: 0, updated_at: new Date().toISOString() })
+      .eq("id", pantryId)
+      .eq("household_id", ctx.householdId);
+  }
   revalidar();
   return { error: r.error, itemCompraIds: r.ids };
 }
@@ -105,6 +107,7 @@ export async function adicionarRapidoNaPrimeiraLista(
     .from("listas_compras")
     .select("id")
     .eq("household_id", ctx.householdId)
+    .is("compartilhada_com", null) // o atalho é sempre da família: uma lista só de algumas pessoas não recebe item escondido
     .order("created_at")
     .limit(1)
     .returns<{ id: string }[]>();

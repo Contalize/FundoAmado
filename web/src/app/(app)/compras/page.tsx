@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ChevronDown, ShoppingCart, Wallet } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
-import { ausenteNoBanco, unwrap } from "@/lib/consulta";
+import { ausenteNoBanco, listasDaFamilia, unwrap } from "@/lib/consulta";
 import {
   agruparPorSecao,
   categoriaDoMercado,
@@ -29,10 +29,11 @@ import { FinalizarCompraModal } from "@/components/compras/FinalizarCompraModal"
 import { ItemDaLista } from "@/components/compras/ItemDaLista";
 import { PainelDespensa, type ItemDespensa } from "@/components/compras/PainelDespensa";
 import { TelaAcesa } from "@/components/compras/TelaAcesa";
-import type { Categoria, FormaPagamento, ItemCompra, ListaCompras } from "@/lib/supabase/types";
+import type { Categoria, FormaPagamento, HouseholdMember, ItemCompra, ListaCompras } from "@/lib/supabase/types";
 import { criarLista, excluirLista, limparComprados, repetirUltimaCompra } from "./actions";
 
-function NovaLista({ padrao }: { padrao?: string }) {
+// "Quem vê?": só com mais de uma pessoa na família. Todas marcadas = a família inteira (inclusive quem entrar depois).
+function NovaLista({ padrao, outros }: { padrao?: string; outros: { id: string; nome: string }[] }) {
   return (
     <ActionForm action={criarLista} resetOnSuccess style={{ marginTop: 14 }}>
       <div className="form-group">
@@ -50,6 +51,27 @@ function NovaLista({ padrao }: { padrao?: string }) {
           required
         />
       </div>
+      {outros.length === 1 && (
+        <label className="chip" style={{ marginBottom: 12 }}>
+          <input type="checkbox" name="so_eu" style={{ accentColor: "var(--teal-dk)", margin: 0 }} />
+          Só eu vejo esta lista
+        </label>
+      )}
+      {outros.length > 1 && (
+        <fieldset className="form-group" style={{ border: 0, padding: 0, margin: "0 0 12px" }}>
+          <legend className="form-label">Quem vê esta lista?</legend>
+          <input type="hidden" name="quem_ve" value="1" />
+          <div className="chips">
+            {outros.map((o) => (
+              <label key={o.id} className="chip">
+                <input type="checkbox" name="com" value={o.id} defaultChecked style={{ accentColor: "var(--teal-dk)", margin: 0 }} />
+                {o.nome}
+              </label>
+            ))}
+          </div>
+          <p className="form-hint">Você sempre vê. Desmarque quem não deve ver a lista nem os itens dela.</p>
+        </fieldset>
+      )}
       <button type="submit" className="btn-submit">
         Criar lista
       </button>
@@ -111,6 +133,16 @@ function LinhaDoMercado({ mercado, estimado, mes }: { mercado: Mercado; estimado
 
 export const metadata: Metadata = { title: "Lista de compras" };
 
+// Etiqueta de quem vê uma lista que não é da família inteira (null = família: sem etiqueta). O criador vê sempre, mesmo
+// fora de `compartilhada_com`; quem recebe a lista vê o nome de quem a criou.
+function quemVe(l: ListaCompras, members: HouseholdMember[], meuMembroId: string): string | null {
+  if (l.compartilhada_com === null) return null;
+  const outros = members
+    .filter((m) => m.id !== meuMembroId && (m.user_id === l.created_by || l.compartilhada_com?.includes(m.id)))
+    .map((m) => m.profiles?.display_name ?? "Alguém");
+  return outros.length ? `Você e ${outros.join(", ")}` : "Só você";
+}
+
 export default async function ComprasPage({ searchParams }: { searchParams: Promise<{ lista?: string }> }) {
   const ctx = await exigirHousehold();
   const sp = await searchParams;
@@ -139,6 +171,9 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
   }
 
   const listas = unwrap(resListas);
+  const outros = ctx.members
+    .filter((m) => m.id !== ctx.memberId)
+    .map((m) => ({ id: m.id, nome: m.profiles?.display_name ?? "Alguém" }));
   const atual = (ehUuid(sp.lista) ? listas.find((l) => l.id === sp.lista) : undefined) ?? listas[0];
 
   if (!atual) {
@@ -150,15 +185,18 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
             <ShoppingCart size={18} aria-hidden /> Crie a primeira lista
           </div>
           <p style={{ fontSize: 14, color: "var(--ink-3)" }}>
-            Todos da família veem a mesma lista, e ela se atualiza para todos.
+            {outros.length > 0
+              ? "Você escolhe quem vê cada lista, e ela se atualiza para quem vê."
+              : "Só você está nesta família por enquanto. Quando a outra pessoa entrar (menu Conta, Família e convites), ela passa a ver as listas."}
           </p>
-          <NovaLista padrao="Mercado" />
+          <NovaLista padrao="Mercado" outros={outros} />
         </div>
       </>
     );
   }
 
   const hoje = periodoAtual();
+  const listasFamilia = await listasDaFamilia(supabase, ctx.householdId);
   const [resItens, resHistorico, resArquivados, resCategorias, resFormas, resDespensa] = await Promise.all([
     supabase
       .from("itens_compra")
@@ -172,6 +210,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
       .from("itens_compra")
       .select("nome, secao, comprado_em, preco")
       .eq("household_id", ctx.householdId)
+      .in("lista_id", listasFamilia)
       .order("created_at", { ascending: false })
       .limit(400)
       .returns<(ItemDeHistorico & { comprado_em: string | null; preco: number | null })[]>(),
@@ -258,6 +297,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
+      <style>{`.chip:has(input:checked){background:#f3e6e3;border-color:var(--teal-dk);box-shadow:inset 0 0 0 1px var(--teal-dk);color:#6e423d}`}</style>
       <PageHead titulo="Mercado" />
       <AtualizarSozinha householdId={ctx.householdId} />
       <TelaAcesa ativa={comprando} />
@@ -273,6 +313,9 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
               aria-current={l.id === atual.id ? "true" : undefined}
             >
               {l.nome}
+              {quemVe(l, ctx.members, ctx.memberId) && (
+                <span style={{ fontWeight: 400, fontSize: 12 }}> · {quemVe(l, ctx.members, ctx.memberId)}</span>
+              )}
             </Link>
           ))}
         </div>
@@ -386,6 +429,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
             <FinalizarCompraModal
               listaId={atual.id}
               nomeLista={atual.nome}
+              listaDaFamilia={atual.compartilhada_com === null}
               subtotalCarrinho={totalCarrinho}
               categorias={categoriasDespesa}
               formasPagamento={formasPagamento}
@@ -402,18 +446,20 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
 
       <details className="card">
         <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Nova lista</summary>
-        <NovaLista />
+        <NovaLista outros={outros} />
       </details>
 
       <details className="card">
         <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Opções desta lista</summary>
         <div className="row-actions">
+          {(atual.compartilhada_com === null || atual.created_by === ctx.userId) && (
           <ActionButton
             className="row-action-btn excluir"
             label="Excluir lista"
             confirmMsg={`Excluir a lista "${atual.nome}" e todos os itens dela?`}
             action={excluirLista.bind(null, atual.id)}
           />
+          )}
         </div>
       </details>
     </>

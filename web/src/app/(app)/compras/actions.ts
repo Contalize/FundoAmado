@@ -18,6 +18,7 @@ import {
   ultimoPreco,
 } from "@/lib/compras";
 import type { ItemCompra, ResponsavelTipo } from "@/lib/supabase/types";
+import { listasDaFamilia } from "@/lib/consulta";
 import { msgErro } from "@/lib/erros";
 import { ehUuid, opcional, porcentagem, texto } from "@/lib/form";
 import { categoriaServeTipo, validarLancamento } from "@/lib/lancamentos";
@@ -47,9 +48,22 @@ export async function criarLista(formData: FormData): Promise<ActionResult> {
     const nome = texto(formData, "nome");
     if (!nome || nome.length > 60) return falha("O nome da lista deve ter de 1 a 60 caracteres.");
 
+    // "Quem vê?": o formulário manda `quem_ve` e um `com` por pessoa marcada. Todas as outras marcadas (ou sozinho na
+    // família, ou formulário antigo sem `quem_ve`) = a família inteira, inclusive quem entrar depois (null).
+    const outros = ctx.members.filter((m) => m.id !== ctx.memberId).map((m) => m.id);
+    const marcados = [...new Set(formData.getAll("com").map(String))];
+    if (outros.length > 0 && marcados.some((id) => !outros.includes(id))) return falha("Pessoa inválida.");
+    // Com uma só outra pessoa o formulário mostra uma caixa só ("Só eu vejo"): marcada = só o criador.
+    const compartilhadaCom =
+      outros.length > 0 && formData.has("so_eu")
+        ? []
+        : outros.length === 0 || !formData.has("quem_ve") || marcados.length === outros.length
+          ? null
+          : marcados;
+
     const { error } = await supabase
       .from("listas_compras")
-      .insert({ household_id: ctx.householdId, nome, created_by: ctx.userId });
+      .insert({ household_id: ctx.householdId, nome, created_by: ctx.userId, compartilhada_com: compartilhadaCom });
     if (error) {
       return falha(error.code === "23505" ? "Já existe uma lista com esse nome." : msgErro(error, "Não foi possível criar a lista."));
     }
@@ -119,6 +133,7 @@ export async function adicionarItem(listaId: string, formData: FormData): Promis
         .from("itens_compra")
         .select("nome, preco")
         .eq("household_id", ctx.householdId)
+        .in("lista_id", await listasDaFamilia(supabase, ctx.householdId))
         .not("preco", "is", null)
         .order("created_at", { ascending: false })
         .limit(400)
@@ -302,6 +317,11 @@ export async function biparNoCarrinho(listaId: string, formData: FormData): Prom
     }
 
     // Catálogo: só o nome e o último preço; se falhar, o item já está no carrinho e o próximo bipe acha pelo histórico.
+    // Lista restrita não alimenta o catálogo da família.
+    if (await listaRestrita(supabase, ctx.householdId, listaId)) {
+      revalidar();
+      return OK;
+    }
     const { data: noCatalogo } = await supabase
       .from("products_catalog")
       .select("id")
@@ -359,6 +379,22 @@ export async function excluirItem(id: string): Promise<ActionResult> {
     revalidar();
     return OK;
   });
+}
+
+// Catálogo e despensa são da família inteira: o que se compra numa lista restrita (compartilhada_com não nulo) não vai
+// para lá, senão o nome e o preço dos itens apareceriam para quem não pode ver a lista. Sem a lista visível, também não.
+async function listaRestrita(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  householdId: string,
+  listaId: string,
+): Promise<boolean> {
+  const { data } = await supabase
+    .from("listas_compras")
+    .select("compartilhada_com")
+    .eq("id", listaId)
+    .eq("household_id", householdId)
+    .maybeSingle<{ compartilhada_com: string[] | null }>();
+  return !data || data.compartilhada_com !== null; // falha fechada: sem ler a lista, trata como restrita
 }
 
 // Tira da lista os itens já comprados, mas guarda (arquivado) para as sugestões de itens frequentes.
@@ -446,6 +482,7 @@ export async function finalizarCompraNoMercado(listaId: string, formData: FormDa
     const fornecedor = opcional(formData, "fornecedor");
     const obs = opcional(formData, "obs");
     const abastecerDespensa = formData.get("abastecerDespensa") === "1";
+    const restrita = await listaRestrita(supabase, ctx.householdId, listaId);
     const hoje = hojeSP();
 
     const erroValidacao = validarLancamento({
@@ -538,7 +575,9 @@ export async function finalizarCompraNoMercado(listaId: string, formData: FormDa
     // Atualiza last_paid_price e last_market_name no catálogo da família para os itens com EAN e preço.
     // Em paralelo: um update por item, e uma compra grande esperava cada ida ao banco em fila. Um EAN por update
     // (vale o último item com ele, como no laço antigo): dois em paralelo na mesma linha gravariam um preço ao acaso.
-    const comEanEPreco = [
+    const comEanEPreco = restrita
+      ? []
+      : [
       ...new Map(itensComprados.filter((i) => i.ean && i.preco != null).map((i) => [i.ean, i])).values(),
     ];
     await Promise.all(
@@ -556,7 +595,7 @@ export async function finalizarCompraNoMercado(listaId: string, formData: FormDa
     );
 
     // Abastece a despensa (pantry_items) somando a quantidade comprada. Se a tabela ainda não existir, segue sem falhar.
-    if (abastecerDespensa && itensComprados.length > 0) {
+    if (abastecerDespensa && !restrita && itensComprados.length > 0) {
       const { data: estoqueAtual, error: erroDespensa } = await supabase
         .from("pantry_items")
         .select("id, name, barcode_ean, quantity")
@@ -621,6 +660,7 @@ export async function adicionarItemNatural(
   }
 
   const supabase = await (await import("@/lib/supabase/server")).createClient();
+  const listasFamilia = await listasDaFamilia(supabase, ctx.householdId);
   const [{ data: naLista, error: erroLeitura }, { data: catalogo }, { data: historico }] = await Promise.all([
     supabase
       .from("itens_compra")
@@ -639,6 +679,7 @@ export async function adicionarItemNatural(
       .from("itens_compra")
       .select("nome, preco")
       .eq("household_id", ctx.householdId)
+      .in("lista_id", listasFamilia)
       .not("preco", "is", null)
       .order("created_at", { ascending: false })
       .limit(400)
@@ -725,10 +766,10 @@ export async function processarCupomAutomatico(
       .returns<{ id: string; nome: string }[]>(),
     supabase
       .from("listas_compras")
-      .select("id, nome")
+      .select("id, nome, compartilhada_com")
       .eq("household_id", ctx.householdId)
       .order("created_at")
-      .returns<{ id: string; nome: string }[]>(),
+      .returns<{ id: string; nome: string; compartilhada_com: string[] | null }[]>(),
   ]);
 
   const catsDespesa = (categorias ?? []).filter((c) => categoriaServeTipo(c.nivel1, "Despesa"));
@@ -742,7 +783,9 @@ export async function processarCupomAutomatico(
     return falha("Cadastre ao menos uma categoria e forma de pagamento para lançar o cupom.");
   }
 
-  const listaAlvo = (listaIdOpcional && ehUuid(listaIdOpcional) ? listas?.find((l) => l.id === listaIdOpcional) : undefined) ?? listas?.[0];
+  const listaAlvo = (listaIdOpcional && ehUuid(listaIdOpcional) ? listas?.find((l) => l.id === listaIdOpcional) : undefined) ?? listas?.find((l) => l.compartilhada_com === null);
+    // Lista restrita: nada vai para o catálogo/despensa da família e o gasto nasce só de quem lançou.
+    const restrita = listaAlvo ? listaAlvo.compartilhada_com !== null : false;
     let somaLista = 0;
     const agora = new Date().toISOString();
 
@@ -768,7 +811,7 @@ export async function processarCupomAutomatico(
           qtd: multiplicadorQuantidade(item.quantidade),
           unit: extrairUnidadeItem(item.quantidade),
         });
-        if (item.ean && item.preco != null) {
+        if (item.ean && item.preco != null && !restrita) {
           await supabase
             .from("products_catalog")
             .update({
@@ -797,7 +840,7 @@ export async function processarCupomAutomatico(
             unit: itemNfc.unidade ? itemNfc.unidade.slice(0, 20) : "un",
           });
         }
-        if (itemNfc.ean) {
+        if (itemNfc.ean && !restrita) {
           await supabase.from("products_catalog").upsert(
             {
               household_id: ctx.householdId,
@@ -816,7 +859,7 @@ export async function processarCupomAutomatico(
       }
     }
 
-    if (itensParaDespensa.length > 0) {
+    if (itensParaDespensa.length > 0 && !restrita) {
       const { data: estoqueAtual, error: erroDespensa } = await supabase
         .from("pantry_items")
         .select("id, name, barcode_ean, quantity")
@@ -857,6 +900,7 @@ export async function processarCupomAutomatico(
   }
 
   const hoje = hojeSP();
+  const emCasal = ctx.members.length > 1 && !restrita;
   const obs = `Cupom NFC-e ${nfc.estado ?? "BR"}${nfc.chaveAcesso ? ` · Chave final ${nfc.chaveAcesso.slice(-8)}` : ""}`;
   const { data: lanc, error: erroLanc } = await supabase
     .from("lancamentos")
@@ -864,14 +908,15 @@ export async function processarCupomAutomatico(
       household_id: ctx.householdId,
       data: hoje,
       data_pagamento: hoje,
-      descricao: listaAlvo?.nome ?? "Mercado (NFC-e)",
+      // O lançamento é do casal: o nome de uma lista que só algumas pessoas veem não vai nele.
+      descricao: (listaAlvo?.compartilhada_com === null ? listaAlvo.nome : null) ?? "Mercado (NFC-e)",
       categoria_id: catId,
       forma_pagamento_id: formaId,
       tipo: "Despesa",
-      resp_type: ctx.members.length > 1 ? "casal" : "member",
-      resp_member_id: ctx.members.length > 1 ? null : ctx.memberId,
-      split_pct: ctx.members.length > 1 ? 50 : null,
-      pago_por: ctx.members.length > 1 ? ctx.memberId : null,
+      resp_type: emCasal ? "casal" : "member",
+      resp_member_id: emCasal ? null : ctx.memberId,
+      split_pct: emCasal ? 50 : null,
+      pago_por: emCasal ? ctx.memberId : null,
       valor: valorFinal,
       status_pagamento: "Pago",
       obs,

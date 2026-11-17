@@ -12,6 +12,18 @@ export function unwrap<T>(resultado: { data: T | null; error: PostgrestError | n
   return resultado.data as T;
 }
 
+// Preço e nome de itens vêm do histórico (sugestões, último preço pago): só o das listas da família inteira. O de uma
+// lista restrita (0030) não pode aparecer, já preenchido, num item que outras pessoas veem.
+export async function listasDaFamilia(supabase: Awaited<ReturnType<typeof createClient>>, householdId: string): Promise<string[]> {
+  const { data } = await supabase
+    .from("listas_compras")
+    .select("id")
+    .eq("household_id", householdId)
+    .is("compartilhada_com", null)
+    .returns<{ id: string }[]>();
+  return (data ?? []).map((l) => l.id);
+}
+
 export type ContaComSaldo = Conta & { saldo: number };
 // Linha de contas_com_saldo(): o cliente não é tipado pelo schema, então o tipo vem daqui.
 export interface SaldoDeConta {

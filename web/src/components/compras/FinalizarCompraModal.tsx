@@ -14,6 +14,8 @@ import type { Categoria, FormaPagamento, HouseholdMember, ResponsavelTipo } from
 interface Props {
   listaId: string;
   nomeLista: string;
+  // false = a lista é de algumas pessoas: o gasto nasce "só meu" e sem o nome da lista, que a família não deve ver.
+  listaDaFamilia: boolean;
   subtotalCarrinho: number;
   categorias: Pick<Categoria, "id" | "nome" | "nivel1">[];
   formasPagamento: Pick<FormaPagamento, "id" | "nome">[];
@@ -30,6 +32,7 @@ interface Props {
 export function FinalizarCompraModal({
   listaId,
   nomeLista,
+  listaDaFamilia,
   subtotalCarrinho,
   categorias,
   formasPagamento,
@@ -52,7 +55,7 @@ export function FinalizarCompraModal({
   const [valorMoeda, setValorMoeda] = useState<number>(subtotalCarrinho);
   const [categoriaId, setCategoriaId] = useState(catPadrao);
   const [formaPagamentoId, setFormaPagamentoId] = useState(formaPadrao);
-  const [respType, setRespType] = useState<ResponsavelTipo>(members.length > 1 ? "casal" : "member");
+  const [respType, setRespType] = useState<ResponsavelTipo>(members.length > 1 && listaDaFamilia ? "casal" : "member");
   const [pagoPor, setPagoPor] = useState(meuMembroId);
   const [cupomTexto, setCupomTexto] = useState("");
 
@@ -168,7 +171,7 @@ export function FinalizarCompraModal({
         </div>
 
         <form onSubmit={salvar}>
-          <input type="hidden" name="descricao" value={nomeLista} />
+          <input type="hidden" name="descricao" value={listaDaFamilia ? nomeLista : "Mercado"} />
           <input type="hidden" name="abastecerDespensa" value="1" />
 
           {/* Valor com máscara estilo app de banco (inputMode="numeric") */}

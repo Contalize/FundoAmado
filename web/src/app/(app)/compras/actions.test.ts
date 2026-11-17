@@ -123,6 +123,58 @@ describe("criarLista", () => {
     });
   });
 
+  describe("quem vê", () => {
+    const trio = { ...ctx, members: [{ id: "m1" }, { id: "m2" }, { id: "m3" }] };
+    const comQuemVe = (...com: string[]) => {
+      const f = form({ nome: "Presente", quem_ve: "1" });
+      com.forEach((id) => f.append("com", id));
+      return f;
+    };
+
+    it("sozinho na família: a lista é da família (null), mesmo que o formulário mande pessoas", async () => {
+      await criarLista(comQuemVe("m2"));
+      expect(gravacoes()[0].arg).toMatchObject({ compartilhada_com: null });
+    });
+
+    it("todas as outras pessoas marcadas: família inteira (null)", async () => {
+      estado.ctx = trio;
+      await criarLista(comQuemVe("m2", "m3"));
+      expect(gravacoes()[0].arg).toMatchObject({ compartilhada_com: null });
+    });
+
+    it("só algumas marcadas: grava os ids; nenhuma: só o criador", async () => {
+      estado.ctx = trio;
+      await criarLista(comQuemVe("m2"));
+      expect(gravacoes()[0].arg).toMatchObject({ compartilhada_com: ["m2"] });
+      estado.chamadas = [];
+      await criarLista(comQuemVe());
+      expect(gravacoes()[0].arg).toMatchObject({ compartilhada_com: [] });
+    });
+
+    it("com uma só outra pessoa: a caixa 'Só eu vejo' marcada grava só o criador; desmarcada, a família", async () => {
+      estado.ctx = { ...ctx, members: [{ id: "m1" }, { id: "m2" }] };
+      const f = form({ nome: "Presente", so_eu: "on" });
+      await criarLista(f);
+      expect(gravacoes()[0].arg).toMatchObject({ compartilhada_com: [] });
+      estado.chamadas = [];
+      await criarLista(form({ nome: "Mercado" }));
+      expect(gravacoes()[0].arg).toMatchObject({ compartilhada_com: null });
+    });
+
+    it("formulário antigo (sem quem_ve) nunca cria lista privada sem querer", async () => {
+      estado.ctx = trio;
+      await criarLista(form({ nome: "Mercado" }));
+      expect(gravacoes()[0].arg).toMatchObject({ compartilhada_com: null });
+    });
+
+    it("id desconhecido ou o próprio id é recusado sem gravar", async () => {
+      estado.ctx = trio;
+      expect((await criarLista(comQuemVe("m9"))).error).toBe("Pessoa inválida.");
+      expect((await criarLista(comQuemVe("m1"))).error).toBe("Pessoa inválida.");
+      expect(gravacoes()).toHaveLength(0);
+    });
+  });
+
   it("nome vazio ou grande demais", async () => {
     expect((await criarLista(form({ nome: "  " }))).error).toMatch(/1 a 60/);
     expect((await criarLista(form({ nome: "x".repeat(61) }))).error).toMatch(/1 a 60/);
@@ -535,9 +587,39 @@ describe("finalizarCompraNoMercado", () => {
   const CAT = "33333333-3333-4333-8333-333333333333";
   const FORMA = "44444444-4444-4444-8444-444444444444";
 
+  it("lista restrita: o gasto nasce, mas nome e preço dos itens não vão para o catálogo nem para a despensa", async () => {
+    estado.leituras["nivel1"] = { data: { nivel1: "Essenciais" }, error: null };
+    estado.leituras["id"] = { data: { id: FORMA }, error: null };
+    estado.leituras["compartilhada_com"] = { data: { compartilhada_com: ["m2"] }, error: null };
+    estado.escrita = {
+      data: [{ id: ITEM, nome: "Anel", quantidade: "1 un", preco: 900, ean: "7891000100103" }],
+      error: null,
+    };
+    const r = await finalizarCompraNoMercado(
+      LISTA,
+      form({ descricao: "Mercado", valor: "900,00", categoriaId: CAT, formaPagamentoId: FORMA, respType: "member", abastecerDespensa: "1" }),
+    );
+    expect(r.error).toBeNull();
+    expect(gravacoes().map((g) => g.tabela)).toEqual(["lancamentos", "itens_compra"]);
+  });
+
+  it("lista que não deu para ler é tratada como restrita (falha fechada)", async () => {
+    estado.leituras["nivel1"] = { data: { nivel1: "Essenciais" }, error: null };
+    estado.leituras["id"] = { data: { id: FORMA }, error: null };
+    estado.leituras["compartilhada_com"] = { data: null, error: { code: "XX000", message: "falha" } };
+    estado.escrita = { data: [{ id: ITEM, nome: "Leite", quantidade: "1 un", preco: 6.5, ean: "7891000100103" }], error: null };
+    await finalizarCompraNoMercado(
+      LISTA,
+      form({ descricao: "Mercado", valor: "6,50", categoriaId: CAT, formaPagamentoId: FORMA, respType: "casal", abastecerDespensa: "1" }),
+    );
+    expect(gravacoes().map((g) => g.tabela)).not.toContain("pantry_items");
+    expect(gravacoes().map((g) => g.tabela)).not.toContain("products_catalog");
+  });
+
   it("arquiva comprados, atualiza catalogo, abastece despensa e cria lancamento dividido", async () => {
     estado.leituras["nivel1"] = { data: { nivel1: "Essenciais" }, error: null };
     estado.leituras["id"] = { data: { id: FORMA }, error: null };
+    estado.leituras["compartilhada_com"] = { data: { compartilhada_com: null }, error: null }; // lista da família
     estado.leituras["id, name, barcode_ean, quantity"] = { data: [], error: null };
     estado.escrita = {
       data: [{ id: ITEM, nome: "Leite", quantidade: "2 un", preco: 6.5, ean: "7891000100103" }],

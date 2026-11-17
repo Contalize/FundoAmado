@@ -1,5 +1,6 @@
 "use server";
 
+import { listasDaFamilia } from "@/lib/consulta";
 import { getHouseholdContext } from "@/lib/household";
 import { createClient } from "@/lib/supabase/server";
 import { adaptarOpenFoodFacts, normalizarEan, type PrecoPago, type Produto } from "@/lib/produtos";
@@ -34,6 +35,7 @@ export async function buscarProduto(codigo: string): Promise<BuscaProdutoResulta
   if (!ean) return { erro: "Código de barras inválido." };
 
   const supabase = await createClient();
+  const listasFamilia = await listasDaFamilia(supabase, ctx.householdId);
   const [catalogo, itens] = await Promise.all([
     supabase
       .from("products_catalog")
@@ -52,6 +54,7 @@ export async function buscarProduto(codigo: string): Promise<BuscaProdutoResulta
       .from("itens_compra")
       .select("nome, preco, comprado_em")
       .eq("household_id", ctx.householdId)
+      .in("lista_id", listasFamilia)
       .eq("ean", ean)
       .order("created_at", { ascending: false })
       .limit(20)

@@ -14,6 +14,7 @@ describe("matcher do proxy", () => {
       "/favicon.ico",
       "/manifest.webmanifest",
       "/auth/confirm",
+      "/zxing/zxing_reader.wasm",
       "/icon-192.png",
       "/icon-512.png",
       "/apple-touch-icon.png",
