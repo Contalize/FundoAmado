@@ -57,11 +57,6 @@ vi.mock("@/lib/supabase/server", () => ({
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const ctx = { userId: "u1", householdId: "h1", memberId: "m1", members: [{ id: "m1" }] };
-const form = (campos: Record<string, string>) => {
-  const f = new FormData();
-  for (const [k, v] of Object.entries(campos)) f.set(k, v);
-  return f;
-};
 const gravacoes = () => estado.chamadas.filter((c) => c.op !== "select");
 
 beforeEach(() => {
