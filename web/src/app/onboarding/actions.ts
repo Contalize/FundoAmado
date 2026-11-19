@@ -44,9 +44,13 @@ export async function entrarComConvite(
   formData: FormData,
 ): Promise<ActionResult> {
   const displayName = texto(formData, "displayName");
-  const code = texto(formData, "code");
+  const code = texto(formData, "code").toUpperCase();
   if (!displayName) return falha("Informe seu nome.");
   if (!code) return falha("Informe o código do convite.");
+  // O convite é conferido antes de gravar o aceite e o nome: o código tem 12 caracteres hexadecimais (create_invite,
+  // 0006) e quem já tem família não entra em outra. Vencido ou já usado, só a RPC sabe (e ela grava tudo de uma vez).
+  if (!/^[0-9A-F]{12}$/.test(code)) return falha("Convite inválido ou expirado.");
+  if (await getHouseholdContext()) return falha("Você já pertence a uma família.");
 
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
