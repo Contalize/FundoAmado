@@ -83,7 +83,6 @@ import {
   editarItem,
   excluirItem,
   excluirLista,
-  fecharCompra,
   atualizarPrecoQuantidade,
   finalizarCompraNoMercado,
   limparComprados,
@@ -526,54 +525,6 @@ describe("limparComprados", () => {
     expect((await limparComprados("x")).error).toBe("Lista inválida.");
   });
 });
-
-describe("fecharCompra", () => {
-  it("arquiva os comprados e leva ao lançamento da compra", async () => {
-    await expect(fecharCompra(LISTA)).rejects.toThrow(`REDIRECT /lancamentos/novo?compra=${LISTA}`);
-    const [c] = gravacoes();
-    expect(c).toMatchObject({ tabela: "itens_compra", op: "update" });
-    expect(Object.keys(c.arg as object)).toEqual(["arquivado_em"]);
-    expect(c.filtros).toEqual(
-      expect.arrayContaining([
-        ["household_id", ["h1"]],
-        ["lista_id", [LISTA]],
-        ["comprado_em", ["is", null]],
-      ]),
-    );
-  });
-
-  it("sugere o valor quando TODOS os itens do carrinho têm preço", async () => {
-    estado.escrita = { data: [{ preco: 5 }, { preco: 2.5 }], error: null };
-    await expect(fecharCompra(LISTA)).rejects.toThrow(`REDIRECT /lancamentos/novo?compra=${LISTA}&valor=7.50`);
-  });
-
-  it("não sugere total parcial: basta um item sem preço", async () => {
-    estado.escrita = { data: [{ preco: 5 }, { preco: null }], error: null };
-    await expect(fecharCompra(LISTA)).rejects.toThrow(`REDIRECT /lancamentos/novo?compra=${LISTA}`);
-    await expect(fecharCompra(LISTA)).rejects.not.toThrow("valor=");
-  });
-
-  it("antes da 0013 (linhas sem a coluna preco) fecha sem sugerir valor", async () => {
-    estado.escrita = { data: [{ id: "a" }, { id: "b" }], error: null };
-    await expect(fecharCompra(LISTA)).rejects.not.toThrow("valor=");
-  });
-
-  it("sem nenhum item comprado, não sugere valor", async () => {
-    estado.escrita = { data: [], error: null };
-    await expect(fecharCompra(LISTA)).rejects.not.toThrow("valor=");
-  });
-
-  it("se não conseguir arquivar, não segue para o lançamento", async () => {
-    estado.escrita = { data: null, error: { code: "42501", message: "permission denied" } };
-    expect((await fecharCompra(LISTA)).error).toBe("Não foi possível fechar a compra.");
-  });
-
-  it("lista inválida não chega ao banco nem redireciona", async () => {
-    expect((await fecharCompra("x")).error).toBe("Lista inválida.");
-    expect(estado.chamadas).toHaveLength(0);
-  });
-});
-
 
 describe("atualizarPrecoQuantidade", () => {
   it("atualiza quantidade e preco unitario direto do card", async () => {

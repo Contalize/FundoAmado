@@ -1,15 +1,6 @@
 import type { ResponsavelTipo, StatusPagamento, TipoLancamento } from "@/lib/supabase/types";
 import { numeroBR, VALOR_MAXIMO } from "@/lib/form";
 
-// Port de Código.gs:356-360 (calcularRateio_) — divide um valor entre os
-// dois membros do household. splitPctPrimeiro é a % atribuída ao membro
-// mais antigo do household (household.members[0]).
-export function calcularRateio(valor: number, splitPctPrimeiro: number) {
-  const valorPrimeiro = Number(((valor * splitPctPrimeiro) / 100).toFixed(2));
-  const valorSegundo = Number((valor - valorPrimeiro).toFixed(2));
-  return { valorPrimeiro, valorSegundo };
-}
-
 export interface ParcelaCalculada {
   data: string; // YYYY-MM-DD — competência da parcela
   dataPagamento: string; // YYYY-MM-DD

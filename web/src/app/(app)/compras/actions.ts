@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { comContexto, falha, OK, type ActionResult } from "@/lib/actions";
 import {
   categoriaDoMercado,
@@ -527,23 +526,6 @@ export async function limparComprados(listaId: string): Promise<ActionResult> {
     return OK;
   });
 }
-
-// "Fechar compra": limpa os comprados e abre o lançamento do gasto já com o nome da lista e a categoria do
-// mercado. O valor vem sugerido só se TODOS os itens do carrinho têm preço (um total parcial subestimaria o
-// gasto); senão a pessoa informa. Se o lançamento for abandonado, a lista já foi limpa: a compra terminou, e
-// o que foi comprado continua na memória das sugestões.
-export async function fecharCompra(listaId: string): Promise<ActionResult> {
-  return comContexto(async (ctx, supabase) => {
-    if (!ehUuid(listaId)) return falha("Lista inválida.");
-    const { data: arquivados, error } = await arquivarComprados(supabase, ctx.householdId, listaId);
-    if (error) return falha(msgErro(error, "Não foi possível fechar a compra."));
-    // O total sai das linhas que foram de fato arquivadas; antes da 0013 não há preco e nada é sugerido.
-    const total = totalSeTodosComPreco(arquivados ?? []);
-    revalidar();
-    redirect(`/lancamentos/novo?compra=${listaId}${total ? `&valor=${total.toFixed(2)}` : ""}`);
-  });
-}
-
 
 // Edição rápida direto do card "No Mercado": atualiza quantidade e preço unitário sem reenviar nome e seção.
 export async function atualizarPrecoQuantidade(id: string, formData: FormData): Promise<ActionResult> {

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  calcularRateio,
   dataNaFaixa,
   ehCredito,
   categoriaServeTipo,
@@ -16,19 +15,6 @@ import {
   totaisDaLista,
   validarLancamento,
 } from "./lancamentos";
-
-describe("calcularRateio", () => {
-  it("divide exatamente quando o valor é múltiplo do percentual", () => {
-    expect(calcularRateio(100, 50)).toEqual({ valorPrimeiro: 50, valorSegundo: 50 });
-  });
-
-  it("a segunda parte absorve o arredondamento (nunca perde centavo)", () => {
-    const { valorPrimeiro, valorSegundo } = calcularRateio(100, 33);
-    expect(valorPrimeiro).toBe(33);
-    expect(valorSegundo).toBe(67);
-    expect(Number((valorPrimeiro + valorSegundo).toFixed(2))).toBe(100);
-  });
-});
 
 describe("gerarParcelas", () => {
   // Compra de R$ 89,90 em 12x no dia 20/09/2026, sem vencimento informado (usa o padrão:

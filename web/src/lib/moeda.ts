@@ -11,7 +11,3 @@ export function formatarCentavosBRL(valor: number): string {
   if (!Number.isFinite(valor) || valor <= 0) return "";
   return valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
-
-export function valorParaenvio(valor: number): string {
-  return Number.isFinite(valor) && valor > 0 ? valor.toFixed(2) : "";
-}
