@@ -297,7 +297,6 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <style>{`.chip:has(input:checked){background:#f3e6e3;border-color:var(--teal-dk);box-shadow:inset 0 0 0 1px var(--teal-dk);color:#6e423d}`}</style>
       <PageHead titulo="Mercado" />
       <AtualizarSozinha householdId={ctx.householdId} />
       <TelaAcesa ativa={comprando} />
