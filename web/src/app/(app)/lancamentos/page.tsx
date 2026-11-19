@@ -137,8 +137,9 @@ export default async function LancamentosPage({
   // Despesa e receita em aberto ficam em barras separadas: somar as duas (e marcar as duas "pagas") misturava o que
   // sai com o que entra.
   const abertas = lista.filter((l) => l.status_pagamento === "A Pagar");
+  // Compra no cartão não entra no lote: ela é paga com a fatura (Cartões), que tira o valor da conta de uma vez.
   const barrasDeLote = [
-    { receita: false, itens: abertas.filter((l) => l.tipo === "Despesa") },
+    { receita: false, itens: abertas.filter((l) => l.tipo === "Despesa" && !l.cartao_id) },
     { receita: true, itens: abertas.filter((l) => l.tipo === "Receita") },
   ].filter((b) => b.itens.length > 1);
   const limparHref = `/lancamentos?mes=${mes}&ano=${ano}`;
