@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
 import { ehUuid } from "@/lib/form";
 import { categoriaDoMercado } from "@/lib/compras";
+import { unwrap } from "@/lib/consulta";
 import { categoriaServeTipo, sugestoesDeCategoria, sugestoesDeTexto, ultimosValoresPorDescricao } from "@/lib/lancamentos";
 import { LancamentoForm, type CartaoOpcao, type ContaOpcao, type ProjetoOpcao } from "@/components/lancamentos/LancamentoForm";
 import { criarLancamento } from "../actions";
@@ -23,7 +24,7 @@ export default async function NovoLancamentoPage({
   const statusInicial = status === "A Pagar" ? status : undefined;
 
   const supabase = await createClient();
-  const [{ data: categorias }, { data: formasPagamento }, { data: projetos }, { data: contas }, { data: recentes }, { data: cartoes }] =
+  const [resCategorias, resFormas, { data: projetos }, { data: contas }, { data: recentes }, { data: cartoes }] =
     await Promise.all([
       supabase
         .from("categorias")
@@ -70,6 +71,9 @@ export default async function NovoLancamentoPage({
         .order("nome")
         .returns<CartaoOpcao[]>(),
     ]);
+  // Sem categorias ou formas o formulário não salva: erro de leitura vai para a tela de erro, não abre vazio.
+  const categorias = unwrap(resCategorias);
+  const formasPagamento = unwrap(resFormas);
 
   // "Repetir": ?copiar=<id> preenche o formulário com um lançamento da família (só uuid vai à consulta).
   const modelo = ehUuid(copiar)
@@ -108,7 +112,7 @@ export default async function NovoLancamentoPage({
             .maybeSingle<{ name: string; room: string; price: number | null }>()
         ).data
       : null;
-  const categoriasDespesa = (categorias ?? []).filter((c) => categoriaServeTipo(c.nivel1, "Despesa"));
+  const categoriasDespesa = categorias.filter((c) => categoriaServeTipo(c.nivel1, "Despesa"));
   const inicial = lista
     ? {
         // Lista de algumas pessoas: o nome não vai para o lançamento, que a família inteira pode ver.
@@ -127,8 +131,8 @@ export default async function NovoLancamentoPage({
 
   return (
     <LancamentoForm
-      categorias={categorias ?? []}
-      formasPagamento={formasPagamento ?? []}
+      categorias={categorias}
+      formasPagamento={formasPagamento}
       projetos={projetos ?? []}
       contas={contas ?? []}
       cartoes={cartoes ?? []}
