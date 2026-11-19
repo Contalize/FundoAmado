@@ -42,6 +42,24 @@ export default async function LancamentosPage({
   const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
 
   const supabase = await createClient();
+  // Fechamento: como foi o mês anterior, para comparar de relance. Só sem filtros (filtrado, a comparação seria
+  // injusta); a consulta sai junto com as outras, não depois delas.
+  const anterior = somarMeses({ mes, ano }, -1);
+  const { inicio: inicioAnterior, fimExclusivo: fimAnterior } = rangeDoMes(anterior.mes, anterior.ano);
+  const semFiltroNaUrl = !(sp.q ?? "").trim() && !sp.categoria && !sp.resp && !sp.situacao && !sp.tipo;
+  const linhasAnterior = semFiltroNaUrl
+    ? todasAsLinhas<Pick<Lancamento, "tipo" | "valor">>((de, ate) =>
+        supabase
+          .from("lancamentos")
+          .select("tipo, valor")
+          .eq("household_id", ctx.householdId)
+          .gte("data", inicioAnterior)
+          .lt("data", fimAnterior)
+          .order("id")
+          .range(de, ate)
+          .returns<Pick<Lancamento, "tipo" | "valor">[]>(),
+      ).catch(() => [])
+    : null;
   const [todos, resCategorias, resFormasPagamento, resProjetos, resTransferencias, resContas] =
     await Promise.all([
       todasAsLinhas<Lancamento>((de, ate) =>
@@ -115,25 +133,7 @@ export default async function LancamentosPage({
   );
   const nFiltros = [q, categoriaFiltro, respFiltro, situacaoFiltro, tipoFiltro].filter(Boolean).length;
   const totais = totaisDaLista(lista);
-  // Fechamento: como foi o mês anterior, para comparar de relance. Só sem filtros (filtrado, a comparação seria injusta).
-  const anterior = somarMeses({ mes, ano }, -1);
-  const { inicio: inicioAnterior, fimExclusivo: fimAnterior } = rangeDoMes(anterior.mes, anterior.ano);
-  const totaisAnterior =
-    nFiltros === 0
-      ? totaisDaLista(
-          await todasAsLinhas<Pick<Lancamento, "tipo" | "valor">>((de, ate) =>
-            supabase
-              .from("lancamentos")
-              .select("tipo, valor")
-              .eq("household_id", ctx.householdId)
-              .gte("data", inicioAnterior)
-              .lt("data", fimAnterior)
-              .order("id")
-              .range(de, ate)
-              .returns<Pick<Lancamento, "tipo" | "valor">[]>(),
-          ).catch(() => []),
-        )
-      : null;
+  const totaisAnterior = nFiltros === 0 && linhasAnterior ? totaisDaLista(await linhasAnterior) : null;
   // Despesa e receita em aberto ficam em barras separadas: somar as duas (e marcar as duas "pagas") misturava o que
   // sai com o que entra.
   const abertas = lista.filter((l) => l.status_pagamento === "A Pagar");

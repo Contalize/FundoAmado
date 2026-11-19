@@ -24,7 +24,18 @@ export default async function NovoLancamentoPage({
   const statusInicial = status === "A Pagar" ? status : undefined;
 
   const supabase = await createClient();
-  const [resCategorias, resFormas, { data: projetos }, { data: contas }, { data: recentes }, { data: cartoes }] =
+  const nenhum = { data: null };
+  const [
+    resCategorias,
+    resFormas,
+    { data: projetos },
+    { data: contas },
+    { data: recentes },
+    { data: cartoes },
+    { data: modelo },
+    { data: lista },
+    { data: itemDoInventario },
+  ] =
     await Promise.all([
       supabase
         .from("categorias")
@@ -70,48 +81,37 @@ export default async function NovoLancamentoPage({
         .eq("arquivado", false)
         .order("nome")
         .returns<CartaoOpcao[]>(),
-    ]);
-  // Sem categorias ou formas o formulário não salva: erro de leitura vai para a tela de erro, não abre vazio.
-  const categorias = unwrap(resCategorias);
-  const formasPagamento = unwrap(resFormas);
-
-  // "Repetir": ?copiar=<id> preenche o formulário com um lançamento da família (só uuid vai à consulta).
-  const modelo = ehUuid(copiar)
-    ? (
-        await supabase
-          .from("lancamentos")
-          .select("*")
-          .eq("id", copiar)
-          .eq("household_id", ctx.householdId)
-          .maybeSingle<Lancamento>()
-      ).data
-    : null;
-
-  // "Fechar a compra" (/compras): ?compra=<lista> começa o lançamento com o nome da lista e a categoria do
-  // mercado. Antes da 0012 a tabela não existe: a consulta devolve nada e o formulário abre em branco.
-  const lista = ehUuid(compra)
-    ? (
-        await supabase
-          .from("listas_compras")
-          .select("nome, compartilhada_com")
-          .eq("id", compra)
-          .eq("household_id", ctx.householdId)
-          .maybeSingle<{ nome: string; compartilhada_com: string[] | null }>()
-      ).data
-    : null;
-  // "Comprado" num item da Casa (/casa): ?item=<id> começa o lançamento com o nome, o cômodo e o preço do item e uma
-  // categoria de casa/moradia. Antes da 0023 a tabela não existe: a consulta devolve nada e o formulário abre em branco.
-  const itemDaCasa =
-    !lista && ehUuid(item)
-      ? (
-          await supabase
+      // "Repetir": ?copiar=<id> preenche o formulário com um lançamento da família (só uuid vai à consulta).
+      ehUuid(copiar)
+        ? supabase.from("lancamentos").select("*").eq("id", copiar).eq("household_id", ctx.householdId).maybeSingle<Lancamento>()
+        : nenhum,
+      // "Fechar a compra" (/compras): ?compra=<lista> começa o lançamento com o nome da lista e a categoria do
+      // mercado. Antes da 0012 a tabela não existe: a consulta devolve nada e o formulário abre em branco.
+      ehUuid(compra)
+        ? supabase
+            .from("listas_compras")
+            .select("nome, compartilhada_com")
+            .eq("id", compra)
+            .eq("household_id", ctx.householdId)
+            .maybeSingle<{ nome: string; compartilhada_com: string[] | null }>()
+        : nenhum,
+      // "Comprado" num item da Casa (/casa): ?item=<id> começa o lançamento com o nome, o cômodo e o preço do item e
+      // uma categoria de casa/moradia. Antes da 0023 a tabela não existe: a consulta devolve nada e o formulário abre
+      // em branco.
+      ehUuid(item)
+        ? supabase
             .from("home_inventory")
             .select("name, room, price")
             .eq("id", item)
             .eq("household_id", ctx.householdId)
             .maybeSingle<{ name: string; room: string; price: number | null }>()
-        ).data
-      : null;
+        : nenhum,
+    ]);
+  // Sem categorias ou formas o formulário não salva: erro de leitura vai para a tela de erro, não abre vazio.
+  const categorias = unwrap(resCategorias);
+  const formasPagamento = unwrap(resFormas);
+
+  const itemDaCasa = lista ? null : itemDoInventario;
   const categoriasDespesa = categorias.filter((c) => categoriaServeTipo(c.nivel1, "Despesa"));
   const inicial = lista
     ? {

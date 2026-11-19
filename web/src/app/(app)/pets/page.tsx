@@ -82,7 +82,7 @@ export default async function PetsPage() {
   const { mes, ano } = periodoAtual();
   const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
 
-  const [resPets, resCuidados, resCategoria] = await Promise.all([
+  const [resPets, resCuidados, resCategoria, resGasto] = await Promise.all([
     supabase
       .from("pets")
       .select("id, nome, especie, nascido_em, peso_kg")
@@ -96,6 +96,17 @@ export default async function PetsPage() {
       .returns<CuidadoPet[]>(),
     // A categoria "Pets" nasce com a família (0001). Se foi renomeada ou apagada, a linha do gasto não aparece.
     supabase.from("categorias").select("id").eq("household_id", ctx.householdId).eq("nome", "Pets").maybeSingle<{ id: string }>(),
+    // Gasto do mês na categoria Pets, no mesmo lote (filtra pelo nome da categoria, sem esperar o id dela). A pessoa vê
+    // o que é da família e o que é só dela (RLS), como no Extrato.
+    supabase
+      .from("lancamentos")
+      .select("valor, categorias!inner(nome)")
+      .eq("household_id", ctx.householdId)
+      .eq("categorias.nome", "Pets")
+      .eq("tipo", "Despesa")
+      .gte("data", inicio)
+      .lt("data", fimExclusivo)
+      .returns<{ valor: number }[]>(),
   ]);
 
   // Antes da 0029 as tabelas não existem: a tela explica em vez de quebrar.
@@ -117,20 +128,8 @@ export default async function PetsPage() {
   const cuidados = resCuidados.data ?? [];
   const categoriaId = resCategoria.data?.id ?? null;
 
-  // Gasto do mês na categoria Pets. A pessoa vê o que é da família e o que é só dela (RLS), como no Extrato.
-  let gastoDoMes: number | null = null;
-  if (categoriaId && pets.length > 0) {
-    const { data } = await supabase
-      .from("lancamentos")
-      .select("valor")
-      .eq("household_id", ctx.householdId)
-      .eq("categoria_id", categoriaId)
-      .eq("tipo", "Despesa")
-      .gte("data", inicio)
-      .lt("data", fimExclusivo)
-      .returns<{ valor: number }[]>();
-    if (data) gastoDoMes = data.reduce((s, l) => s + Number(l.valor), 0);
-  }
+  const gastoDoMes =
+    categoriaId && pets.length > 0 && resGasto.data ? resGasto.data.reduce((s, l) => s + Number(l.valor), 0) : null;
 
   return (
     <>
