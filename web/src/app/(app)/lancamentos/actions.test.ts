@@ -89,6 +89,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
+import { hojeSP } from "@/lib/periodo";
 import { criarLancamento, editarLancamento, excluirLancamento } from "./actions";
 
 const ID = "11111111-1111-4111-8111-111111111111";
@@ -306,7 +307,7 @@ describe("criarLancamento e editarLancamento: quem pagou", () => {
     const CONTA = "55555555-5555-4555-8555-555555555555";
     estado.leituras = {
       ...estado.leituras,
-      cartoes: { id: CARTAO },
+      cartoes: { dia_fechamento: 25, dia_vencimento: 5 },
       formas_pagamento: { id: FORMA, nome: "Pix" },
     };
     const rForma = await editarLancamento(ID, undefined, { error: null }, form({ cartaoId: CARTAO, contaId: CONTA }));
@@ -319,5 +320,48 @@ describe("criarLancamento e editarLancamento: quem pagou", () => {
     };
     await editarLancamento(ID, undefined, { error: null }, form({ cartaoId: CARTAO, contaId: CONTA }));
     expect(gravado()).toMatchObject({ cartao_id: CARTAO, conta_id: null });
+  });
+
+  it("A Pagar → \"Já paguei\" sem trocar a data: grava hoje, não o vencimento antigo (LOG-10)", async () => {
+    estado.leituras.lancamentos = { categoria_id: CAT, tipo: "Despesa", status_pagamento: "A Pagar", data_pagamento: "2027-01-10" };
+    await editarLancamento(ID, undefined, { error: null }, form({ statusPagamento: "Pago", dataPagamento: "2027-01-10" }));
+    expect(gravado()).toMatchObject({ status_pagamento: "Pago", data_pagamento: hojeSP() });
+
+    // A pessoa escolheu outra data: vale a dela.
+    estado.gravados = [];
+    await editarLancamento(ID, undefined, { error: null }, form({ statusPagamento: "Pago", dataPagamento: "2026-11-02" }));
+    expect(gravado()).toMatchObject({ data_pagamento: "2026-11-02" });
+
+    // Já estava pago: nada muda na data.
+    estado.gravados = [];
+    estado.leituras.lancamentos = { categoria_id: CAT, tipo: "Despesa", status_pagamento: "Pago", data_pagamento: "2026-10-01" };
+    await editarLancamento(ID, undefined, { error: null }, form({ statusPagamento: "Pago", dataPagamento: "2026-10-01" }));
+    expect(gravado()).toMatchObject({ data_pagamento: "2026-10-01" });
+  });
+
+  it("passar para o cartão ou trocar de cartão recalcula o vencimento pela fatura (LOG-15)", async () => {
+    const CARTAO = "44444444-4444-4444-8444-444444444444";
+    const OUTRO = "66666666-6666-4666-8666-666666666666";
+    estado.leituras = {
+      ...estado.leituras,
+      cartoes: { dia_fechamento: 25, dia_vencimento: 5 },
+      formas_pagamento: { id: FORMA, nome: "Crédito" },
+      lancamentos: { categoria_id: CAT, tipo: "Despesa", status_pagamento: "Pago", data_pagamento: "2026-11-04", cartao_id: null },
+    };
+    // Compra em 04/11 num cartão que fecha dia 25 e vence dia 5: fatura de 05/12.
+    await editarLancamento(ID, undefined, { error: null }, form({ cartaoId: CARTAO }));
+    expect(gravado()).toMatchObject({ cartao_id: CARTAO, data_pagamento: "2026-12-05" });
+
+    estado.gravados = [];
+    estado.leituras.lancamentos = { categoria_id: CAT, tipo: "Despesa", status_pagamento: "A Pagar", data_pagamento: "2026-12-05", cartao_id: OUTRO };
+    estado.leituras.cartoes = { dia_fechamento: 10, dia_vencimento: 17 };
+    await editarLancamento(ID, undefined, { error: null }, form({ cartaoId: CARTAO, statusPagamento: "A Pagar" }));
+    expect(gravado()).toMatchObject({ data_pagamento: "2026-11-17" });
+
+    // Mesmo cartão: o vencimento que veio do formulário fica.
+    estado.gravados = [];
+    estado.leituras.lancamentos = { categoria_id: CAT, tipo: "Despesa", status_pagamento: "A Pagar", data_pagamento: "2026-12-05", cartao_id: CARTAO };
+    await editarLancamento(ID, undefined, { error: null }, form({ cartaoId: CARTAO, statusPagamento: "A Pagar", dataPagamento: "2026-12-05" }));
+    expect(gravado()).toMatchObject({ data_pagamento: "2026-12-05" });
   });
 });

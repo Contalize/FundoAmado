@@ -20,7 +20,7 @@ import {
   validarLancamento,
   type LancamentoFormInput,
 } from "@/lib/lancamentos";
-import { faturasPossiveis, vencimentosDasParcelas } from "@/lib/cartoes";
+import { faturasPossiveis, vencimentoDaCompra, vencimentosDasParcelas } from "@/lib/cartoes";
 import type { ResponsavelTipo, StatusPagamento, TipoLancamento } from "@/lib/supabase/types";
 
 // Gasto individual é sempre do próprio usuário (memberId vem do contexto, não do form).
@@ -84,6 +84,34 @@ async function conferirReferencias(
   return null;
 }
 
+// Compra no cartão (0028): só gasto, só com a forma Crédito e com um cartão da família. Devolve o fechamento e o
+// vencimento do cartão, de onde sai a fatura. Quem confere se o cartão serve ao responsável é o gatilho do banco.
+async function conferirCartao(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  householdId: string,
+  cartaoId: string,
+  input: LancamentoFormInput,
+): Promise<{ erro: string } | { cartao: { dia_fechamento: number; dia_vencimento: number } }> {
+  if (input.tipo !== "Despesa") return { erro: "Cartão de crédito é só para gasto." };
+  const [{ data: cartao }, { data: forma }] = await Promise.all([
+    supabase
+      .from("cartoes")
+      .select("dia_fechamento, dia_vencimento")
+      .eq("id", cartaoId)
+      .eq("household_id", householdId)
+      .maybeSingle<{ dia_fechamento: number; dia_vencimento: number }>(),
+    supabase
+      .from("formas_pagamento")
+      .select("nome")
+      .eq("id", input.formaPagamentoId)
+      .eq("household_id", householdId)
+      .maybeSingle<{ nome: string }>(),
+  ]);
+  if (!cartao) return { erro: "Cartão inválido." };
+  if (!forma?.nome.toLowerCase().includes("crédito")) return { erro: "Cartão só com a forma de pagamento Crédito." };
+  return { cartao };
+}
+
 export async function criarLancamento(
   _prevState: ActionResult,
   formData: FormData,
@@ -112,28 +140,14 @@ export async function criarLancamento(
       input.tipo === "Receita" ? 1 : Math.max(1, Math.min(48, Math.floor(input.parcelas || 1)));
 
     // Compra no cartão (0028): o vencimento de cada parcela sai do fechamento e do vencimento do cartão, nunca do
-    // formulário. Quem confere se o cartão serve ao responsável é o gatilho do banco.
+    // formulário.
     const cartaoId = opcional(formData, "cartaoId");
     let vencimentos: string[] | null = null;
     if (cartaoId) {
       if (!ehUuid(cartaoId)) return falha("Cartão inválido.");
-      if (input.tipo !== "Despesa") return falha("Cartão de crédito é só para gasto.");
-      const [{ data: cartao }, { data: forma }] = await Promise.all([
-        supabase
-          .from("cartoes")
-          .select("dia_fechamento, dia_vencimento")
-          .eq("id", cartaoId)
-          .eq("household_id", ctx.householdId)
-          .maybeSingle<{ dia_fechamento: number; dia_vencimento: number }>(),
-        supabase
-          .from("formas_pagamento")
-          .select("nome")
-          .eq("id", input.formaPagamentoId)
-          .eq("household_id", ctx.householdId)
-          .maybeSingle<{ nome: string }>(),
-      ]);
-      if (!cartao) return falha("Cartão inválido.");
-      if (!forma?.nome.toLowerCase().includes("crédito")) return falha("Cartão só com a forma de pagamento Crédito.");
+      const conferido = await conferirCartao(supabase, ctx.householdId, cartaoId, input);
+      if ("erro" in conferido) return falha(conferido.erro);
+      const { cartao } = conferido;
       // A pessoa escolhe a fatura entre as três que a tela oferece (a do fechamento no meio); qualquer outro valor
       // vira a do fechamento. A 1ª parcela cai nela e as demais nas faturas seguintes.
       const possiveis = faturasPossiveis(input.data, cartao.dia_fechamento, cartao.dia_vencimento);
@@ -238,32 +252,33 @@ export async function editarLancamento(
 
     const { data: existente } = await supabase
       .from("lancamentos")
-      .select("categoria_id, tipo")
+      .select("categoria_id, tipo, status_pagamento, data_pagamento, cartao_id")
       .eq("id", id)
       .eq("household_id", ctx.householdId)
-      .maybeSingle<{ categoria_id: string; tipo: TipoLancamento }>();
+      .maybeSingle<{
+        categoria_id: string;
+        tipo: TipoLancamento;
+        status_pagamento: StatusPagamento;
+        data_pagamento: string | null;
+        cartao_id?: string | null;
+      }>();
     if (!existente) return falha("Lançamento não encontrado.");
     const refErro = await conferirReferencias(supabase, ctx.householdId, input, existente);
     if (refErro) return falha(refErro);
 
+    // "Já paguei" numa conta a pagar: o formulário traz o vencimento antigo (que pode ser uma data futura) como data de
+    // pagamento. Sem a pessoa ter trocado a data, o pagamento é de hoje.
+    let dataPagamento = input.dataPagamento || input.data;
+    if (existente.status_pagamento === "A Pagar" && input.statusPagamento === "Pago" && dataPagamento === existente.data_pagamento) {
+      dataPagamento = hojeSP();
+    }
     if (formData.has("cartaoId") && cartaoId) {
-      if (input.tipo !== "Despesa") return falha("Cartão de crédito é só para gasto.");
-      const [{ data: cartao }, { data: forma }] = await Promise.all([
-        supabase
-          .from("cartoes")
-          .select("id")
-          .eq("id", cartaoId)
-          .eq("household_id", ctx.householdId)
-          .maybeSingle(),
-        supabase
-          .from("formas_pagamento")
-          .select("nome")
-          .eq("id", input.formaPagamentoId)
-          .eq("household_id", ctx.householdId)
-          .maybeSingle<{ nome: string }>(),
-      ]);
-      if (!cartao) return falha("Cartão inválido.");
-      if (!forma?.nome.toLowerCase().includes("crédito")) return falha("Cartão só com a forma de pagamento Crédito.");
+      const conferido = await conferirCartao(supabase, ctx.householdId, cartaoId, input);
+      if ("erro" in conferido) return falha(conferido.erro);
+      // Trocou de cartão ou passou para o cartão: o vencimento é o da fatura em que a compra cai nele.
+      if (existente.cartao_id !== cartaoId) {
+        dataPagamento = vencimentoDaCompra(input.data, conferido.cartao.dia_fechamento, conferido.cartao.dia_vencimento);
+      }
     }
 
     const { error } = await supabase
@@ -282,7 +297,7 @@ export async function editarLancamento(
         conta: input.conta || null,
         obs: input.obs || null,
         fornecedor: input.fornecedor || null,
-        data_pagamento: input.dataPagamento || input.data,
+        data_pagamento: dataPagamento,
         status_pagamento: input.statusPagamento,
         // Campo ausente = form sem projetos (não mexe); presente e vazio = desliga o vínculo.
         ...(formData.has("projetoId") ? { projeto_id: projetoId } : {}),
