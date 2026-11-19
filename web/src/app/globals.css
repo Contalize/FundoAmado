@@ -16,6 +16,8 @@
   /* ── Brand ── */
   --teal: #ab817c;
   --teal-dk: #8f5f5a;
+  /* Fundo claro da marca (item escolhido, caixa de destaque). */
+  --teal-lt: rgba(171, 129, 124, 0.13);
 
   /* ── People ── */
   --afonso: #2563eb;
