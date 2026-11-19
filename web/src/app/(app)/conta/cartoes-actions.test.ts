@@ -25,6 +25,9 @@ const duplicado = { code: "23505", message: "duplicate key value violates unique
 beforeEach(() => {
   estado.ctx = { userId: "u1", householdId: "h1", memberId: "m1", members: [] };
   banco.limpar();
+  // Editar e excluir conferem que a linha existia (.select("id")): por padrão o banco acha o cartão.
+  banco.responder("cartoes", "update", { data: [{ id: CARTAO }] });
+  banco.responder("cartoes", "delete", { data: [{ id: CARTAO }] });
 });
 
 // Criar e editar leem o formulário com a mesma regra: os dois têm que recusar igual.

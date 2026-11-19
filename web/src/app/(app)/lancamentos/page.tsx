@@ -215,6 +215,7 @@ export default async function LancamentosPage({
           id={l.id}
           statusPagamento={l.status_pagamento}
           receita={l.tipo === "Receita"}
+          naFatura={!!l.cartao_id}
           householdId={ctx.householdId}
           temAnexo={!!l.anexo_path}
           descricao={`${l.descricao}${parcela ? ` ${parcela}` : ""}`}

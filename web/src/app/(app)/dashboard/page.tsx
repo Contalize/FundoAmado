@@ -251,13 +251,13 @@ export default async function DashboardPage({
     // ...as despesas já cadastradas (parcelas) para os 3 meses seguintes...
     supabase
       .from("lancamentos")
-      .select("valor, data, recorrente_id")
+      .select("valor, data, recorrente_id, descricao, categoria_id")
       .eq("household_id", ctx.householdId)
       .eq("tipo", "Despesa")
       .eq("status_pagamento", "A Pagar")
       .gte("data", fimExclusivo)
       .lt("data", fimComprometido)
-      .returns<Pick<Lancamento, "valor" | "data" | "recorrente_id">[]>(),
+      .returns<Pick<Lancamento, "valor" | "data" | "recorrente_id" | "descricao" | "categoria_id">[]>(),
     // ...e as receitas recebidas nos 3 meses anteriores (a média que sustenta a receita esperada).
     supabase
       .from("lancamentos")

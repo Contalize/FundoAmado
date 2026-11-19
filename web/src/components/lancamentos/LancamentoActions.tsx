@@ -19,6 +19,8 @@ interface Props {
   statusPagamento: string;
   // Receita: o botão diz "recebido" em vez de "pago".
   receita?: boolean;
+  // Compra no cartão: paga-se a fatura (em Cartões), não cada compra.
+  naFatura?: boolean;
   householdId: string;
   temAnexo: boolean;
   // Já formatados: a confirmação de excluir diz exatamente o que vai embora.
@@ -28,7 +30,7 @@ interface Props {
 }
 
 // Na linha ficam as ações do dia a dia (editar, marcar pago); o resto vai no menu "Mais", com texto.
-export function LancamentoActions({ id, statusPagamento, receita, householdId, temAnexo, descricao, valor, data }: Props) {
+export function LancamentoActions({ id, statusPagamento, receita, naFatura, householdId, temAnexo, descricao, valor, data }: Props) {
   const [isPending, startTransition] = useTransition();
   const [erro, setErro] = useState<string | null>(null);
   const [linkPronto, setLinkPronto] = useState<string | null>(null);
@@ -120,7 +122,7 @@ export function LancamentoActions({ id, statusPagamento, receita, householdId, t
       <Link href={`/lancamentos/${id}/editar`} className="row-action-btn" aria-label={`Editar ${descricao}`} title="Editar">
         <Pencil size={16} aria-hidden />
       </Link>
-      {statusPagamento === "A Pagar" && (
+      {statusPagamento === "A Pagar" && !naFatura && (
         <button
           type="button"
           className="row-action-btn pago"

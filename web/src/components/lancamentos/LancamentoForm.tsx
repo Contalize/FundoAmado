@@ -30,6 +30,7 @@ import {
 } from "@/lib/lancamentos";
 import type { ActionResult } from "@/lib/actions";
 import { faturasPossiveis, vencimentosDasParcelas } from "@/lib/cartoes";
+import { ehCredito } from "@/lib/lancamentos";
 import { CategoriaPicker } from "./CategoriaPicker";
 import { ChipsPagador } from "./ChipsPagador";
 import { Chips } from "./Chips";
@@ -130,7 +131,7 @@ export function LancamentoForm({
         : "";
   // Receita não cai em Crédito: a forma lembrada que não serve ao tipo cede lugar ao Pix (ou à primeira que serve).
   const formasDoTipo =
-    tipo === "Receita" ? formasPagamento.filter((f) => !f.nome.toLowerCase().includes("crédito")) : formasPagamento;
+    tipo === "Receita" ? formasPagamento.filter((f) => !ehCredito(f.nome)) : formasPagamento;
   const formaBruta = formaEscolhida ?? formaSugerida;
   const formaPagamentoId = formasDoTipo.some((f) => f.id === formaBruta) || (lancamento && formaBruta === base?.forma_pagamento_id)
     ? formaBruta
@@ -180,7 +181,7 @@ export function LancamentoForm({
   const [quemComoAberto, setQuemComoAberto] = useState(!!base);
 
   const formaSelecionada = formasPagamento.find((f) => f.id === formaPagamentoId);
-  const isCredito = (formaSelecionada?.nome ?? "").toLowerCase().includes("crédito");
+  const isCredito = ehCredito(formaSelecionada?.nome);
   const parcelavel = tipo === "Despesa" && isCredito && !lancamento;
   const parcelado = parcelavel && parcelas > 1;
 

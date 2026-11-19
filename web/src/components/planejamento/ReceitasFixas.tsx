@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { HouseholdContext } from "@/lib/household";
 import { ausenteNoBanco } from "@/lib/consulta";
 import { fmtBRL } from "@/lib/format";
+import { ehCredito } from "@/lib/lancamentos";
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
 import { criarReceitaFixa, excluirReceitaFixa } from "@/app/(app)/orcamento/receitas-fixas-actions";
@@ -40,7 +41,7 @@ export async function ReceitasFixas({ ctx }: { ctx: HouseholdContext }) {
   // Só as de receita: CDB, FII e Poupança (grupo Investimento) servem ao lançamento de resgate, não ao salário que se repete.
   const categorias = (resCategorias.data ?? []).filter((c) => c.nivel1 === "Receita");
   // Receita não cai em Crédito.
-  const formas = (resFormas.data ?? []).filter((f) => !f.nome.toLowerCase().includes("crédito"));
+  const formas = (resFormas.data ?? []).filter((f) => !ehCredito(f.nome));
   const nomeCategoria = new Map((resCategorias.data ?? []).map((c) => [c.id, c.nome]));
   const lista = resFixas.data ?? [];
 

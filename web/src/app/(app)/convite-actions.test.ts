@@ -30,7 +30,7 @@ describe("gerarConvite", () => {
 
   it("gera para a família do contexto e devolve o código", async () => {
     banco.responder("create_invite", "rpc", { data: "ABC123" });
-    expect(await gerarConvite()).toEqual({ code: "ABC123" });
+    expect(await gerarConvite()).toEqual({ error: null, code: "ABC123" });
     expect(banco.chamadasDe("create_invite", "rpc")[0].payload).toEqual({ target_household_id: "h1" });
   });
 
