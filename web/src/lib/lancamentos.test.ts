@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   calcularRateio,
+  dataNaFaixa,
+  ehCredito,
   categoriaServeTipo,
   categoriaSugerida,
   ehDebitoAutomatico,
@@ -266,6 +268,23 @@ describe("statusDaFixa", () => {
     for (const forma of ["Boleto", "Pix", "Crédito", "Dinheiro", undefined]) {
       expect(statusDaFixa(forma, "2026-10-05", "2026-10-09")).toBe("A Pagar");
     }
+  });
+});
+
+describe("ehCredito (LOG-21)", () => {
+  it("uma regra só, sem depender de acento nem de caixa", () => {
+    for (const nome of ["Crédito", "Cartão de crédito", "cartao de credito", "CREDITO"]) expect(ehCredito(nome)).toBe(true);
+    for (const nome of ["Débito", "Pix", "", null, undefined]) expect(ehCredito(nome)).toBe(false);
+  });
+});
+
+describe("dataNaFaixa (LOG-22)", () => {
+  it("aceita só data real entre 2000 e 2100, ou desde o piso pedido", () => {
+    expect(dataNaFaixa("2026-02-28")).toBe(true);
+    expect(dataNaFaixa("2026-02-30")).toBe(false);
+    expect(dataNaFaixa("1999-12-31")).toBe(false);
+    expect(dataNaFaixa("1995-05-10", "1980-01-01")).toBe(true);
+    expect(dataNaFaixa(20260101 as unknown as string)).toBe(false);
   });
 });
 

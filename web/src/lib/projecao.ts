@@ -3,6 +3,7 @@
 // centavos exatos (R7).
 import type { StatusPagamento } from "@/lib/supabase/types";
 import { fixosJaCobertos } from "@/lib/fixos";
+import { diasRestantesNoMes as diasRestantesDoMes } from "@/lib/baldes";
 
 const r2 = (n: number): number => Math.round(n * 100) / 100;
 const soma = (valores: number[]): number => r2(valores.reduce((s, v) => s + v, 0));
@@ -130,11 +131,11 @@ export function comprometidoProximosMeses(
   });
 }
 
-// Dias que faltam no mês, contando hoje (hoje = "YYYY-MM-DD").
+// Dias que faltam no mês de hoje, contando hoje (hoje = "YYYY-MM-DD"). A regra é a de baldes.diasRestantesNoMes; este
+// atalho só fixa o mês no de hoje.
 export function diasRestantesNoMes(hoje: string): number {
-  const [ano, mes, dia] = hoje.split("-").map(Number);
-  const ultimoDia = new Date(ano, mes, 0).getDate();
-  return ultimoDia - dia + 1;
+  const [ano, mes] = hoje.split("-").map(Number);
+  return diasRestantesDoMes(mes, ano, hoje);
 }
 
 // Sobra dividida pelos dias que faltam; null quando não há o que dividir.

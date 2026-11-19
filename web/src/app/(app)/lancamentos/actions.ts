@@ -16,6 +16,7 @@ import { lerAnteriores, type PagamentoAnterior } from "@/lib/pagamento";
 import { JANELA_RESTAURAR_MS, montarRestauracao } from "@/lib/restaurar";
 import {
   categoriaServeTipo,
+  ehCredito,
   gerarParcelas,
   validarLancamento,
   type LancamentoFormInput,
@@ -108,7 +109,7 @@ async function conferirCartao(
       .maybeSingle<{ nome: string }>(),
   ]);
   if (!cartao) return { erro: "Cartão inválido." };
-  if (!forma?.nome.toLowerCase().includes("crédito")) return { erro: "Cartão só com a forma de pagamento Crédito." };
+  if (!ehCredito(forma?.nome)) return { erro: "Cartão só com a forma de pagamento Crédito." };
   return { cartao };
 }
 

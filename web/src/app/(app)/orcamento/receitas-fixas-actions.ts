@@ -8,7 +8,7 @@ import { ausenteNoBanco } from "@/lib/consulta";
 import { msgErro } from "@/lib/erros";
 import { ehUuid, numero, texto, VALOR_MAXIMO } from "@/lib/form";
 import { fixosJaCobertos, vencimentoNaJanela } from "@/lib/fixos";
-import { categoriaServeTipo } from "@/lib/lancamentos";
+import { categoriaServeTipo, ehCredito } from "@/lib/lancamentos";
 import { hojeSP, rangeDoMes } from "@/lib/periodo";
 import { somarMeses } from "@/lib/projecao";
 import type { ReceitaFixa } from "@/lib/supabase/types";
@@ -53,7 +53,7 @@ export async function criarReceitaFixa(formData: FormData): Promise<ActionResult
     ]);
     if (!categoria || !categoriaServeTipo(categoria.nivel1, "Receita")) return falha("Categoria inválida para receita.");
     // Receita não cai em Crédito (o formulário já não oferece; aqui fecha a porta para um POST forjado).
-    if (!forma || forma.nome.toLowerCase().includes("crédito")) return falha("Forma de recebimento inválida.");
+    if (!forma || ehCredito(forma.nome)) return falha("Forma de recebimento inválida.");
 
     const { error } = await supabase.from("receitas_fixas").insert({
       household_id: ctx.householdId,

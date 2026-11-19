@@ -5,18 +5,12 @@ import { redirect } from "next/navigation";
 import { comContexto, falha, OK, type ActionResult } from "@/lib/actions";
 import { msgErro } from "@/lib/erros";
 import { ehUuid, numero, opcional, texto, VALOR_MAXIMO } from "@/lib/form";
-import { hojeSP } from "@/lib/periodo";
+import { hojeSP, somarDias } from "@/lib/periodo";
 
 const revalidar = () => revalidatePath("/casa");
 
 const TIPOS_INV = ["item", "eletrodomestico", "reforma", "enxoval"] as const;
 const STATUS_INV = ["desejado", "comprado", "instalado"] as const;
-
-function somarDiasISO(dataIso: string, dias: number): string {
-  const base = new Date(`${dataIso}T12:00:00Z`);
-  base.setUTCDate(base.getUTCDate() + dias);
-  return base.toISOString().slice(0, 10);
-}
 
 function somarAnosISO(dataIso: string, anos: number): string {
   const base = new Date(`${dataIso}T12:00:00Z`);
@@ -123,7 +117,7 @@ export async function avancarStatusItemCasa(id: string, proximoStatus: string): 
             household_id: ctx.householdId,
             title: `Manutenção / limpeza: ${item.name}`.slice(0, 80),
             every_days: 90,
-            next_due_on: somarDiasISO(hoje, 90),
+            next_due_on: somarDias(hoje, 90),
             created_by: ctx.userId,
           });
         }
@@ -216,7 +210,7 @@ export async function concluirRotinaDomestica(id: string, everyDays: number): Pr
   return comContexto(async (ctx, supabase) => {
     if (!ehUuid(id) || !Number.isFinite(everyDays) || everyDays < 1) return falha("Rotina inválida.");
     const hoje = hojeSP();
-    const proxima = somarDiasISO(hoje, Math.min(365, Math.floor(everyDays)));
+    const proxima = somarDias(hoje, Math.min(365, Math.floor(everyDays)));
 
     const { error } = await supabase
       .from("chore_schedules")

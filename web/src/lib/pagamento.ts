@@ -1,4 +1,5 @@
 import { ehUuid } from "@/lib/form";
+import { dataNaFaixa } from "@/lib/lancamentos";
 
 // O que "Marcar pago" sobrescreve em cada lançamento, devolvido ao cliente para o "Desfazer" poder restaurar.
 export interface PagamentoAnterior {
@@ -9,13 +10,8 @@ export interface PagamentoAnterior {
 
 const MAX_DESFAZER = 500; // o mesmo teto de marcarVariosComoPagos
 
-function dataReal(valor: string): boolean {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(valor);
-  if (!m) return false;
-  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-  // 2000–2100: a mesma faixa que o banco aceita em data_pagamento (migration 0018).
-  return +m[1] >= 2000 && +m[1] <= 2100 && d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
-}
+// 2000–2100: a mesma faixa que o banco aceita em data_pagamento (migration 0018).
+const dataReal = (valor: string): boolean => dataNaFaixa(valor);
 
 // O POST do "Desfazer" pode trazer qualquer coisa: só passa lista de até 500 itens com uuid, data real (ou nula)
 // e pagador que seja membro da família (ou nulo). Devolve null se algo estiver fora disso.

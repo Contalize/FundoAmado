@@ -100,6 +100,11 @@ export function statusDaFixa(formaNome: string | undefined, vencimento: string, 
   return ehDebitoAutomatico(formaNome) && vencimento <= hoje ? "Pago" : "A Pagar";
 }
 
+// A forma é de cartão de crédito? Uma regra só para o app todo: "Crédito", "Cartão de crédito", "cartao de credito".
+export function ehCredito(formaNome: string | null | undefined): boolean {
+  return normalizarDescricao(formaNome ?? "").includes("credito");
+}
+
 // "Débito Automático", "Pix Automático" e variações: o banco debita sozinho, ninguém "paga".
 export function ehDebitoAutomatico(formaNome: string | undefined): boolean {
   return normalizarDescricao(formaNome ?? "").includes("automatico");
@@ -279,8 +284,9 @@ export interface LancamentoFormInput {
 // mesma ideia (validar antes de gravar), sem a parte de "existing" (aqui
 // o form já manda o objeto completo tanto pra criar quanto pra editar).
 // aaaa-mm-dd entre 2000 e 2100, como o check do banco (migration 0018): o <input type="date"> aceita ano de 6 dígitos.
-export const dataNaFaixa = (d: string) => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d < "2000-01-01" || d > "2100-12-31") return false;
+// `desde`: o piso, para datas que podem ser mais antigas (nascimento de pet).
+export const dataNaFaixa = (d: string, desde = "2000-01-01") => {
+  if (typeof d !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(d) || d < desde || d > "2100-12-31") return false;
   const dt = new Date(`${d}T12:00:00Z`);
   return !Number.isNaN(dt.getTime()) && dt.toISOString().slice(0, 10) === d;
 };

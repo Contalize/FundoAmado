@@ -125,6 +125,12 @@ describe("criarReceitaFixa", () => {
     expect(estado.inserts).toEqual([]);
   });
 
+  it("\"Cartao de credito\", sem acento, também é Crédito (LOG-21)", async () => {
+    estado.tabelas.categorias = { data: { nivel1: "Receita" } };
+    estado.tabelas.formas_pagamento = { data: { nome: "Cartao de credito" } };
+    expect((await criarReceitaFixa(formulario(campos))).error).toBe("Forma de recebimento inválida.");
+  });
+
   it("recusa a forma Crédito mesmo que o formulário a mande", async () => {
     estado.tabelas.categorias = { data: { nivel1: "Receita" } };
     estado.tabelas.formas_pagamento = { data: { nome: "Crédito" } };
