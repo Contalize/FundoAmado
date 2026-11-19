@@ -125,6 +125,10 @@ export function OnboardingForm({ nomeSugerido }: { nomeSugerido: string }) {
                 placeholder="Ex: A1B2C3D4E5F6"
                 required
                 maxLength={20}
+                autoComplete="off"
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
                 style={{ textTransform: "uppercase" }}
               />
             </div>

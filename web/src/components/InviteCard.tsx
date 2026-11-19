@@ -24,16 +24,6 @@ export function InviteCard() {
     });
   }
 
-  // A área de transferência pode ser negada (permissão, página sem HTTPS): o código segue visível para copiar à mão.
-  async function handleCopiar(codigo: string) {
-    try {
-      await navigator.clipboard.writeText(codigo);
-      avisar("Código copiado.");
-    } catch {
-      avisar("Não consegui copiar. Selecione o código e copie.");
-    }
-  }
-
   return (
     <div className="card convite">
       <div className="convite-texto">
@@ -49,9 +39,7 @@ export function InviteCard() {
       {code ? (
         <>
           <div className="convite-codigo">{code}</div>
-          <button type="button" className="btn-submit" onClick={() => handleCopiar(code)}>
-            Copiar código
-          </button>
+          <BotaoCopiarCodigo codigo={code} className="btn-submit" />
         </>
       ) : (
         <button type="button" className="btn-submit" onClick={handleGerar} disabled={isPending}>
@@ -65,5 +53,23 @@ export function InviteCard() {
         </p>
       )}
     </div>
+  );
+}
+
+// Também no cartão do convite pendente (/convites), que substitui este depois de gerar.
+// A área de transferência pode ser negada (permissão, página sem HTTPS): o código segue visível para copiar à mão.
+export function BotaoCopiarCodigo({ codigo, className }: { codigo: string; className: string }) {
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(codigo);
+      avisar("Código copiado.");
+    } catch {
+      avisar("Não consegui copiar. Selecione o código e copie.");
+    }
+  }
+  return (
+    <button type="button" className={className} onClick={copiar}>
+      Copiar código
+    </button>
   );
 }

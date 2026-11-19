@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
 import { fmtDataTs } from "@/lib/format";
 import { ActionButton } from "@/components/ActionButton";
-import { InviteCard } from "@/components/InviteCard";
+import { BotaoCopiarCodigo, InviteCard } from "@/components/InviteCard";
 import type { HouseholdInvite } from "@/lib/supabase/types";
 import { estadoDoConvite, type EstadoConvite } from "@/lib/convites";
 import { revogarConvite } from "../convite-actions";
@@ -124,6 +124,7 @@ export default async function ConvitesPage() {
                 </div>
                 {estado === "pendente" && (
                   <div className="row-actions">
+                    <BotaoCopiarCodigo codigo={inv.code} className="row-action-btn pago" />
                     <ActionButton
                       className="row-action-btn excluir"
                       label="Revogar"
