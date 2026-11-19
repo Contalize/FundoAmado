@@ -2562,6 +2562,8 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
 }
 .compra-mais-campos {
   display: grid;
+  /* minmax(0, 1fr): um campo largo não empurra a coluna (e o formulário) para fora do cartão. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   margin-top: 8px;
 }

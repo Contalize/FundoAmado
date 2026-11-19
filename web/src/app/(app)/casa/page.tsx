@@ -346,7 +346,7 @@ export default async function NossaCasaPage() {
           <summary>Cadastrar item / eletrodoméstico no cômodo</summary>
           <ActionForm action={adicionarItemCasa} resetOnSuccess style={{ marginTop: 8 }}>
             <div className="compra-mais-campos">
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: 8 }}>
                 <input
                   name="room"
                   className="form-control"
@@ -455,7 +455,7 @@ export default async function NossaCasaPage() {
                   aria-label="Valor em R$"
                 />
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: 8 }}>
                 <div>
                   <label className="form-label" style={{ fontSize: 12 }}>
                     Garantia até (opcional)
