@@ -13,8 +13,9 @@ export const metadata: Metadata = { title: "Mais" };
 export default async function MaisPage() {
   const ctx = await exigirHousehold();
   const ativos = MODULOS.filter((m) => ctx.modulos.includes(m.id));
+  const ocultosLista = MODULOS.filter((m) => !ctx.modulos.includes(m.id));
   const naBarra = moduloNaBarra(ctx.modulos);
-  const ocultos = MODULOS.length - ativos.length;
+  const ocultos = ocultosLista.length;
   const contagem = ocultos === 0 ? "" : ` (${ocultos} ${ocultos === 1 ? "oculto" : "ocultos"})`;
 
   return (
@@ -50,6 +51,26 @@ export default async function MaisPage() {
           </span>
         </Link>
       </div>
+
+      {ocultosLista.length > 0 && (
+        <>
+          <h2 className="section-title" style={{ marginTop: 18 }}>
+            Outros módulos disponíveis
+          </h2>
+          <div className="modulos-grade">
+            {ocultosLista.map((m) => {
+              const Icone = ICONE_DO_MODULO[m.id];
+              return (
+                <Link key={m.id} href={m.href} className="card modulo-card">
+                  <Icone className="modulo-card-icone" size={26} aria-hidden />
+                  <span className="modulo-card-nome">{m.label}</span>
+                  <span className="modulo-card-desc">{m.descricao}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </>
+      )}
     </>
   );
 }

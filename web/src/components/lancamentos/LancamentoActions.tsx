@@ -65,7 +65,7 @@ export function LancamentoActions({ id, statusPagamento, receita, householdId, t
         setErro(envio.erro);
         return;
       }
-      const resultado = await registrarComprovante(id, envio.caminho);
+      const resultado = await chamarAction(() => registrarComprovante(id, envio.caminho));
       if (resultado.error) {
         await descartarEnvio(envio.caminho);
         setErro(resultado.error);
@@ -79,10 +79,11 @@ export function LancamentoActions({ id, statusPagamento, receita, householdId, t
     // O navegador só deixa abrir janela em resposta direta ao toque: abre em branco já e preenche depois.
     const janela = window.open("about:blank", "_blank");
     startTransition(async () => {
-      const { url, error } = await urlDoComprovante(id);
+      const res = await chamarAction(() => urlDoComprovante(id));
+      const url = "url" in res ? res.url : null;
       if (!url) {
         janela?.close();
-        setErro(error ?? "Não foi possível abrir o comprovante.");
+        setErro(res.error ?? "Não foi possível abrir o comprovante.");
       } else if (janela) {
         janela.opener = null; // a página aberta não precisa enxergar o app
         janela.location.href = url;
@@ -94,7 +95,7 @@ export function LancamentoActions({ id, statusPagamento, receita, householdId, t
 
   function remover() {
     startTransition(async () => {
-      const resultado = await removerComprovante(id);
+      const resultado = await chamarAction(() => removerComprovante(id));
       setErro(resultado.error);
     });
   }

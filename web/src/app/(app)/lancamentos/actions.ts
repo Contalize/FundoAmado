@@ -17,8 +17,6 @@ import { JANELA_RESTAURAR_MS, montarRestauracao } from "@/lib/restaurar";
 import {
   categoriaServeTipo,
   gerarParcelas,
-  interpretarTextoLivre,
-  sugestoesDeCategoria,
   validarLancamento,
   type LancamentoFormInput,
 } from "@/lib/lancamentos";
@@ -218,6 +216,7 @@ export async function editarLancamento(
   formData: FormData,
 ): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(id)) return falha("Lançamento inválido.");
     const input = parseFormInput(formData, ctx.memberId);
     const erro = validarLancamento(input);
     if (erro) return falha(erro);
@@ -230,6 +229,8 @@ export async function editarLancamento(
       padrao: undefined,
     });
     if (!pagador.ok) return falha(pagador.erro);
+    const projetoId = opcional(formData, "projetoId");
+    if (formData.has("projetoId") && projetoId && !ehUuid(projetoId)) return falha("Projeto inválido.");
     const contaId = opcional(formData, "contaId");
     if (contaId && !ehUuid(contaId)) return falha("Conta inválida.");
     const cartaoId = opcional(formData, "cartaoId");
@@ -244,6 +245,26 @@ export async function editarLancamento(
     if (!existente) return falha("Lançamento não encontrado.");
     const refErro = await conferirReferencias(supabase, ctx.householdId, input, existente);
     if (refErro) return falha(refErro);
+
+    if (formData.has("cartaoId") && cartaoId) {
+      if (input.tipo !== "Despesa") return falha("Cartão de crédito é só para gasto.");
+      const [{ data: cartao }, { data: forma }] = await Promise.all([
+        supabase
+          .from("cartoes")
+          .select("id")
+          .eq("id", cartaoId)
+          .eq("household_id", ctx.householdId)
+          .maybeSingle(),
+        supabase
+          .from("formas_pagamento")
+          .select("nome")
+          .eq("id", input.formaPagamentoId)
+          .eq("household_id", ctx.householdId)
+          .maybeSingle<{ nome: string }>(),
+      ]);
+      if (!cartao) return falha("Cartão inválido.");
+      if (!forma?.nome.toLowerCase().includes("crédito")) return falha("Cartão só com a forma de pagamento Crédito.");
+    }
 
     const { error } = await supabase
       .from("lancamentos")
@@ -264,11 +285,15 @@ export async function editarLancamento(
         data_pagamento: input.dataPagamento || input.data,
         status_pagamento: input.statusPagamento,
         // Campo ausente = form sem projetos (não mexe); presente e vazio = desliga o vínculo.
-        ...(formData.has("projetoId") ? { projeto_id: opcional(formData, "projetoId") } : {}),
+        ...(formData.has("projetoId") ? { projeto_id: projetoId } : {}),
         // Mesma regra para a conta (0008): ausente = não mexe; presente e vazio = tira da conta.
-        ...(formData.has("contaId") ? { conta_id: contaId } : {}),
-        // E para o cartão (0028): o formulário só manda o campo quando a família tem cartão; o gatilho confere o escopo.
-        ...(formData.has("cartaoId") ? { cartao_id: cartaoId } : {}),
+        // Compra no cartão não tem conta ligada: o saldo sai ao pagar a fatura.
+        ...(formData.has("cartaoId") && cartaoId
+          ? { conta_id: null, cartao_id: cartaoId }
+          : {
+              ...(formData.has("contaId") ? { conta_id: contaId } : {}),
+              ...(formData.has("cartaoId") ? { cartao_id: cartaoId } : {}),
+            }),
       })
       .eq("id", id)
       .eq("household_id", ctx.householdId);
@@ -532,99 +557,4 @@ export async function marcarComoPago(id: string): Promise<ActionResult & { anter
   revalidatePath("/dashboard");
   revalidatePath("/lancamentos");
   return { ...OK, anteriores };
-}
-
-// Quick Add em linha única ("Padaria 45,90", "Mercado 120 pix"): interpreta descrição, valor, categoria e forma,
-// aplica Smart Defaults (hoje, quem pagou = logado, divisão = casal) e salva direto com 1 toque / Enter.
-export async function criarLancamentoRapido(
-  entradaBruta: string,
-  opcoes?: { pagoPorId?: string; respType?: ResponsavelTipo },
-): Promise<ActionResult & { id?: string; descricao?: string; valor?: number }> {
-  const ctx = await getHouseholdContext();
-  if (!ctx) return falha("Sessão inválida.");
-  const textoLimpo = entradaBruta.trim();
-  if (!textoLimpo) return falha("Digite a descrição e o valor (ex.: Padaria 45,90).");
-
-  const supabase = await createClient();
-  const [{ data: categorias }, { data: formas }, { data: recentes }] = await Promise.all([
-    supabase
-      .from("categorias")
-      .select("id, nome, nivel1")
-      .eq("household_id", ctx.householdId)
-      .returns<{ id: string; nome: string; nivel1: string }[]>(),
-    supabase
-      .from("formas_pagamento")
-      .select("id, nome")
-      .eq("household_id", ctx.householdId)
-      .order("nome")
-      .returns<{ id: string; nome: string }[]>(),
-    supabase
-      .from("lancamentos")
-      .select("descricao, categoria_id, forma_pagamento_id, valor, tipo")
-      .eq("household_id", ctx.householdId)
-      .order("created_at", { ascending: false })
-      .limit(300)
-      .returns<{ descricao: string; categoria_id: string; forma_pagamento_id: string; valor: number; tipo: TipoLancamento }[]>(),
-  ]);
-
-  const sugestoes = sugestoesDeCategoria(recentes ?? []);
-  const r = interpretarTextoLivre(textoLimpo, {
-    formas: formas ?? [],
-    categorias: categorias ?? [],
-    porDescricao: sugestoes.porDescricao,
-    tipo: "Despesa",
-  });
-
-  const descricao = r.descricao || "Gasto rápido";
-  // Se não digitou valor mas já lançou essa descrição antes ("Luz", "Uber"), usa o último valor pago.
-  const ultimoDestaDescricao = (recentes ?? []).find(
-    (l) => l.descricao.toLowerCase() === descricao.toLowerCase() && l.valor > 0,
-  );
-  const valor = r.valor ?? ultimoDestaDescricao?.valor ?? null;
-  if (!valor || valor <= 0) {
-    return falha("Informe o valor (ex.: Padaria 45,90).");
-  }
-
-  const catsDespesa = (categorias ?? []).filter((c) => categoriaServeTipo(c.nivel1, "Despesa"));
-  const categoriaId = r.categoriaId ?? sugestoes.frequentes.Despesa[0] ?? catsDespesa[0]?.id;
-  const formaPagamentoId =
-    r.formaPagamentoId ??
-    ultimoDestaDescricao?.forma_pagamento_id ??
-    (formas ?? []).find((f) => f.nome.toLowerCase().includes("pix"))?.id ??
-    formas?.[0]?.id;
-
-  if (!categoriaId || !formaPagamentoId) {
-    return falha("Cadastre ao menos uma categoria e forma de pagamento.");
-  }
-
-  const hoje = hojeSP();
-  const ehCasal = (opcoes?.respType ?? (ctx.members.length > 1 ? "casal" : "member")) === "casal" && ctx.members.length > 1;
-  const pagadorId =
-    opcoes?.pagoPorId && ctx.members.some((m) => m.id === opcoes.pagoPorId) ? opcoes.pagoPorId : ctx.memberId;
-
-  const { data: criado, error } = await supabase
-    .from("lancamentos")
-    .insert({
-      household_id: ctx.householdId,
-      data: hoje,
-      data_pagamento: hoje,
-      descricao: descricao.slice(0, 200),
-      categoria_id: categoriaId,
-      forma_pagamento_id: formaPagamentoId,
-      tipo: "Despesa",
-      resp_type: ehCasal ? "casal" : "member",
-      resp_member_id: ehCasal ? null : ctx.memberId,
-      split_pct: ehCasal ? 50 : null,
-      pago_por: ehCasal ? pagadorId : null,
-      valor: Math.round(valor * 100) / 100,
-      status_pagamento: "Pago",
-      created_by: ctx.userId,
-    })
-    .select("id")
-    .single<{ id: string }>();
-
-  if (error || !criado) return falha(msgErro(error, "Não foi possível salvar o lançamento rápido."));
-  revalidatePath("/dashboard");
-  revalidatePath("/lancamentos");
-  return { ...OK, id: criado.id, descricao, valor };
 }

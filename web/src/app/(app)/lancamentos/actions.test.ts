@@ -292,4 +292,32 @@ describe("criarLancamento e editarLancamento: quem pagou", () => {
     expect(r.error).toBe("Quem pagou não é da família.");
     expect(estado.gravados).toEqual([]);
   });
+
+  it("editar recusa id ou projetoId inválido e zera conta_id ao vincular cartão", async () => {
+    const rId = await editarLancamento("nao-e-uuid", undefined, { error: null }, form());
+    expect(rId.error).toBe("Lançamento inválido.");
+    expect(estado.gravados).toEqual([]);
+
+    const rProj = await editarLancamento(ID, undefined, { error: null }, form({ projetoId: "nao-e-uuid" }));
+    expect(rProj.error).toBe("Projeto inválido.");
+    expect(estado.gravados).toEqual([]);
+
+    const CARTAO = "44444444-4444-4444-8444-444444444444";
+    const CONTA = "55555555-5555-4555-8555-555555555555";
+    estado.leituras = {
+      ...estado.leituras,
+      cartoes: { id: CARTAO },
+      formas_pagamento: { id: FORMA, nome: "Pix" },
+    };
+    const rForma = await editarLancamento(ID, undefined, { error: null }, form({ cartaoId: CARTAO, contaId: CONTA }));
+    expect(rForma.error).toBe("Cartão só com a forma de pagamento Crédito.");
+    expect(estado.gravados).toEqual([]);
+
+    estado.leituras = {
+      ...estado.leituras,
+      formas_pagamento: { id: FORMA, nome: "Cartão de Crédito" },
+    };
+    await editarLancamento(ID, undefined, { error: null }, form({ cartaoId: CARTAO, contaId: CONTA }));
+    expect(gravado()).toMatchObject({ cartao_id: CARTAO, conta_id: null });
+  });
 });

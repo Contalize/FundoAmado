@@ -5,6 +5,7 @@ import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
 import { PageHead } from "@/components/PageHead";
 import { fmtDataBR } from "@/lib/format";
+import { ausenteNoBanco } from "@/lib/consulta";
 import { exigirHousehold } from "@/lib/household";
 import { hojeSP } from "@/lib/periodo";
 import { createClient } from "@/lib/supabase/server";
@@ -70,6 +71,9 @@ export default async function CasalPage() {
       .returns<IdeiaCasal[]>(),
   ]);
 
+  if (resEventos.error && !ausenteNoBanco(resEventos.error)) throw resEventos.error;
+  if (resIdeias.error && !ausenteNoBanco(resIdeias.error)) throw resIdeias.error;
+
   const eventos = resEventos.data ?? [];
   const ideias = resIdeias.data ?? [];
 
@@ -130,6 +134,7 @@ export default async function CasalPage() {
                   <ActionButton
                     className="row-action-btn excluir"
                     label="Excluir"
+                    confirmMsg={`Excluir a data "${ev.title}"?`}
                     action={excluirEventoCasal.bind(null, ev.id)}
                   />
                 </li>
@@ -242,6 +247,7 @@ export default async function CasalPage() {
                 <ActionButton
                   className="row-action-btn excluir"
                   label="Excluir"
+                  confirmMsg={`Excluir a ideia "${id.title}"?`}
                   action={excluirIdeiaCasal.bind(null, id.id)}
                 />
               </li>

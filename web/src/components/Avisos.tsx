@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { EVENTO_AVISO, type Aviso } from "@/lib/avisos";
 
-const DURACAO_MS = 4000;
+const DURACAO_MS = 7000;
 
 // A área fica sempre no documento (vazia): leitor de tela só anuncia uma região viva que já existia quando o
 // texto muda. Um aviso novo substitui o anterior em vez de empilhar.

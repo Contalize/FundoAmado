@@ -137,6 +137,7 @@ export default async function DashboardPage({
     resPulados,
     resCompras,
     resPets,
+    resTotalPets,
     linhasDaSerie,
     resRecentes,
     resPartes,
@@ -279,6 +280,11 @@ export default async function DashboardPage({
       .select("id", { count: "exact", head: true })
       .eq("household_id", ctx.householdId)
       .lte("proximo_em", em7Dias),
+    // Total de pets cadastrados (0029): permite exibir o cartão de Pets mesmo sem cuidado próximo ou antes de religar o módulo.
+    supabase
+      .from("pets")
+      .select("id", { count: "exact", head: true })
+      .eq("household_id", ctx.householdId),
     // Receitas e despesas dos 6 meses que terminam no mês visto (o gráfico "Últimos 6 meses"). Em páginas, porque
     // seis meses podem passar do limite de 1000 linhas do banco. É um card auxiliar: qualquer falha o esconde.
     todasAsLinhas<{ data: string; valor: number; tipo: string }>((de, ate) =>
@@ -348,7 +354,10 @@ export default async function DashboardPage({
   const tarefasSemana = ver("tarefas") ? unwrap(resTarefasSemana) : [];
   // Uma tabela auxiliar nunca derruba o Início: qualquer falha na leitura (ex.: antes da 0012) esconde o card.
   const itensAComprar = !ver("mercado") || resCompras.error ? 0 : (resCompras.count ?? 0);
-  const cuidadosDosPets = !ver("pets") || resPets.error ? 0 : (resPets.count ?? 0);
+  const cuidadosDosPets = resPets.error ? 0 : (resPets.count ?? 0);
+  const totalPets = resTotalPets.error ? 0 : (resTotalPets.count ?? 0);
+  const mostraCardPetsPlano =
+    cuidadosDosPets === 0 && !resPets.error && !resTotalPets.error && (ver("pets") || totalPets > 0);
   const serie6 = linhasDaSerie ? serieMensal(linhasDaSerie, mes, ano, 6) : null;
 
   const projetosAtivos = unwrap(resProjetosAtivos);
@@ -366,7 +375,7 @@ export default async function DashboardPage({
   // auxiliar nunca derruba o Início.
   const autoAtivo = !resPulados.error;
   const pulados = new Set((resPulados.data ?? []).map((p) => p.recorrente_id));
-  const novoDesde = `${somarDias(hoje, -7)}T00:00:00`;
+  const novoDesde = `${somarDias(hoje, -7)}T00:00:00-03:00`;
   const ehFixoNovo = (l: LancamentoVencimento) => autoAtivo && !!l.recorrente_id && l.created_at >= novoDesde;
   // Fixo de valor que varia (água, luz) entra com o valor do último mês: o recém-lançado pede "confira na conta".
   // O de débito automático entra já "Pago" e nunca passa pelos vencimentos (só "A Pagar"): vem do mês, à parte.
@@ -1026,6 +1035,21 @@ export default async function DashboardPage({
                 </div>
                 <Link href={`/lancamentos/divisao?mes=${mes}&ano=${ano}`} className="card-link">
                   Quem pagou o quê e a parte de cada um <ArrowRight size={16} aria-hidden />
+                </Link>
+              </div>
+            )}
+
+            {mostraCardPetsPlano && (
+              <div className="card">
+                <div className="card-title">
+                  <PawPrint size={18} aria-hidden />
+                  Pets
+                  {totalPets > 0 && (
+                    <span className="card-title-extra">{totalPets === 1 ? "1 pet" : `${totalPets} pets`}</span>
+                  )}
+                </div>
+                <Link href="/pets" className="card-link">
+                  {totalPets > 0 ? "Ver pets" : "Cadastrar o pet da casa"} <ArrowRight size={16} aria-hidden />
                 </Link>
               </div>
             )}

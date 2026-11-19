@@ -5,6 +5,7 @@ import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
 import { PageHead } from "@/components/PageHead";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
+import { ausenteNoBanco } from "@/lib/consulta";
 import { exigirHousehold } from "@/lib/household";
 import { hojeSP } from "@/lib/periodo";
 import { createClient } from "@/lib/supabase/server";
@@ -79,6 +80,9 @@ export default async function NossaCasaPage() {
       .order("next_due_on")
       .returns<ChoreItem[]>(),
   ]);
+
+  if (resInv.error && !ausenteNoBanco(resInv.error)) throw resInv.error;
+  if (resChores.error && !ausenteNoBanco(resChores.error)) throw resChores.error;
 
   const inventario = resInv.data ?? [];
   const rotinas = resChores.data ?? [];
@@ -184,6 +188,7 @@ export default async function NossaCasaPage() {
                   <ActionButton
                     className="row-action-btn excluir"
                     label="Excluir"
+                    confirmMsg={`Excluir a rotina "${r.title}"?`}
                     action={excluirRotinaDomestica.bind(null, r.id)}
                   />
                 </li>
@@ -327,6 +332,7 @@ export default async function NossaCasaPage() {
                       <ActionButton
                         className="row-action-btn excluir"
                         label="Excluir"
+                        confirmMsg={`Excluir "${item.name}" do inventário da casa?`}
                         action={excluirItemCasa.bind(null, item.id)}
                       />
                     </li>

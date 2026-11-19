@@ -299,6 +299,11 @@ export default async function ProjetoPage({
     if (a.id === "simulador") return ehImovel || ehViagem || sp.aba === "simulador";
     if (a.id === "convidados") return ehCasamento || sp.aba === "convidados";
     return true;
+  }).map((a) => {
+    if (a.id !== "simulador") return a;
+    if (ehViagem && !ehImovel) return { ...a, label: "Simulador de Viagem" };
+    if (!ehImovel && !ehViagem) return { ...a, label: "Simuladores" };
+    return a;
   });
 
   return (

@@ -485,6 +485,7 @@ describe("guardarNaMeta", () => {
       categoria_id: "c-inv",
       forma_pagamento_id: "f-pix",
       valor: 50,
+      meta_id: META,
       resp_type: "casal",
       split_pct: 50,
       pago_por: "m1",

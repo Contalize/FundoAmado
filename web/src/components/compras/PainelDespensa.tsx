@@ -10,6 +10,7 @@ import {
   reporDaDespensaParaLista,
 } from "@/app/(app)/compras/despensa-actions";
 import { ActionForm } from "@/components/ActionForm";
+import { ConfirmButton } from "@/components/ConfirmButton";
 import { avisar } from "@/lib/avisos";
 import { chamarAction } from "@/lib/chamar-action";
 
@@ -47,8 +48,10 @@ export function PainelDespensa({ listaId, itens }: { listaId: string; itens: Ite
           aoTocar: () => {
             setRepostosIds((atual) => atual.filter((id) => id !== item.id));
             startTransition(async () => {
-              await ajustarEstoqueDespensa(item.id, qtdAnterior);
-              await Promise.all(idsLista.map((id: string) => excluirItem(id)));
+              const adj = await chamarAction(() => ajustarEstoqueDespensa(item.id, qtdAnterior));
+              const rs = await Promise.all(idsLista.map((id: string) => chamarAction(() => excluirItem(id))));
+              const erro = adj.error ?? rs.find((r) => r.error)?.error;
+              if (erro) avisar(erro);
             });
           },
         });
@@ -149,16 +152,15 @@ export function PainelDespensa({ listaId, itens }: { listaId: string; itens: Ite
                 >
                   <RotateCcw size={13} aria-hidden /> Acabou / Repor
                 </button>
-                <button
-                  type="button"
+                <ConfirmButton
+                  message={`Remover "${i.name}" da despensa?`}
                   className="row-action-btn excluir"
-                  aria-label={`Remover ${i.name} da despensa`}
+                  label={`Remover ${i.name} da despensa`}
                   disabled={pending}
-                  onClick={() => remover(i)}
-                  style={{ minHeight: 34, padding: "0 8px" }}
+                  onConfirm={() => remover(i)}
                 >
                   <Trash2 size={14} aria-hidden />
-                </button>
+                </ConfirmButton>
               </li>
             );
           })}

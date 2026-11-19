@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { unstable_rethrow } from "next/navigation";
 import { Flashlight, Keyboard, X } from "lucide-react";
 import { buscarProduto } from "@/app/(app)/compras/produto-actions";
+import { SEM_CONEXAO } from "@/lib/chamar-action";
 import { normalizarEan, type PrecoPago, type Produto } from "@/lib/produtos";
 
 type Formato = "ean_13" | "ean_8" | "upc_a" | "upc_e";
@@ -75,17 +77,32 @@ export function BarcodeScannerModal({ aberto, onFechar, onProduto }: Props) {
       ocupado.current = true;
       setErro(null);
       startBusca(async () => {
-        const r = await buscarProduto(ean);
-        if ("erro" in r) {
-          setErro(r.erro);
-          setTimeout(() => (ocupado.current = false), 2500); // não relê o mesmo código 4x por segundo
-          return;
+        try {
+          const r = await buscarProduto(ean);
+          if ("erro" in r) {
+            setErro(r.erro);
+            setTimeout(() => (ocupado.current = false), 2500); // não relê o mesmo código 4x por segundo
+            return;
+          }
+          onProduto({ ean, produto: r.encontrado ? r.produto : null, historico: r.historico });
+          ocupado.current = false;
+        } catch (err) {
+          unstable_rethrow(err);
+          setErro(SEM_CONEXAO);
+          setTimeout(() => (ocupado.current = false), 2500);
         }
-        onProduto({ ean, produto: r.encontrado ? r.produto : null, historico: r.historico });
-        ocupado.current = false;
       });
     };
   });
+
+  useEffect(() => {
+    if (!aberto) return;
+    const aoTeclar = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onFechar();
+    };
+    window.addEventListener("keydown", aoTeclar);
+    return () => window.removeEventListener("keydown", aoTeclar);
+  }, [aberto, onFechar]);
 
   useEffect(() => {
     if (!aberto) return;
@@ -183,11 +200,31 @@ export function BarcodeScannerModal({ aberto, onFechar, onProduto }: Props) {
       role="dialog"
       aria-modal="true"
       aria-label="Ler código de barras"
-      style={{ position: "fixed", inset: 0, zIndex: 100, background: "rgba(0,0,0,.85)", display: "flex", flexDirection: "column" }}
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 200,
+        background: "rgba(0,0,0,.85)",
+        display: "flex",
+        flexDirection: "column",
+        paddingBottom: "calc(16px + env(safe-area-inset-bottom))",
+      }}
     >
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: 16, color: "#fff" }}>
         <strong>Bipar produto</strong>
-        <button type="button" onClick={onFechar} aria-label="Fechar" style={{ color: "#fff", minWidth: 44, minHeight: 44 }}>
+        <button
+          type="button"
+          onClick={onFechar}
+          aria-label="Fechar"
+          style={{
+            color: "#fff",
+            minWidth: 44,
+            minHeight: 44,
+            background: "rgba(0,0,0,.45)",
+            border: "none",
+            borderRadius: 22,
+          }}
+        >
           <X />
         </button>
       </div>
@@ -251,15 +288,21 @@ export function BarcodeScannerModal({ aberto, onFechar, onProduto }: Props) {
         }}
       >
         <input
+          className="form-control"
           inputMode="numeric"
           autoComplete="off"
           placeholder="Ou digite o código de barras"
           value={manual}
           onChange={(e) => setManual(e.target.value)}
           aria-label="Código de barras"
-          style={{ flex: 1, minHeight: 48, padding: "0 12px", borderRadius: 8 }}
+          style={{ flex: 1, minWidth: 0, minHeight: 48, padding: "0 12px", borderRadius: 8 }}
         />
-        <button type="submit" className="btn-submit" disabled={buscando} style={{ minHeight: 48 }}>
+        <button
+          type="submit"
+          className="btn-submit"
+          disabled={buscando}
+          style={{ width: "auto", marginTop: 0, minHeight: 48, display: "inline-flex", alignItems: "center", gap: 6 }}
+        >
           <Keyboard size={18} aria-hidden /> {buscando ? "Buscando…" : "Buscar"}
         </button>
       </form>

@@ -42,7 +42,9 @@ export function AdicionarItem({ listaId, acabando, frequentes, recolherSugestoes
           rotulo: "Desfazer",
           aoTocar: () => {
             startTransition(async () => {
-              await Promise.all(idsCriados.map((id: string) => excluirItem(id)));
+              const rs = await Promise.all(idsCriados.map((id: string) => chamarAction(() => excluirItem(id))));
+              const falha = rs.find((r) => r.error);
+              if (falha?.error) avisar(falha.error);
             });
           },
         });

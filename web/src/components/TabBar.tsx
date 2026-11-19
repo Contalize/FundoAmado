@@ -82,9 +82,11 @@ export function TabBar({ modulos, emFamilia }: { modulos: ModuloId[]; emFamilia:
   const estaAtiva = (aba: Aba) =>
     pathname.startsWith(aba.href) || (aba.rotasExtras?.some((r) => pathname.startsWith(r)) ?? false);
   const noMais = pathname.startsWith(MAIS.href) || pathname.startsWith(MODULOS_PATH);
-  // No celular, quem está num módulo que não cabe na barra vê o "Mais" marcado.
+  // No celular, quem está num módulo que não cabe na barra ou em subpáginas de Conta/Cartões vê o "Mais" marcado.
   const maisNoCelular =
-    !noMais && abasDosModulos.some((a) => a.id !== naBarra && pathname.startsWith(a.href));
+    !noMais &&
+    (MODULOS.some((m) => m.id !== naBarra && pathname.startsWith(m.href)) ||
+      ["/conta", "/convites", "/cartoes"].some((r) => pathname.startsWith(r)));
 
   return (
     <nav className="tab-bar" aria-label="Principal" data-foco={ehTelaDeFluxo(pathname) || undefined}>
@@ -105,7 +107,7 @@ export function TabBar({ modulos, emFamilia }: { modulos: ModuloId[]; emFamilia:
       ))}
       <TabLink
         aba={MAIS}
-        ativa={noMais}
+        ativa={noMais || maisNoCelular}
         periodo={periodo}
         classe={` tab-item--celular${maisNoCelular ? " tab-item--mais-celular" : ""}`}
       />

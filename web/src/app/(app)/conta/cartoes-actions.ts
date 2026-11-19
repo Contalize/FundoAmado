@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { comContexto, falha, OK, type ActionResult } from "@/lib/actions";
-import { ehUuid, texto } from "@/lib/form";
+import { ehUuid, numero, texto } from "@/lib/form";
 import { msgErro } from "@/lib/erros";
 import { nomeDeCadastro } from "@/lib/cadastros";
 import { saldoValido } from "@/lib/contas";
@@ -21,7 +21,7 @@ function lerCartao(formData: FormData): { erro: string } | { nome: string; fecha
   const fechamento = Number(texto(formData, "fechamento"));
   const vencimento = Number(texto(formData, "vencimento"));
   const limiteTexto = texto(formData, "limite");
-  const limite = limiteTexto === "" ? null : saldoValido(Number(limiteTexto));
+  const limite = limiteTexto === "" ? null : saldoValido(numero(formData, "limite"));
   if (!nome) return { erro: "Informe o nome (até 60 letras)." };
   if (!diaValido(fechamento)) return { erro: "Informe o dia do fechamento (1 a 31)." };
   if (!diaValido(vencimento)) return { erro: "Informe o dia do vencimento (1 a 31)." };

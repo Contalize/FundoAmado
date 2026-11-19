@@ -26,6 +26,11 @@ describe("lerPrimeiroAcesso", () => {
     expect(r).toEqual({ ok: true, respostas: { modulos: [], projetos: [], partes: null, fixos: [] } });
   });
 
+  it("momento de pet liga o módulo pets sem exigir data nem criar projeto", () => {
+    const r = lerPrimeiroAcesso(form([["momento", "pets"]]), ["a"], false);
+    expect(r).toEqual({ ok: true, respostas: { modulos: ["pets"], projetos: [], partes: null, fixos: [] } });
+  });
+
   it("momento com projeto pede a data, e a data precisa ser futura", () => {
     expect(lerPrimeiroAcesso(form([["momento", "casamento"]]), ["a"], false)).toEqual({
       ok: false,

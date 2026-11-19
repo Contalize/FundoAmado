@@ -13,7 +13,7 @@ export function FormNome({ displayName }: { displayName: string }) {
   const [state, formAction] = useActionState(atualizarNome, initial);
 
   return (
-    <form action={formAction} className="card">
+    <form action={formAction} onReset={(e) => e.preventDefault()} className="card">
       <div className="form-group">
         <label className="form-label" htmlFor="displayName">
           Seu nome
@@ -41,7 +41,7 @@ export function FormSenha() {
   const [state, formAction] = useActionState(trocarSenha, initial);
 
   return (
-    <form action={formAction} className="card">
+    <form action={formAction} onReset={(e) => e.preventDefault()} className="card">
       <div className="form-group">
         <label className="form-label" htmlFor="senhaAtual">
           Senha atual

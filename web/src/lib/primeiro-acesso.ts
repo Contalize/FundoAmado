@@ -30,6 +30,7 @@ export const MOMENTOS: readonly {
   },
   { id: "imovel", rotulo: "Comprar imóvel", liga: "um projeto Imóvel", modulos: ["projetos", "planejar"], modelo: "imovel" },
   { id: "viagem", rotulo: "Viagem", liga: "um projeto Viagem", modulos: ["projetos"], modelo: "viagem" },
+  { id: "pets", rotulo: "Temos pet em casa", liga: "Pets (ficha, vacinas, banho e tosa e gastos)", modulos: ["pets"], modelo: null },
 ];
 
 // A categoria vai pelo nome: as que vêm prontas com a família são achadas; a que falta (não há "Aluguel" entre as

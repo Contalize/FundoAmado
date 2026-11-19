@@ -6,7 +6,7 @@ import { getHouseholdContext, type HouseholdContext } from "@/lib/household";
 import { comContexto, falha, OK, type ActionResult } from "@/lib/actions";
 import { msgErro } from "@/lib/erros";
 import { ausenteNoBanco, historicoDosFixos } from "@/lib/consulta";
-import { ehUuid, numero, opcional, porcentagem, texto } from "@/lib/form";
+import { ehUuid, moedaParaNumero, numero, opcional, porcentagem, texto } from "@/lib/form";
 import {
   escolherFixosParaLancar,
   fixoEhDoUsuario,
@@ -58,13 +58,13 @@ export async function salvarOrcamento(formData: FormData): Promise<ActionResult>
     for (const [key, raw] of formData.entries()) {
       if (!key.startsWith("orc_")) continue;
       const categoriaId = key.slice(4);
-      const valor = Number(raw);
-      if (!Number.isFinite(valor) || valor < 0) return falha("Valor de orçamento inválido.");
+      const valor = Math.round(moedaParaNumero(String(raw ?? "")) * 100) / 100;
+      if (!Number.isFinite(valor) || valor < 0 || valor >= 1e10) return falha("Valor de orçamento inválido.");
       if (valor > 0) {
         definir.push({
           household_id: ctx.householdId,
           categoria_id: categoriaId,
-          valor: Number(valor.toFixed(2)),
+          valor,
         });
       } else {
         remover.push(categoriaId);
@@ -107,7 +107,7 @@ export async function salvarOrcamento(formData: FormData): Promise<ActionResult>
 export async function criarRecorrente(formData: FormData): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
     const resp = lerResponsavel(formData, ctx);
-    const valor = numero(formData, "valor");
+    const valor = Math.round(numero(formData, "valor") * 100) / 100;
     const dia = Math.floor(numero(formData, "dia"));
     const descricao = texto(formData, "descricao");
     const categoriaId = texto(formData, "categoriaId");
@@ -127,7 +127,7 @@ export async function criarRecorrente(formData: FormData): Promise<ActionResult>
     // Os mesmos limites do banco (migration 0018).
     if (descricao.length > 200) return falha("A descrição pode ter até 200 caracteres.");
     if ((conta?.length ?? 0) > 200) return falha('O campo "Cartão / banco" pode ter até 200 caracteres.');
-    if (!(valor > 0)) return falha("Valor inválido.");
+    if (!(valor > 0) || valor >= 1e10) return falha("Valor inválido.");
     if (!Number.isInteger(dia) || dia < 1 || dia > 31) return falha("Dia de vencimento inválido.");
     const refErro = await conferirReferenciasDoFixo(supabase, ctx.householdId, categoriaId, formaPagamentoId);
     if (refErro) return falha(refErro);
@@ -153,7 +153,7 @@ export async function editarRecorrente(id: string, formData: FormData): Promise<
   return comContexto(async (ctx, supabase) => {
     if (!ehUuid(id)) return falha("Fixo inválido.");
     const split = lerSplitEdicao(formData);
-    const valor = numero(formData, "valor");
+    const valor = Math.round(numero(formData, "valor") * 100) / 100;
     const dia = Math.floor(numero(formData, "dia"));
     const descricao = texto(formData, "descricao");
     const categoriaId = texto(formData, "categoriaId");
@@ -173,7 +173,7 @@ export async function editarRecorrente(id: string, formData: FormData): Promise<
     // Os mesmos limites do banco (migration 0018).
     if (descricao.length > 200) return falha("A descrição pode ter até 200 caracteres.");
     if ((conta?.length ?? 0) > 200) return falha('O campo "Cartão / banco" pode ter até 200 caracteres.');
-    if (!(valor > 0)) return falha("Valor inválido.");
+    if (!(valor > 0) || valor >= 1e10) return falha("Valor inválido.");
     if (!Number.isInteger(dia) || dia < 1 || dia > 31) return falha("Dia de vencimento inválido.");
     const refErro = await conferirReferenciasDoFixo(supabase, ctx.householdId, categoriaId, formaPagamentoId);
     if (refErro) return falha(refErro);
@@ -619,27 +619,35 @@ export async function guardarNaMeta(metaId: string, valorAporte: number): Promis
     if (!forma) return falha("Cadastre uma forma de pagamento para registrar o aporte.");
 
     const hoje = hojeSP();
-    const daFamilia = meta.resp_type === "casal";
-    const { data: lancamento, error: erroLanc } = await supabase
+    const daFamilia = meta.resp_type === "casal" && ctx.members.length > 1;
+    const baseLancamento = {
+      household_id: ctx.householdId,
+      data: hoje,
+      data_pagamento: hoje,
+      descricao: `Aporte na meta: ${meta.titulo}`.slice(0, 200),
+      categoria_id: categoria.id,
+      forma_pagamento_id: forma.id,
+      tipo: "Despesa" as const,
+      valor: aporte,
+      status_pagamento: "Pago" as const,
+      resp_type: meta.resp_type,
+      resp_member_id: meta.resp_type === "casal" ? null : (meta.resp_member_id ?? ctx.memberId),
+      split_pct: meta.resp_type === "casal" ? (daFamilia ? 50 : 100) : null,
+      pago_por: meta.resp_type === "casal" ? ctx.memberId : null,
+      created_by: ctx.userId,
+    };
+    let { data: lancamento, error: erroLanc } = await supabase
       .from("lancamentos")
-      .insert({
-        household_id: ctx.householdId,
-        data: hoje,
-        data_pagamento: hoje,
-        descricao: `Aporte na meta: ${meta.titulo}`.slice(0, 200),
-        categoria_id: categoria.id,
-        forma_pagamento_id: forma.id,
-        tipo: "Despesa" as const,
-        valor: aporte,
-        status_pagamento: "Pago" as const,
-        resp_type: meta.resp_type,
-        resp_member_id: daFamilia ? null : (meta.resp_member_id ?? ctx.memberId),
-        split_pct: daFamilia ? 50 : null,
-        pago_por: daFamilia ? ctx.memberId : null,
-        created_by: ctx.userId,
-      })
+      .insert({ ...baseLancamento, meta_id: metaId })
       .select("id")
       .single<{ id: string }>();
+    if (erroLanc && ausenteNoBanco(erroLanc)) {
+      ({ data: lancamento, error: erroLanc } = await supabase
+        .from("lancamentos")
+        .insert(baseLancamento)
+        .select("id")
+        .single<{ id: string }>());
+    }
     if (erroLanc || !lancamento) {
       return falha(erroLanc ? msgErro(erroLanc, "Não foi possível registrar o aporte.") : "Não foi possível registrar o aporte.");
     }

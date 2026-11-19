@@ -102,6 +102,11 @@ beforeEach(() => {
 
 describe("concluirPrimeiroAcesso", () => {
   it("cria a categoria que falta, os fixos, o projeto pelo modelo e só então grava os módulos", async () => {
+    estado.ctx = { ...estado.ctx, members: [{ id: "m1" }, { id: "m2" }] };
+    estado.tabelas.household_members = [
+      { id: "m1", parte_pct: 50 },
+      { id: "m2", parte_pct: 50 },
+    ];
     const f = form([
       ["momento", "contas"],
       ["momento", "casamento"],

@@ -31,7 +31,7 @@ const csp = [
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=(), browsing-topics=()" },
+  { key: "Permissions-Policy", value: "camera=(self), microphone=(self), geolocation=(), payment=(), browsing-topics=()" },
   { key: "X-Frame-Options", value: "DENY" },
   ...(isDev
     ? []
@@ -46,6 +46,9 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  experimental: {
+    agentUpgrade: "security",
+  },
   // Evita que o Next confunda esta pasta com o package-lock.json da raiz do
   // repositório (que guarda os arquivos .gs/.html do app antigo, fora deste
   // git repo).

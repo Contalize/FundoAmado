@@ -22,7 +22,7 @@ function lerChequeEspecial(
   if (!formData.has("limiteCheque")) return null;
   const limiteTexto = texto(formData, "limiteCheque");
   const diasTexto = texto(formData, "diasSemJuros");
-  const limite = limiteTexto === "" ? null : saldoValido(Number(limiteTexto));
+  const limite = limiteTexto === "" ? null : saldoValido(numero(formData, "limiteCheque"));
   const dias = diasTexto === "" ? null : Number(diasTexto);
   if (limiteTexto !== "" && (limite === null || limite <= 0)) {
     return { erro: "Informe um limite de cheque especial maior que zero (ou deixe em branco)." };
@@ -75,15 +75,26 @@ export async function editarConta(id: string, formData: FormData): Promise<Actio
 
     // Campo vazio ou ausente = não mexe no saldo (Number("") seria 0 e zeraria a conta).
     const digitado = texto(formData, "saldo");
-    const saldoNovo = digitado === "" ? null : saldoValido(Number(digitado));
+    const saldoNovo = digitado === "" ? null : saldoValido(numero(formData, "saldo"));
     if (digitado !== "" && saldoNovo === null) return falha("Informe um saldo válido.");
-    const saldoMudou = saldoNovo !== null && saldoNovo !== saldoValido(Number(texto(formData, "saldoOriginal")));
+    const saldoMudou = saldoNovo !== null && saldoNovo !== saldoValido(numero(formData, "saldoOriginal"));
     const cheque = lerChequeEspecial(formData);
     if (cheque && "erro" in cheque) return falha(cheque.erro);
 
+    let camposCheque: { limite_cheque_especial: number | null; dias_sem_juros: number | null } | undefined;
+    if (cheque && "campos" in cheque) {
+      const { data: atual } = await supabase
+        .from("contas")
+        .select("tipo")
+        .eq("id", id)
+        .eq("household_id", ctx.householdId)
+        .maybeSingle<{ tipo: string }>();
+      if (atual?.tipo === "corrente") camposCheque = cheque.campos;
+    }
+
     const { error } = await supabase
       .from("contas")
-      .update({ nome, ...(cheque && "campos" in cheque ? cheque.campos : {}) })
+      .update({ nome, ...(camposCheque ?? {}) })
       .eq("id", id)
       .eq("household_id", ctx.householdId);
     if (error) return falha(error.code === "23505" ? JA_EXISTE : msgErro(error, "Não foi possível salvar a conta."));

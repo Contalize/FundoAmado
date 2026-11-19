@@ -30,8 +30,8 @@ export async function adicionarItemCasa(formData: FormData): Promise<ActionResul
     const name = texto(formData, "name");
     const kind = texto(formData, "kind");
     const status = texto(formData, "status");
-    const priceRaw = texto(formData, "price").replace(",", ".");
-    const price = priceRaw ? Math.round(Number(priceRaw) * 100) / 100 : null;
+    const priceTexto = texto(formData, "price");
+    const price = priceTexto ? Math.round(numero(formData, "price") * 100) / 100 : null;
     const warrantyUntil = opcional(formData, "warranty_until");
     const nextMaintenanceOn = opcional(formData, "next_maintenance_on");
 
@@ -39,7 +39,7 @@ export async function adicionarItemCasa(formData: FormData): Promise<ActionResul
     if (!name || name.length > 80) return falha("Informe o item (até 80 caracteres).");
     if (!(TIPOS_INV as readonly string[]).includes(kind)) return falha("Tipo inválido.");
     if (!(STATUS_INV as readonly string[]).includes(status)) return falha("Status inválido.");
-    if (price !== null && (!Number.isFinite(price) || price < 0)) return falha("Valor inválido.");
+    if (price !== null && (!Number.isFinite(price) || price < 0 || price >= 1e10)) return falha("Valor inválido.");
 
     const { error } = await supabase.from("home_inventory").insert({
       household_id: ctx.householdId,

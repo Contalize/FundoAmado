@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Mic, MicOff } from "lucide-react";
+import { avisar } from "@/lib/avisos";
 
 interface Props {
   onTranscricao: (texto: string) => void;
@@ -22,6 +23,9 @@ interface ReconhecimentoVoz {
 // Captura de voz nativa (Web Speech API, pt-BR): zero digitação para ditar "2 leites 5,90" ou "Padaria 45,90 pix".
 export function BotaoMicrofone({ onTranscricao, rotulo = "Falar comando por voz" }: Props) {
   const [ouvindo, setOuvindo] = useState(false);
+  const recRef = useRef<ReconhecimentoVoz | null>(null);
+
+  useEffect(() => () => recRef.current?.stop(), []);
 
   function alternarVoz() {
     if (typeof window === "undefined") return;
@@ -30,15 +34,21 @@ export function BotaoMicrofone({ onTranscricao, rotulo = "Falar comando por voz"
       webkitSpeechRecognition?: new () => ReconhecimentoVoz;
     };
     const Construtor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
-    if (!Construtor) return;
+    if (!Construtor) {
+      avisar("Seu navegador não suporta comando por voz.");
+      return;
+    }
 
     if (ouvindo) {
+      recRef.current?.stop();
+      recRef.current = null;
       setOuvindo(false);
       return;
     }
 
     try {
       const rec = new Construtor();
+      recRef.current = rec;
       rec.lang = "pt-BR";
       rec.interimResults = false;
       rec.maxAlternatives = 1;
@@ -46,13 +56,21 @@ export function BotaoMicrofone({ onTranscricao, rotulo = "Falar comando por voz"
 
       rec.onresult = (ev) => {
         const falado = ev.results?.[0]?.[0]?.transcript?.trim() ?? "";
+        recRef.current = null;
         setOuvindo(false);
         if (falado) onTranscricao(falado);
       };
-      rec.onerror = () => setOuvindo(false);
-      rec.onend = () => setOuvindo(false);
+      rec.onerror = () => {
+        recRef.current = null;
+        setOuvindo(false);
+      };
+      rec.onend = () => {
+        recRef.current = null;
+        setOuvindo(false);
+      };
       rec.start();
     } catch {
+      recRef.current = null;
       setOuvindo(false);
     }
   }

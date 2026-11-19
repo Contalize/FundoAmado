@@ -437,7 +437,11 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
               meuMembroId={ctx.memberId}
               categoriaSugeridaId={categoriaMercado}
             />
-            <ActionButton label="Só limpar" action={limparComprados.bind(null, atual.id)} />
+            <ActionButton
+              label="Só limpar"
+              confirmMsg="Arquivar todos os itens marcados no carrinho sem gerar lançamento?"
+              action={limparComprados.bind(null, atual.id)}
+            />
           </div>
         </section>
       )}

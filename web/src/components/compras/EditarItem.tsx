@@ -3,6 +3,7 @@
 import { useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { Ellipsis, Trash2, X } from "lucide-react";
 import { editarItem } from "@/app/(app)/compras/actions";
+import { chamarAction } from "@/lib/chamar-action";
 import { SECOES } from "@/lib/compras";
 import { digitosParaValor, formatarCentavosBRL } from "@/lib/moeda";
 import type { ItemCompra } from "@/lib/supabase/types";
@@ -33,7 +34,7 @@ export function EditarItem({ item, onRemover }: Props) {
     e.preventDefault();
     const dados = new FormData(e.currentTarget);
     startTransition(async () => {
-      const { error } = await editarItem(item.id, dados);
+      const { error } = await chamarAction(() => editarItem(item.id, dados));
       setErro(error);
       if (!error) ref.current?.close();
     });

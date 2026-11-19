@@ -83,7 +83,8 @@ export function FinalizarCompraModal({
           aoTocar: () => {
             if (!idLanc) return;
             startTransition(async () => {
-              await excluirLancamento(idLanc);
+              const { error } = await chamarAction(() => excluirLancamento(idLanc));
+              if (error) avisar(error);
             });
           },
         });

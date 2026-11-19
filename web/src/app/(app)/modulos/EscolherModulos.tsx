@@ -13,7 +13,7 @@ export function EscolherModulos({ marcados, voltar }: { marcados: ModuloId[]; vo
   const [state, formAction, pending] = useActionState(salvarModulos, initial);
 
   return (
-    <form action={formAction} className="form-estreito">
+    <form action={formAction} onReset={(e) => e.preventDefault()} className="form-estreito">
       <p className="modulos-intro">
         Marque o que aparece no seu menu e no Início. Vale só para você, dá para mudar quando quiser em{" "}
         <strong>Mais</strong>, e ocultar não apaga nada.

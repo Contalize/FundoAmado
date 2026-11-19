@@ -24,6 +24,10 @@ const TABELA: Record<string, string> = {
   couple_events: "evento do casal",
   date_ideas: "ideia de programa",
   wedding_guests: "convidado do casamento",
+  cartoes: "cartão",
+  receitas_fixas: "receita fixa",
+  pets: "pet",
+  pet_cuidados: "cuidado do pet",
 };
 
 const ACAO: Record<Auditoria["acao"], string> = { INSERT: "Criou", UPDATE: "Alterou", DELETE: "Excluiu" };

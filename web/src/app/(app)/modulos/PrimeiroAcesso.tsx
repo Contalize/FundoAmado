@@ -36,7 +36,7 @@ export function PrimeiroAcesso({
   let n = 0;
 
   return (
-    <form action={formAction} className="form-estreito">
+    <form action={formAction} onReset={(e) => e.preventDefault()} className="form-estreito">
       <p className="modulos-intro">
         Três perguntas rápidas para o app já começar arrumado. Vale só para você, e dá para mudar tudo depois em{" "}
         <strong>Mais</strong>.

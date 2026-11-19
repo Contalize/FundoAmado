@@ -99,3 +99,13 @@ describe("resumoDoRegistro", () => {
     expect(resumoDoRegistro({ acao: "DELETE", antes: { nome: "Nubank" }, depois: null })).toEqual([]);
   });
 });
+
+describe("cartões, receitas fixas e pets (0028 / 0029 / 0031)", () => {
+  it("traduz os novos nomes de tabela no histórico de auditoria", () => {
+    expect(descreverEvento({ tabela: "cartoes", acao: "INSERT", titulo: "Nubank" })).toBe("Criou cartão “Nubank”");
+    expect(descreverEvento({ tabela: "receitas_fixas", acao: "UPDATE", titulo: "Salário" })).toBe(
+      "Alterou receita fixa “Salário”",
+    );
+    expect(descreverEvento({ tabela: "pets", acao: "DELETE", titulo: "Mel" })).toBe("Excluiu pet “Mel”");
+  });
+});

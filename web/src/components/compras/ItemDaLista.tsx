@@ -40,7 +40,8 @@ export function ItemDaLista({
           rotulo: "Desfazer",
           aoTocar: () => {
             startTransition(async () => {
-              await alternarItem(item.id, !proximo);
+              const { error } = await chamarAction(() => alternarItem(item.id, !proximo));
+              if (error) avisar(error);
             });
           },
         });
@@ -79,7 +80,8 @@ export function ItemDaLista({
             if (item.quantidade) fdRevert.set("quantidade", item.quantidade);
             fdRevert.set("preco", precoAnterior != null ? precoAnterior.toFixed(2) : "");
             startTransition(async () => {
-              await atualizarPrecoQuantidade(item.id, fdRevert);
+              const { error } = await chamarAction(() => atualizarPrecoQuantidade(item.id, fdRevert));
+              if (error) avisar(error);
             });
           },
         });

@@ -68,6 +68,12 @@ describe("gerarParcelas", () => {
     expect(gerarParcelas(100, 0, new Date("2026-01-01T12:00:00"))).toHaveLength(1);
     expect(gerarParcelas(100, 999, new Date("2026-01-01T12:00:00"))).toHaveLength(48);
   });
+
+  it("nunca gera parcela final negativa nem perde centavos em valores pequenos", () => {
+    const p = gerarParcelas(0.1, 10, new Date("2026-01-10T12:00:00"));
+    expect(p.every((x) => x.valor > 0)).toBe(true);
+    expect(Number(p.reduce((s, x) => s + x.valor, 0).toFixed(2))).toBe(0.1);
+  });
 });
 
 describe("categoriaServeTipo", () => {
@@ -197,11 +203,19 @@ describe("validarLancamento", () => {
     expect(validarLancamento({ ...base, data: "2101-01-01" })).toBe(msg);
     expect(validarLancamento({ ...base, data: "20266-10-27" })).toBe(msg);
     expect(validarLancamento({ ...base, data: "27/10/2026" })).toBe(msg);
+    expect(validarLancamento({ ...base, data: "2026-02-30" })).toBe(msg);
     expect(validarLancamento({ ...base, dataPagamento: "2101-01-01" })).toBe(
       "Informe uma data de pagamento entre os anos 2000 e 2100.",
     );
     expect(validarLancamento({ ...base, dataPagamento: "" })).toBeNull();
     expect(validarLancamento({ ...base, dataPagamento: "2026-10-30" })).toBeNull();
+  });
+
+  it("barra valor acima do teto do banco ou parcelamento menor que 1 centavo por parcela", () => {
+    expect(validarLancamento({ ...base, valor: 1e10 })).toBe("Informe um valor maior que zero.");
+    expect(validarLancamento({ ...base, valor: 0.1, parcelas: 15 })).toBe(
+      "Valor muito baixo para a quantidade de parcelas.",
+    );
   });
 
   it("exige data, descrição, categoria, forma de pagamento e valor > 0", () => {

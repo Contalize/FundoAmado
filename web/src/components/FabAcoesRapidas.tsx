@@ -101,7 +101,8 @@ export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) 
           aoTocar: () => {
             if (!idCriado) return;
             startTransition(async () => {
-              await excluirLancamento(idCriado);
+              const { error } = await chamarAction(() => excluirLancamento(idCriado));
+              if (error) avisar(error);
             });
           },
         });
@@ -131,7 +132,9 @@ export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) 
           rotulo: "Desfazer",
           aoTocar: () => {
             startTransition(async () => {
-              await Promise.all(idsCriados.map((id: string) => excluirItem(id)));
+              const rs = await Promise.all(idsCriados.map((id: string) => chamarAction(() => excluirItem(id))));
+              const falha = rs.find((r) => r.error);
+              if (falha?.error) avisar(falha.error);
             });
           },
         });
@@ -160,7 +163,8 @@ export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) 
           aoTocar: () => {
             if (!idLanc) return;
             startTransition(async () => {
-              await excluirLancamento(idLanc);
+              const { error } = await chamarAction(() => excluirLancamento(idLanc));
+              if (error) avisar(error);
             });
           },
         });
@@ -274,6 +278,7 @@ export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) 
             <input
               id={`${idBase}-item`}
               className="form-control"
+              style={{ flex: 1, minWidth: 0 }}
               value={itemTexto}
               onChange={(e) => setItemTexto(e.target.value)}
               placeholder="Ex.: 2 Leite 5,90 ou 3kg Frango"
@@ -318,6 +323,7 @@ export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) 
             <input
               id={`${idBase}-cupom`}
               className="form-control"
+              style={{ flex: 1, minWidth: 0 }}
               value={cupomTexto}
               onChange={(e) => setCupomTexto(e.target.value)}
               placeholder="Cole a URL SEFAZ ou 44 dígitos"
@@ -383,7 +389,9 @@ export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) 
                   rotulo: "Desfazer",
                   aoTocar: () => {
                     startTransition(async () => {
-                      await Promise.all(idsCriados.map((id: string) => excluirItem(id)));
+                      const rs = await Promise.all(idsCriados.map((id: string) => chamarAction(() => excluirItem(id))));
+                      const falha = rs.find((r) => r.error);
+                      if (falha?.error) avisar(falha.error);
                     });
                   },
                 });

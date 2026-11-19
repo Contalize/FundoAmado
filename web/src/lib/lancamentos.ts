@@ -31,13 +31,15 @@ export function gerarParcelas(
   dataPagamentoBase?: Date,
 ): ParcelaCalculada[] {
   const n = Math.max(1, Math.min(48, Math.floor(parcelas)));
-  const vlrParcela = Number((valorTotal / n).toFixed(2));
+  const totalC = Math.round(valorTotal * 100);
+  const baseC = Math.floor(totalC / n);
+  const ultimaC = totalC - baseC * (n - 1);
   const dtPagBase =
     dataPagamentoBase ?? new Date(dataCompra.getFullYear(), dataCompra.getMonth() + 1, 20);
 
   const out: ParcelaCalculada[] = [];
   for (let i = 0; i < n; i++) {
-    const valor = i < n - 1 ? vlrParcela : Number((valorTotal - vlrParcela * (n - 1)).toFixed(2));
+    const valor = (i < n - 1 ? baseC : ultimaC) / 100;
 
     const instDate = new Date(dataCompra.getFullYear(), dataCompra.getMonth() + 1 + i, 1);
 
@@ -280,7 +282,11 @@ export interface LancamentoFormInput {
 // mesma ideia (validar antes de gravar), sem a parte de "existing" (aqui
 // o form já manda o objeto completo tanto pra criar quanto pra editar).
 // aaaa-mm-dd entre 2000 e 2100, como o check do banco (migration 0018): o <input type="date"> aceita ano de 6 dígitos.
-export const dataNaFaixa = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= "2000-01-01" && d <= "2100-12-31";
+export const dataNaFaixa = (d: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d < "2000-01-01" || d > "2100-12-31") return false;
+  const dt = new Date(`${d}T12:00:00Z`);
+  return !Number.isNaN(dt.getTime()) && dt.toISOString().slice(0, 10) === d;
+};
 
 export function validarLancamento(input: Partial<LancamentoFormInput>): string | null {
   if (!input.data) return "Informe a data.";
@@ -296,7 +302,13 @@ export function validarLancamento(input: Partial<LancamentoFormInput>): string |
   if ((input.conta?.length ?? 0) > 200) return 'O campo "Cartão / banco" pode ter até 200 caracteres.';
   if (!input.categoriaId) return "Selecione uma categoria.";
   if (!input.formaPagamentoId) return "Selecione a forma de pagamento.";
-  if (!input.valor || input.valor <= 0) return "Informe um valor maior que zero.";
+  if (!input.valor || !Number.isFinite(input.valor) || input.valor <= 0 || input.valor >= 1e10) {
+    return "Informe um valor maior que zero.";
+  }
+  const nParcelas = Math.max(1, Math.min(48, Math.floor(input.parcelas || 1)));
+  if (nParcelas > 1 && Math.round(input.valor * 100) < nParcelas) {
+    return "Valor muito baixo para a quantidade de parcelas.";
+  }
   if (input.respType === "member" && !input.respMemberId) return "Selecione quem pagou.";
   if (input.respType === "casal") {
     const pct = input.splitPct;

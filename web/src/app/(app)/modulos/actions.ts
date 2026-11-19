@@ -44,7 +44,7 @@ export async function concluirPrimeiroAcesso(_prev: ActionResult, formData: Form
   if (!ctx) return { error: "Sua sessão expirou. Entre de novo." };
   const supabase = await createClient();
 
-  const [{ data: partesAtuais }, { data: ativos }] = await Promise.all([
+  const [resPartes, resAtivos] = await Promise.all([
     supabase
       .from("household_members")
       .select("id, parte_pct")
@@ -57,6 +57,9 @@ export async function concluirPrimeiroAcesso(_prev: ActionResult, formData: Form
       .eq("status", "Ativo")
       .returns<{ modelo: string | null }[]>(),
   ]);
+  if (resPartes.error || resAtivos.error) return { error: "Não foi possível carregar os dados iniciais. Tente de novo." };
+  const partesAtuais = resPartes.data;
+  const ativos = resAtivos.data;
   const parteDe = new Map((partesAtuais ?? []).map((p) => [p.id, p.parte_pct]));
   const comDivisao = perguntarDivisao(ctx.members.map((m) => parteDe.get(m.id) ?? null));
   // Quem entra por convite não recria o projeto que o outro já montou.
@@ -87,11 +90,15 @@ export async function concluirPrimeiroAcesso(_prev: ActionResult, formData: Form
       supabase.from("recorrentes").select("descricao").eq("household_id", ctx.householdId).returns<{ descricao: string }[]>(),
     ]);
     const formas = resFormas.data ?? [];
+    if (resCategorias.error || resFormas.error || resFixos.error) {
+      return { error: "Não foi possível carregar categorias ou contas fixas. Tente de novo." };
+    }
     // Conta de casa costuma ser boleto; quem paga de outro jeito troca no Planejar.
     const forma = formas.find((f) => /boleto/i.test(f.nome)) ?? formas.find((f) => /pix/i.test(f.nome)) ?? formas[0];
     if (!forma) return { error: "Cadastre uma forma de pagamento antes dos fixos (Conta → Formas de pagamento)." };
     const categoriaPorNome = new Map((resCategorias.data ?? []).map((c) => [c.nome.toLowerCase(), c.id]));
     const jaCadastrados = new Set((resFixos.data ?? []).map((r) => r.descricao.toLowerCase()));
+    const emFamilia = ctx.members.length > 1;
 
     for (const { fixo, valor, dia } of fixos) {
       if (jaCadastrados.has(fixo.descricao.toLowerCase())) continue;
@@ -105,6 +112,7 @@ export async function concluirPrimeiroAcesso(_prev: ActionResult, formData: Form
         if (error || !criada) return { error: `Não foi possível criar a categoria de ${fixo.descricao}.` };
         categoriaId = criada.id;
       }
+      const doCasal = emFamilia && fixo.daFamilia;
       const { error } = await supabase.from("recorrentes").insert({
         household_id: ctx.householdId,
         descricao: fixo.descricao,
@@ -112,7 +120,7 @@ export async function concluirPrimeiroAcesso(_prev: ActionResult, formData: Form
         forma_pagamento_id: forma.id,
         valor,
         dia_vencimento: dia,
-        ...(fixo.daFamilia
+        ...(doCasal
           ? { resp_type: "casal" as const, resp_member_id: null, split_pct: 50, pago_por: ctx.memberId }
           : { resp_type: "member" as const, resp_member_id: ctx.memberId, split_pct: null, pago_por: null }),
       });

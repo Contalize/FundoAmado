@@ -44,6 +44,12 @@ export default async function ContaPage() {
         <Link href="/conta/historico" className="link-linha">
           Histórico de alterações <ChevronRight size={18} aria-hidden />
         </Link>
+        <Link href="/pets" className="link-linha">
+          Pets da casa <ChevronRight size={18} aria-hidden />
+        </Link>
+        <Link href="/privacidade" className="link-linha">
+          Privacidade e seus dados <ChevronRight size={18} aria-hidden />
+        </Link>
       </div>
 
       <div className="card">
