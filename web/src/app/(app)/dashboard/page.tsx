@@ -792,7 +792,7 @@ export default async function DashboardPage({
                     )}
                   </div>
                 ))}
-                {fixasPendentes.length > 4 && <p className="list-meta">e mais {fixasPendentes.length - 4} fixa(s)</p>}
+                {fixasPendentes.length > 4 && <p className="list-meta">e mais {fixasPendentes.length - 4} {fixasPendentes.length - 4 === 1 ? "fixa" : "fixas"}</p>}
                 {autoAtivo && (
                   <p className="list-meta">
                     Entram sozinhas até 7 dias antes do vencimento (débito automático, no dia). Já passou do
@@ -805,7 +805,7 @@ export default async function DashboardPage({
                     <ActionButton
                       className="row-action-btn inicio-botao"
                       label={`Lançar ${fixasParaLancar.length === 1 ? "a 1 fixa" : `as ${fixasParaLancar.length} fixas`} de ${nomeMes}`}
-                      confirmMsg={`Lançar ${fixasParaLancar.length} conta(s) fixa(s), ${fmtBRL(fixasTotal)}, neste mês?`}
+                      confirmMsg={`Lançar ${fixasParaLancar.length} ${fixasParaLancar.length === 1 ? "conta fixa" : "contas fixas"}, ${fmtBRL(fixasTotal)}, neste mês?`}
                       okMsg="Fixas lançadas."
                       action={lancarTodosRecorrentes.bind(null, mes, ano)}
                     />

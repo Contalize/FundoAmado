@@ -38,7 +38,7 @@ export function PainelSimuladorImovel({ orcamentoTotalPadrao = 400000 }: Props) 
     <div className="card" style={{ marginTop: 14 }}>
       <div className="card-title">
         <Building2 size={18} aria-hidden />
-        Simulador de Compra de Imóvel &amp; Financiamento
+        Simulador de compra de imóvel e financiamento
       </div>
       <p className="list-meta" style={{ marginTop: -4, marginBottom: 16 }}>
         Planeje o valor da entrada real (incluindo ITBI e cartório) e compare parcelas SAC vs. PRICE com o teto prudencial bancário de 30% da renda.
@@ -218,7 +218,7 @@ export function PainelSimuladorImovel({ orcamentoTotalPadrao = 400000 }: Props) 
             <strong>ITBI (3%):</strong> {fmtBRL(cenario.documentacao.itbi)}
           </span>
           <span>
-            <strong>Escritura + Registro:</strong> {fmtBRL(cenario.documentacao.escrituraRegistro)}
+            <strong>Escritura e registro:</strong> {fmtBRL(cenario.documentacao.escrituraRegistro)}
             {cenario.documentacao.descontoPrimeiroImovel > 0 && (
               <em style={{ color: "var(--casal)", marginLeft: 4 }}>
                 (economizou {fmtBRL(cenario.documentacao.descontoPrimeiroImovel)})
@@ -226,10 +226,10 @@ export function PainelSimuladorImovel({ orcamentoTotalPadrao = 400000 }: Props) 
             )}
           </span>
           <span>
-            <strong>Avaliação do Banco:</strong> {fmtBRL(cenario.documentacao.taxaAvaliacao)}
+            <strong>Avaliação do banco:</strong> {fmtBRL(cenario.documentacao.taxaAvaliacao)}
           </span>
           <span>
-            <strong>Reserva Mudança (2%):</strong> {fmtBRL(cenario.documentacao.reservaMudanca)}
+            <strong>Reserva para a mudança (2%):</strong> {fmtBRL(cenario.documentacao.reservaMudanca)}
           </span>
         </div>
       </div>

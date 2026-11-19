@@ -172,7 +172,7 @@ export default async function ContasPage() {
                 <p className="list-meta" style={{ marginTop: 4 }}>
                   {c.saldo < 0 ? `No cheque especial: usando ${fmtBRL(-c.saldo)}` : "Cheque especial"}
                   {c.limite_cheque_especial ? ` · limite ${fmtBRL(Number(c.limite_cheque_especial))}` : ""}
-                  {c.dias_sem_juros != null ? ` · ${c.dias_sem_juros} dias sem juros por mês` : ""}
+                  {c.dias_sem_juros != null ? ` · ${c.dias_sem_juros} ${c.dias_sem_juros === 1 ? "dia" : "dias"} sem juros por mês` : ""}
                 </p>
               )}
               <details>

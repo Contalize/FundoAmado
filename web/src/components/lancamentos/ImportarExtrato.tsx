@@ -193,7 +193,7 @@ export function ImportarExtrato({ categorias, formasPagamento, sugestoes, dispon
               </Link>
               {resultado.importId && (
                 <ConfirmButton
-                  message={`Apagar os ${resultado.inseridos} lançamentos desta importação?`}
+                  message={`Apagar ${resultado.inseridos === 1 ? "o lançamento" : `os ${resultado.inseridos} lançamentos`} desta importação?`}
                   onConfirm={desfazer}
                   className="row-action-btn excluir"
                   disabled={pending}

@@ -70,7 +70,7 @@ export function PainelDespensa({ listaId, itens }: { listaId: string; itens: Ite
     <details className="card" open={alertas.length > 0}>
       <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer", display: "flex", alignItems: "center", gap: 8 }}>
         <Package size={16} aria-hidden />
-        <span>Despensa & Reposição Rápida ({itens.length})</span>
+        <span>Despensa e reposição rápida ({itens.length})</span>
         {alertas.length > 0 && (
           <span style={{ color: "var(--red)", fontSize: 12, marginLeft: "auto" }}>
             <AlertTriangle size={14} style={{ display: "inline", verticalAlign: "middle" }} aria-hidden />{" "}

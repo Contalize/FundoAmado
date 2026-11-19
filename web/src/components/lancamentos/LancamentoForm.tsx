@@ -590,7 +590,7 @@ export function LancamentoForm({
                       display: "inline-flex",
                       alignItems: "center",
                       justifyContent: "center",
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: 800,
                     }}
                   >
@@ -657,7 +657,9 @@ export function LancamentoForm({
                     ? `Pelo fechamento (dia ${cartao.dia_fechamento}), é esta. Troque se o banco lançou em outra.`
                     : "Escolhida por você."}
                   {parcelado &&
-                    ` As outras ${parcelas - 1} parcelas vão nas faturas seguintes, até ${fmtDataBR(vencimentosNoCartao[vencimentosNoCartao.length - 1])}.`}
+                    (parcelas === 2
+                      ? ` A outra parcela vai na fatura seguinte, em ${fmtDataBR(vencimentosNoCartao[1])}.`
+                      : ` As outras ${parcelas - 1} parcelas vão nas faturas seguintes, até ${fmtDataBR(vencimentosNoCartao[vencimentosNoCartao.length - 1])}.`)}
                 </p>
               </>
             )}
@@ -693,7 +695,7 @@ export function LancamentoForm({
           <div className="form-group">
             <label className="form-label">Em quantas vezes?</label>
             <Chips
-              rotulo="Número de Parcelas"
+              rotulo="Número de parcelas"
               opcoes={PARCELAS_RAPIDAS.map((n) => ({
                 id: String(n),
                 nome: n === 1 ? "À vista" : `${n}x`,

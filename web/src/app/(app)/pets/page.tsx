@@ -198,7 +198,7 @@ export default async function PetsPage() {
                           {[
                             c.proximo_em ? `Próximo: ${fmtDataBR(c.proximo_em)}` : null,
                             c.feito_em ? `Último: ${fmtDataBR(c.feito_em)}` : null,
-                            c.intervalo_dias ? `repete a cada ${c.intervalo_dias} dias` : null,
+                            c.intervalo_dias ? `repete a cada ${c.intervalo_dias} ${c.intervalo_dias === 1 ? "dia" : "dias"}` : null,
                           ]
                             .filter(Boolean)
                             .join(" · ")}

@@ -352,7 +352,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
           {comPreco > 0 && (
             <p className="list-meta" style={{ margin: 0 }}>
               Total estimado da lista: <strong>{fmtBRL(totalEstimado)}</strong>
-              {comPreco < itens.length && ` (${comPreco} de ${itens.length} itens com preço)`}
+              {comPreco < itens.length && ` (${comPreco} de ${itens.length} ${itens.length === 1 ? "item" : "itens"} com preço)`}
             </p>
           )}
         </div>

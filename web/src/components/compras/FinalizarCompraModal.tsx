@@ -147,7 +147,7 @@ export function FinalizarCompraModal({
           }}
         >
           <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6, display: "flex", alignItems: "center", gap: 6 }}>
-            <QrCode size={14} aria-hidden /> Tem o Cupom Fiscal (NFC-e)? Fazemos tudo sozinho:
+            <QrCode size={14} aria-hidden /> Tem o cupom fiscal (NFC-e)? O app faz o resto:
           </div>
           <div style={{ display: "flex", gap: 6 }}>
             <input
@@ -220,7 +220,7 @@ export function FinalizarCompraModal({
                           display: "inline-flex",
                           alignItems: "center",
                           justifyContent: "center",
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: 800,
                         }}
                       >

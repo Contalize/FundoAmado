@@ -398,8 +398,8 @@ async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) 
         <div className="card">
           <ActionButton
             className="btn-submit"
-            label={`Lançar ${pendentes.length} pendente(s) de ${String(mes).padStart(2, "0")}/${ano}`}
-            confirmMsg={`Lançar ${pendentes.length} compromisso(s) fixo(s) neste mês?`}
+            label={`Lançar ${pendentes.length} ${pendentes.length === 1 ? "pendente" : "pendentes"} de ${String(mes).padStart(2, "0")}/${ano}`}
+            confirmMsg={`Lançar ${pendentes.length} ${pendentes.length === 1 ? "compromisso fixo" : "compromissos fixos"} neste mês?`}
             okMsg="Fixas lançadas."
             action={lancarTodosRecorrentes.bind(null, mes, ano)}
           />
@@ -616,7 +616,7 @@ async function AbaProvisoes({ ctx, mes, ano }: { ctx: HouseholdContext } & Perio
         <div className="kpi full amber">
           <div className="kpi-label">Provisionado no mês (pendente)</div>
           <div className="kpi-val">{fmtBRL(totalPendente)}</div>
-          <div className="kpi-sub">{pendentes.length} item(ns)</div>
+          <div className="kpi-sub">{pendentes.length} {pendentes.length === 1 ? "item" : "itens"}</div>
         </div>
       </div>
 

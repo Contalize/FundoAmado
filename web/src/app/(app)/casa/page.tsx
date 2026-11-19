@@ -114,29 +114,29 @@ export default async function NossaCasaPage() {
 
       <nav className="plan-pill-bar" aria-label="Atalhos da casa">
         <span className="plan-pill active" aria-current="page">
-          Inventário & Rotina
+          Inventário e rotina
         </span>
         <Link href="/projetos" className="plan-pill">
           <FolderKanban size={15} style={{ display: "inline", verticalAlign: "middle", marginRight: 4 }} aria-hidden />
-          Projetos & Reforma
+          Projetos e reforma
         </Link>
         <Link href="/tarefas" className="plan-pill">
           <CheckSquare size={15} style={{ display: "inline", verticalAlign: "middle", marginRight: 4 }} aria-hidden />
-          Tarefas & Pendências
+          Tarefas e pendências
         </Link>
       </nav>
 
       {/* Resumo Financeiro do Enxoval/Casa e Alerta de Garantias */}
       <div className="kpi-grid">
         <div className="kpi amber">
-          <div className="kpi-label">Total Desejado (a comprar)</div>
+          <div className="kpi-label">Total desejado (a comprar)</div>
           <div className="kpi-val">{fmtBRL(totalDesejado)}</div>
           <div className="kpi-sub">
             {itensDesejados.length} {itensDesejados.length === 1 ? "item pendente" : "itens pendentes"}
           </div>
         </div>
         <div className="kpi receita">
-          <div className="kpi-label">Total Já Comprado/Instalado</div>
+          <div className="kpi-label">Total já comprado ou instalado</div>
           <div className="kpi-val">{fmtBRL(totalCompradoInstalado)}</div>
           <div className="kpi-sub">
             {itensAdquiridos.length} {itensAdquiridos.length === 1 ? "item adquirido" : "itens adquiridos"}
@@ -286,7 +286,7 @@ export default async function NossaCasaPage() {
       {/* Inventário, Enxoval e Eletrodomésticos por Cômodo */}
       <section className="card">
         <div className="card-title">
-          <Home size={18} aria-hidden /> Enxoval, Eletrodomésticos & Garantias ({inventario.length})
+          <Home size={18} aria-hidden /> Enxoval, eletrodomésticos e garantias ({inventario.length})
         </div>
 
         {comodos.length === 0 ? (

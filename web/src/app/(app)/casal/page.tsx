@@ -84,15 +84,15 @@ export default async function CasalPage() {
       <nav className="plan-pill-bar" aria-label="Atalhos do casal">
         <span className="plan-pill active" aria-current="page">
           <Heart size={14} style={{ display: "inline", verticalAlign: "middle", marginRight: 4 }} aria-hidden />
-          Agenda & Ideias
+          Agenda e ideias
         </span>
         <Link href="/lancamentos/divisao" className="plan-pill">
           <Scale size={14} style={{ display: "inline", verticalAlign: "middle", marginRight: 4 }} aria-hidden />
-          Acerto de Contas
+          Acerto de contas
         </Link>
         <Link href="/conta" className="plan-pill">
           <UserRound size={14} style={{ display: "inline", verticalAlign: "middle", marginRight: 4 }} aria-hidden />
-          Conta & Convites
+          Conta e convites
         </Link>
         <Link href="/modulos" className="plan-pill">
           <SlidersHorizontal size={14} style={{ display: "inline", verticalAlign: "middle", marginRight: 4 }} aria-hidden />
@@ -103,7 +103,7 @@ export default async function CasalPage() {
       {/* Linha do tempo e Agenda Compartilhada */}
       <section className="card">
         <div className="card-title">
-          <CalendarHeart size={18} aria-hidden /> Linha do Tempo & Agenda ({eventos.length})
+          <CalendarHeart size={18} aria-hidden /> Linha do tempo e agenda ({eventos.length})
         </div>
         {eventos.length === 0 ? (
           <p className="list-meta">Registrem datas especiais, aniversários, viagens e compromissos do casal.</p>
@@ -208,7 +208,7 @@ export default async function CasalPage() {
       {/* Ideias de Date: Restaurantes, Lugares e Viagens Desejadas */}
       <section className="card">
         <div className="card-title">
-          <Compass size={18} aria-hidden /> Lugares, Restaurantes & Viagens Desejadas ({ideias.length})
+          <Compass size={18} aria-hidden /> Lugares, restaurantes e viagens desejadas ({ideias.length})
         </div>
         {ideias.length === 0 ? (
           <p className="list-meta">Guarde restaurantes, passeios e viagens que vocês querem fazer juntos.</p>

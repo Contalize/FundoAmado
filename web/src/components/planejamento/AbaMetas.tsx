@@ -67,7 +67,7 @@ export async function AbaMetas({ ctx }: { ctx: HouseholdContext }) {
                     justifyContent: "space-between",
                     gap: 6,
                     margin: "6px 0 8px",
-                    fontSize: 11,
+                    fontSize: 12,
                     fontWeight: 600,
                   }}
                 >

@@ -90,7 +90,7 @@ export function AdicionarItem({ listaId, acabando, frequentes, recolherSugestoes
                 type="button"
                 className="chip"
                 title={`Costuma ser comprado a cada ${a.intervalo} dias`}
-                aria-label={`Adicionar ${a.nome}: comprado há ${a.diasDesde} dias, costuma ser a cada ${a.intervalo}`}
+                aria-label={`Adicionar ${a.nome}: comprado há ${a.diasDesde} ${a.diasDesde === 1 ? "dia" : "dias"}, costuma ser a cada ${a.intervalo}`}
                 onClick={() => adicionarFrequente(a)}
               >
                 <Plus size={14} aria-hidden /> {a.nome} <span className="compra-chip-meta">há {a.diasDesde} dias</span>

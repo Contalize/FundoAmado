@@ -396,7 +396,7 @@ export default async function LancamentosPage({
 
       {nFiltros > 0 && todos.length > 0 && (
         <div style={{ fontSize: 12, color: "var(--ink-3)", margin: "0 4px 10px" }}>
-          {lista.length} de {todos.length} lançamento(s)
+          {lista.length} de {todos.length} {todos.length === 1 ? "lançamento" : "lançamentos"}
         </div>
       )}
 
