@@ -430,7 +430,8 @@ export async function restaurarLancamento(auditoriaId: number): Promise<ActionRe
 // Marca como pagas as contas `ids` que estão "A Pagar" (só da família). Quem marca é quem pagou: vira o pagador
 // das despesas do casal (0020), menos a de um fixo com "quem paga" combinado (água → um, luz → outro), que mantém
 // o combinado. Duas gravações de filtros que não se cruzam: a 1ª paga e grava o pagador; a 2ª paga o resto (o que
-// a 1ª pagou já não está "A Pagar"). Conta já paga não tem o pagador regravado.
+// a 1ª pagou já não está "A Pagar"). Conta já paga não tem o pagador regravado. Compra no cartão (0028) não se paga uma a
+// uma: sai junto com a fatura (pagar_fatura), que é quem tira o dinheiro da conta.
 // Devolve também o que foi sobrescrito (data e pagador das contas que estavam "A Pagar"), para o Desfazer.
 async function pagar(supabase: Awaited<ReturnType<typeof createClient>>, ctx: HouseholdContext, ids: string[]) {
   const { data: antes, error: erroLeitura } = await supabase
@@ -439,6 +440,7 @@ async function pagar(supabase: Awaited<ReturnType<typeof createClient>>, ctx: Ho
     .in("id", ids)
     .eq("household_id", ctx.householdId)
     .eq("status_pagamento", "A Pagar")
+    .is("cartao_id", null)
     .returns<{ id: string; data_pagamento: string | null; pago_por?: string | null }[]>();
   if (erroLeitura) return { error: erroLeitura, anteriores: [] as PagamentoAnterior[] };
   const anteriores: PagamentoAnterior[] = (antes ?? []).map((l) => ({
@@ -459,6 +461,7 @@ async function gravarPagamento(supabase: Awaited<ReturnType<typeof createClient>
     .in("id", ids)
     .eq("household_id", ctx.householdId)
     .eq("status_pagamento", "A Pagar")
+    .is("cartao_id", null)
     .eq("resp_type", "casal")
     .eq("tipo", "Despesa")
     .or("recorrente_id.is.null,pago_por.is.null")
@@ -471,6 +474,7 @@ async function gravarPagamento(supabase: Awaited<ReturnType<typeof createClient>
     .in("id", ids)
     .eq("household_id", ctx.householdId)
     .eq("status_pagamento", "A Pagar")
+    .is("cartao_id", null)
     .select("id");
   for (const l of resto ?? []) atualizados.add(l.id);
   return { error: erroResto, atualizados };

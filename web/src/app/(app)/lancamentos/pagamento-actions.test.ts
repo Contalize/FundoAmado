@@ -42,6 +42,10 @@ vi.mock("@/lib/supabase/server", () => ({
           estado.filtros.push([coluna, valor]);
           return cadeia;
         },
+        is: (coluna: string, valor: unknown) => {
+          estado.filtros.push([coluna, valor]);
+          return cadeia;
+        },
         in: (coluna: string, valores: unknown) => {
           estado.filtros.push([coluna, valores]);
           return cadeia;
@@ -107,17 +111,27 @@ describe("marcarComoPago", () => {
       ["id", [ID]],
       ["household_id", "h1"],
       ["status_pagamento", "A Pagar"],
+      ["cartao_id", null],
       ["id", [ID]],
       ["household_id", "h1"],
       ["status_pagamento", "A Pagar"],
+      ["cartao_id", null],
       ["resp_type", "casal"],
       ["tipo", "Despesa"],
       ["or", "recorrente_id.is.null,pago_por.is.null"],
       ["id", [ID]],
       ["household_id", "h1"],
       ["status_pagamento", "A Pagar"],
+      ["cartao_id", null],
     ]);
     expect(estado.revalidados).toEqual(["/dashboard", "/lancamentos"]);
+  });
+
+  it("compra no cartão não é paga uma a uma: a leitura e as duas gravações ficam fora dela (sai com a fatura)", async () => {
+    await marcarComoPago(ID);
+    const porConsulta = estado.filtros.filter(([coluna]) => coluna === "household_id").length;
+    expect(estado.filtros.filter(([coluna, valor]) => coluna === "cartao_id" && valor === null)).toHaveLength(porConsulta);
+    expect(porConsulta).toBe(3);
   });
 
   it("conta que outra pessoa pagou no meio não entra no Desfazer (o update não a tocou)", async () => {
