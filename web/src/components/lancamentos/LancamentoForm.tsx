@@ -168,6 +168,7 @@ export function LancamentoForm({
   const [projetoEscolhido, setProjetoEscolhido] = useState(base?.projeto_id ?? "");
   const [contaEscolhida, setContaEscolhida] = useState(base?.conta_id ?? "");
   const [pagoPor, setPagoPor] = useState(lancamento ? (lancamento.pago_por ?? "") : meuMembroId);
+  const [semValor, setSemValor] = useState(false);
   const [semCategoria, setSemCategoria] = useState(false);
   const [semForma, setSemForma] = useState(false);
   const [cartaoEscolhido, setCartaoEscolhido] = useState(lancamento?.cartao_id ?? "");
@@ -247,7 +248,9 @@ export function LancamentoForm({
   ]
     .filter(Boolean)
     .join(" · ");
-  const erro = semCategoria
+  const erro = semValor
+    ? "O valor precisa ser maior que zero."
+    : semCategoria
     ? "Selecione uma categoria."
     : semForma
       ? "Selecione a forma de pagamento."
@@ -265,6 +268,7 @@ export function LancamentoForm({
     setValor(num > 0 ? num.toFixed(2) : "");
     setValorTocado(num > 0);
     setValorDoUltimo(0);
+    setSemValor(false);
   }
 
   function escolherTipo(novo: TipoLancamento) {
@@ -314,6 +318,12 @@ export function LancamentoForm({
       className="form-estreito"
       onSubmit={(ev) => {
         ev.preventDefault();
+        // "0" esvazia o campo da máscara: a mensagem do app diz o motivo, no lugar do aviso genérico do navegador.
+        if (!(Number(valor) > 0)) {
+          setSemValor(true);
+          document.getElementById("valor-display")?.focus();
+          return;
+        }
         if (!categoriaId) {
           setSemCategoria(true);
           return;
@@ -376,7 +386,7 @@ export function LancamentoForm({
             value={valorDisplay}
             onChange={(ev) => atualizarValorMoeda(ev.target.value)}
             autoFocus={!lancamento}
-            required
+            aria-invalid={semValor || undefined}
           />
           <input type="hidden" name="valor" value={valor} />
           {valorDoUltimo > 0 && !valorTocado && (
@@ -389,6 +399,7 @@ export function LancamentoForm({
                 setValorDisplay(formatarCentavosBRL(valorDoUltimo));
                 setValorTocado(true);
                 setValorDoUltimo(0);
+                setSemValor(false);
               }}
             >
               Usar {fmtBRL(valorDoUltimo)} (último desta descrição)
