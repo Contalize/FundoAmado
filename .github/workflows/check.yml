@@ -1,0 +1,37 @@
+name: check
+
+# O app web (web/): tipos, lint, testes e build a cada envio e pull request.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci
+
+      - run: npm run check
+
+      # Valores falsos e inofensivos, só para o build ter o que ler: nenhum segredo real fica aqui. Ficam só neste
+      # passo porque os testes contam com SITE_URL ausente (o link do e-mail sai do cabeçalho Host).
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://exemplo.supabase.co
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_chave_falsa_do_ci
+          SITE_URL: https://exemplo.com
+          RECOVERY_COOKIE_SECRET: segredo-falso-do-ci-com-mais-de-32-caracteres
