@@ -68,31 +68,18 @@ export function PainelRegimeBens({ membros }: Props) {
           Entenda como as leis civis brasileiras e a psicologia financeira orientam a divisão de despesas e a proteção patrimonial do casal ou grupo.
         </p>
 
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 16 }}>
-          {REGIMES.map((tipo) => {
-            const r = regrasDoRegime(tipo);
-            const ativo = regimeSelecionado === tipo;
-            return (
-              <button
-                key={tipo}
-                type="button"
-                onClick={() => setRegimeSelecionado(tipo)}
-                style={{
-                  padding: "8px 14px",
-                  borderRadius: 20,
-                  fontSize: 13,
-                  fontWeight: 600,
-                  cursor: "pointer",
-                  border: ativo ? "2px solid var(--teal)" : "1px solid var(--border-subtle)",
-                  background: ativo ? "rgba(13, 148, 136, 0.1)" : "var(--bg-card)",
-                  color: ativo ? "var(--teal-dk)" : "var(--ink-2)",
-                  transition: "all 0.15s ease",
-                }}
-              >
-                {r.nome.split("(")[0].trim()}
-              </button>
-            );
-          })}
+        <div className="chips" role="group" aria-label="Regime" style={{ marginBottom: 16 }}>
+          {REGIMES.map((tipo) => (
+            <button
+              key={tipo}
+              type="button"
+              className="chip"
+              aria-pressed={regimeSelecionado === tipo}
+              onClick={() => setRegimeSelecionado(tipo)}
+            >
+              {regrasDoRegime(tipo).nome.split("(")[0].trim()}
+            </button>
+          ))}
         </div>
 
         {/* Detalhes do Regime Ativo */}

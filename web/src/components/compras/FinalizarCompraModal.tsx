@@ -157,14 +157,13 @@ export function FinalizarCompraModal({
               onChange={(e) => setCupomTexto(e.target.value)}
               placeholder="Cole a URL do QR Code ou 44 dígitos"
               aria-label="URL ou chave da NFC-e"
-              style={{ minHeight: 38, fontSize: 13 }}
             />
             <button
               type="button"
               className="row-action-btn pago"
               disabled={pending || !cupomTexto.trim()}
               onClick={lancarViaCupomAutomatico}
-              style={{ minHeight: 38, padding: "0 12px", whiteSpace: "nowrap" }}
+              style={{ padding: "0 12px", whiteSpace: "nowrap" }}
             >
               <Zap size={14} aria-hidden /> Automático
             </button>

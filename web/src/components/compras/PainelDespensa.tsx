@@ -148,7 +148,7 @@ export function PainelDespensa({ listaId, itens }: { listaId: string; itens: Ite
                   className="row-action-btn pago"
                   disabled={pending}
                   onClick={() => acabouRepor(i)}
-                  style={{ minHeight: 34, padding: "0 10px", fontSize: 12 }}
+                  style={{ padding: "0 10px", fontSize: 12 }}
                 >
                   <RotateCcw size={13} aria-hidden /> Acabou / Repor
                 </button>
