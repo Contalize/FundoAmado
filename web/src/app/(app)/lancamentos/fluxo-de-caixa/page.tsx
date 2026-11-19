@@ -11,6 +11,7 @@ import { fixoEhDoUsuario, fixosJaCobertos } from "@/lib/fixos";
 import { parcelaTexto, totaisDaLista } from "@/lib/lancamentos";
 import { AbasExtrato } from "@/components/AbasExtrato";
 import { PageHead } from "@/components/PageHead";
+import { ValorDoTotal } from "@/components/ValorDoTotal";
 import type { Lancamento, Provisao, ReceitaFixa, Recorrente } from "@/lib/supabase/types";
 
 export const metadata: Metadata = { title: "Fluxo de caixa" };
@@ -202,15 +203,19 @@ export default async function FluxoDeCaixaPage({ searchParams }: { searchParams:
       <div className="extrato-totais" role="group" aria-label="Resumo do fluxo">
         <div className={saldoHoje !== null && saldoHoje < 0 ? "despesa" : ""}>
           <span>Saldo hoje</span>
-          <strong>{saldoHoje === null ? "—" : fmtBRL(saldoHoje)}</strong>
+          <strong>{saldoHoje === null ? "—" : <ValorDoTotal valor={saldoHoje} />}</strong>
         </div>
         <div className="receita">
           <span>Vai entrar</span>
-          <strong>{fmtBRL(entra)}</strong>
+          <strong>
+            <ValorDoTotal valor={entra} />
+          </strong>
         </div>
         <div className="despesa">
           <span>Vai sair</span>
-          <strong>{fmtBRL(sai)}</strong>
+          <strong>
+            <ValorDoTotal valor={sai} />
+          </strong>
         </div>
       </div>
 

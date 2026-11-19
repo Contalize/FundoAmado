@@ -14,6 +14,7 @@ import { MonthSelector } from "@/components/MonthSelector";
 import { PageHead } from "@/components/PageHead";
 import { LancamentoActions } from "@/components/lancamentos/LancamentoActions";
 import { PagarEmLote } from "@/components/lancamentos/PagarEmLote";
+import { ValorDoTotal } from "@/components/ValorDoTotal";
 import { excluirTransferencia } from "./transferencia-actions";
 import type { Categoria, FormaPagamento, Lancamento, Projeto, Transferencia } from "@/lib/supabase/types";
 
@@ -418,17 +419,20 @@ export default async function LancamentosPage({
         <div className="extrato-totais" role="group" aria-label="Totais do período">
           <div className="receita">
             <span>Receitas</span>
-            <strong>{fmtBRL(totais.receitas)}</strong>
+            <strong>
+              <ValorDoTotal valor={totais.receitas} />
+            </strong>
           </div>
           <div className="despesa">
             <span>Despesas</span>
-            <strong>{fmtBRL(totais.despesas)}</strong>
+            <strong>
+              <ValorDoTotal valor={totais.despesas} />
+            </strong>
           </div>
           <div className={totais.saldo < 0 ? "despesa" : "receita"}>
             <span>Saldo</span>
             <strong>
-              {totais.saldo > 0 ? "+" : totais.saldo < 0 ? "-" : ""}
-              {fmtBRL(Math.abs(totais.saldo))}
+              <ValorDoTotal valor={totais.saldo} comMais />
             </strong>
           </div>
         </div>

@@ -1897,9 +1897,9 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
   border: 1px solid var(--card-bd);
   min-width: 0;
 }
-.extrato-totais span {
+.extrato-totais > div > span {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--ink-3);
   text-transform: uppercase;
@@ -1910,7 +1910,9 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
   margin-top: 4px;
   font-size: 15px;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+}
+.extrato-totais .valor-prefixo {
+  white-space: nowrap;
 }
 .extrato-totais .receita strong {
   color: var(--casal);
