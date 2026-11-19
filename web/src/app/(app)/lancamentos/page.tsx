@@ -237,11 +237,6 @@ export default async function LancamentosPage({
             href={`/lancamentos?mes=${mes}&ano=${ano}`}
             className="chip"
             aria-current={respFiltro === "" ? "page" : undefined}
-            style={
-              respFiltro === ""
-                ? { background: "var(--teal-dk)", color: "#fff", borderColor: "var(--teal-dk)", fontWeight: 700 }
-                : undefined
-            }
           >
             Tudo
           </Link>
@@ -249,11 +244,6 @@ export default async function LancamentosPage({
             href={`/lancamentos?mes=${mes}&ano=${ano}&resp=casal`}
             className="chip"
             aria-current={respFiltro === "casal" ? "page" : undefined}
-            style={
-              respFiltro === "casal"
-                ? { background: "var(--teal-dk)", color: "#fff", borderColor: "var(--teal-dk)", fontWeight: 700 }
-                : undefined
-            }
           >
             De todos
           </Link>
@@ -261,11 +251,6 @@ export default async function LancamentosPage({
             href={`/lancamentos?mes=${mes}&ano=${ano}&resp=${ctx.memberId}`}
             className="chip"
             aria-current={respFiltro === ctx.memberId ? "page" : undefined}
-            style={
-              respFiltro === ctx.memberId
-                ? { background: "var(--teal-dk)", color: "#fff", borderColor: "var(--teal-dk)", fontWeight: 700 }
-                : undefined
-            }
           >
             Só meu
           </Link>

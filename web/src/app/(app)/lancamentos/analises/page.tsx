@@ -151,11 +151,6 @@ export default async function AnalisesPage({
                 href={href}
                 className="chip"
                 aria-current={ativo ? "page" : undefined}
-                style={
-                  ativo
-                    ? { background: "var(--teal-dk)", color: "#fff", borderColor: "var(--teal-dk)", fontWeight: 700 }
-                    : undefined
-                }
               >
                 {op.rotulo}
               </Link>
