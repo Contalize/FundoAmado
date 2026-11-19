@@ -217,18 +217,25 @@ export default async function NossaCasaPage() {
           <summary>Nova rotina doméstica</summary>
           <ActionForm action={criarRotinaDomestica} resetOnSuccess style={{ marginTop: 8 }}>
             <div className="compra-mais-campos">
-              <input
-                name="title"
-                className="form-control"
-                placeholder="Ex.: Limpar filtro do ar-condicionado"
-                maxLength={80}
-                required
-              />
               <div>
-                <label className="form-label" style={{ fontSize: 12 }}>
+                <label className="form-label" style={{ fontSize: 12 }} htmlFor="rotina-titulo">
+                  Rotina
+                </label>
+                <input
+                  id="rotina-titulo"
+                  name="title"
+                  className="form-control"
+                  placeholder="Ex.: Limpar filtro do ar-condicionado"
+                  maxLength={80}
+                  required
+                />
+              </div>
+              <div>
+                <label className="form-label" style={{ fontSize: 12 }} htmlFor="rotina-dias">
                   Frequência (a cada N dias)
                 </label>
                 <input
+                  id="rotina-dias"
                   name="every_days"
                   type="number"
                   min="1"
@@ -236,7 +243,6 @@ export default async function NossaCasaPage() {
                   defaultValue="7"
                   className="form-control"
                   placeholder="A cada N dias"
-                  aria-label="Frequência em dias"
                   required
                 />
               </div>
@@ -346,20 +352,32 @@ export default async function NossaCasaPage() {
           <ActionForm action={adicionarItemCasa} resetOnSuccess style={{ marginTop: 8 }}>
             <div className="compra-mais-campos">
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: 8 }}>
-                <input
-                  name="room"
-                  className="form-control"
-                  placeholder="Cômodo (ex.: Cozinha, Sala)"
-                  maxLength={40}
-                  required
-                />
-                <input
-                  name="name"
-                  className="form-control"
-                  placeholder="Item (ex.: Geladeira Inverter)"
-                  maxLength={80}
-                  required
-                />
+                <div>
+                  <label className="form-label" style={{ fontSize: 12 }} htmlFor="item-comodo">
+                    Cômodo
+                  </label>
+                  <input
+                    id="item-comodo"
+                    name="room"
+                    className="form-control"
+                    placeholder="Ex.: Cozinha, Sala"
+                    maxLength={40}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="form-label" style={{ fontSize: 12 }} htmlFor="item-nome">
+                    Item
+                  </label>
+                  <input
+                    id="item-nome"
+                    name="name"
+                    className="form-control"
+                    placeholder="Ex.: Geladeira inverter"
+                    maxLength={80}
+                    required
+                  />
+                </div>
               </div>
               <div>
                 <span className="form-label" style={{ fontSize: 12 }}>
@@ -441,31 +459,31 @@ export default async function NossaCasaPage() {
                 </div>
               </div>
               <div>
-                <label className="form-label" style={{ fontSize: 12 }}>
+                <label className="form-label" style={{ fontSize: 12 }} htmlFor="item-valor">
                   Valor estimado ou pago (R$)
                 </label>
                 <input
+                  id="item-valor"
                   name="price"
                   type="text"
                   inputMode="decimal"
                   autoComplete="off"
                   className="form-control"
                   placeholder="0,00"
-                  aria-label="Valor em R$"
                 />
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: 8 }}>
                 <div>
-                  <label className="form-label" style={{ fontSize: 12 }}>
+                  <label className="form-label" style={{ fontSize: 12 }} htmlFor="item-garantia">
                     Garantia até (opcional)
                   </label>
-                  <input name="warranty_until" type="date" className="form-control" />
+                  <input id="item-garantia" name="warranty_until" type="date" className="form-control" />
                 </div>
                 <div>
-                  <label className="form-label" style={{ fontSize: 12 }}>
+                  <label className="form-label" style={{ fontSize: 12 }} htmlFor="item-manutencao">
                     Próxima manutenção (opcional)
                   </label>
-                  <input name="next_maintenance_on" type="date" className="form-control" />
+                  <input id="item-manutencao" name="next_maintenance_on" type="date" className="form-control" />
                 </div>
               </div>
               <button type="submit" className="btn-submit">

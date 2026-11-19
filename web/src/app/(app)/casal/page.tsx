@@ -146,18 +146,24 @@ export default async function CasalPage() {
           <summary>Adicionar marco ou compromisso</summary>
           <ActionForm action={criarEventoCasal} resetOnSuccess style={{ marginTop: 8 }}>
             <div className="compra-mais-campos">
-              <input
-                name="title"
-                className="form-control"
-                placeholder="Ex.: Aniversário de casamento, Jantar de comemoração"
-                maxLength={100}
-                required
-              />
               <div>
-                <label className="form-label" style={{ fontSize: 12 }}>
+                <label className="form-label" style={{ fontSize: 12 }} htmlFor="evento-titulo">
+                  O que é
+                </label>
+                <input
+                  id="evento-titulo"
+                  name="title"
+                  className="form-control"
+                  placeholder="Ex.: Aniversário de casamento, Jantar de comemoração"
+                  maxLength={100}
+                  required
+                />
+              </div>
+              <div>
+                <label className="form-label" style={{ fontSize: 12 }} htmlFor="evento-data">
                   Data
                 </label>
-                <input name="starts_on" type="date" defaultValue={hoje} className="form-control" required />
+                <input id="evento-data" name="starts_on" type="date" defaultValue={hoje} className="form-control" required />
               </div>
               <div>
                 <span className="form-label" style={{ fontSize: 12 }}>
@@ -185,12 +191,12 @@ export default async function CasalPage() {
                   </label>
                 </div>
               </div>
-              <input
-                name="notes"
-                className="form-control"
-                placeholder="Observação ou lembrança (opcional)"
-                maxLength={500}
-              />
+              <div>
+                <label className="form-label" style={{ fontSize: 12 }} htmlFor="evento-obs">
+                  Observação ou lembrança (opcional)
+                </label>
+                <input id="evento-obs" name="notes" className="form-control" maxLength={500} />
+              </div>
               <button type="submit" className="btn-submit">
                 Salvar data
               </button>
@@ -258,13 +264,19 @@ export default async function CasalPage() {
           <summary>Adicionar restaurante, lugar ou viagem desejada</summary>
           <ActionForm action={criarIdeiaCasal} resetOnSuccess style={{ marginTop: 8 }}>
             <div className="compra-mais-campos">
-              <input
-                name="title"
-                className="form-control"
-                placeholder="Ex.: Trattoria do Centro, Viagem para Gramado"
-                maxLength={100}
-                required
-              />
+              <div>
+                <label className="form-label" style={{ fontSize: 12 }} htmlFor="ideia-titulo">
+                  Nome
+                </label>
+                <input
+                  id="ideia-titulo"
+                  name="title"
+                  className="form-control"
+                  placeholder="Ex.: Trattoria do Centro, Viagem para Gramado"
+                  maxLength={100}
+                  required
+                />
+              </div>
               <div>
                 <span className="form-label" style={{ fontSize: 12 }}>
                   Categoria
@@ -300,13 +312,12 @@ export default async function CasalPage() {
                   </label>
                 </div>
               </div>
-              <input
-                name="url"
-                type="url"
-                className="form-control"
-                placeholder="Link do Instagram / Google Maps (https://...)"
-                maxLength={500}
-              />
+              <div>
+                <label className="form-label" style={{ fontSize: 12 }} htmlFor="ideia-link">
+                  Link do Instagram ou Google Maps (opcional)
+                </label>
+                <input id="ideia-link" name="url" type="url" className="form-control" placeholder="https://..." maxLength={500} />
+              </div>
               <button type="submit" className="btn-submit">
                 Salvar na lista do casal
               </button>
