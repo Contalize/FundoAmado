@@ -172,10 +172,11 @@ export function subtotalItens(itens: { preco?: number | null; quantidade?: strin
   );
 }
 
-// Total só quando NENHUM item ficou sem preço: um total parcial pareceria completo e subestimaria o gasto.
-export function totalSeTodosComPreco(itens: { preco?: number | null }[]): number | null {
+// Total (quantidade × preço) só quando NENHUM item ficou sem preço: um total parcial pareceria completo e subestimaria o
+// gasto.
+export function totalSeTodosComPreco(itens: { preco?: number | null; quantidade?: string | null }[]): number | null {
   if (itens.length === 0 || itens.some((i) => i.preco == null)) return null;
-  return somarPrecos(itens);
+  return subtotalItens(itens);
 }
 
 // Último preço registrado para o nome (mesmo item com outra grafia conta). `historico` vem do mais novo para

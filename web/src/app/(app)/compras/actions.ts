@@ -18,7 +18,7 @@ import {
   ultimoPreco,
 } from "@/lib/compras";
 import type { ItemCompra, ResponsavelTipo } from "@/lib/supabase/types";
-import { listasDaFamilia } from "@/lib/consulta";
+import { ausenteNoBanco, listasDaFamilia } from "@/lib/consulta";
 import { msgErro } from "@/lib/erros";
 import { ehUuid, numero, opcional, porcentagem, texto } from "@/lib/form";
 import { categoriaServeTipo, validarLancamento } from "@/lib/lancamentos";
@@ -415,6 +415,109 @@ async function arquivarComprados(
     .returns<ItemCompra[]>();
 }
 
+// Depois da compra, o catálogo da família guarda o último preço pago de cada EAN (e, do cupom com itens, o nome e a
+// unidade). Um update por EAN, em paralelo: dois na mesma linha gravariam um preço ao acaso, então vale o último item
+// com ele. Só as colunas que o banco deixa atualizar (0023).
+async function atualizarCatalogo(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  householdId: string,
+  itens: { ean: string; preco: number; nome?: string; unidade?: string | null }[],
+  mercado: string | null,
+) {
+  const porEan = [...new Map(itens.map((i) => [i.ean, i])).values()];
+  const agora = new Date().toISOString();
+  const resultados = await Promise.all(
+    porEan.map((i) =>
+      supabase
+        .from("products_catalog")
+        .update({
+          last_paid_price: i.preco,
+          ...(i.nome ? { name: i.nome } : {}),
+          ...(i.unidade ? { unit: i.unidade } : {}),
+          ...(mercado ? { last_market_name: mercado.slice(0, 80) } : {}),
+          updated_at: agora,
+        })
+        .eq("household_id", householdId)
+        .eq("barcode_ean", i.ean),
+    ),
+  );
+  return resultados.find((r) => r.error && !ausenteNoBanco(r.error))?.error ?? null;
+}
+
+interface ItemParaDespensa {
+  nome: string;
+  ean: string | null;
+  quantidade: number;
+  unidade: string;
+}
+
+// Soma a compra ao estoque da despensa. O mesmo produto duas vezes na compra (mesmo EAN, ou mesmo nome sem EAN) soma
+// as quantidades, em vez de um gravar por cima do outro. Antes da 0023 a tabela não existe: segue sem erro.
+async function abastecerDespensa(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  ctx: { householdId: string; userId: string },
+  itens: ItemParaDespensa[],
+) {
+  const grupos = new Map<string, ItemParaDespensa>();
+  for (const item of itens) {
+    const chave = item.ean || normalizar(item.nome);
+    const grupo = grupos.get(chave);
+    if (grupo) grupo.quantidade = emCentavos(grupo.quantidade + item.quantidade);
+    else grupos.set(chave, { ...item });
+  }
+  if (grupos.size === 0) return null;
+
+  const { data: estoque, error } = await supabase
+    .from("pantry_items")
+    .select("id, name, barcode_ean, quantity")
+    .eq("household_id", ctx.householdId)
+    .returns<{ id: string; name: string; barcode_ean: string | null; quantity: number }[]>();
+  if (error) return ausenteNoBanco(error) ? null : error;
+
+  // Dois grupos podem cair na mesma linha (um pelo EAN, outro pelo nome): a soma é por linha.
+  const somar = new Map<string, { atual: number; mais: number }>();
+  const novos: ItemParaDespensa[] = [];
+  for (const g of grupos.values()) {
+    const existente = (estoque ?? []).find(
+      (p) => (g.ean && p.barcode_ean === g.ean) || normalizar(p.name) === normalizar(g.nome),
+    );
+    if (!existente) novos.push(g);
+    else {
+      const s = somar.get(existente.id) ?? { atual: Number(existente.quantity), mais: 0 };
+      s.mais += g.quantidade;
+      somar.set(existente.id, s);
+    }
+  }
+  const agora = new Date().toISOString();
+  const resultados = await Promise.all([
+    ...[...somar].map(([id, s]) =>
+      supabase
+        .from("pantry_items")
+        .update({ quantity: emCentavos(s.atual + s.mais), updated_at: agora })
+        .eq("id", id)
+        .eq("household_id", ctx.householdId),
+    ),
+    ...(novos.length
+      ? [
+          supabase.from("pantry_items").insert(
+            novos.map((n) => ({
+              household_id: ctx.householdId,
+              name: n.nome.slice(0, 80),
+              barcode_ean: n.ean,
+              quantity: n.quantidade,
+              min_quantity: 1,
+              unit: n.unidade.slice(0, 20),
+              created_by: ctx.userId,
+            })),
+          ),
+        ]
+      : []),
+  ]);
+  return resultados.find((r) => r.error)?.error ?? null;
+}
+
+const DESPENSA_FALHOU = "A compra foi lançada, mas a despensa e o catálogo não foram atualizados.";
+
 export async function limparComprados(listaId: string): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
     if (!ehUuid(listaId)) return falha("Lista inválida.");
@@ -479,7 +582,7 @@ export async function finalizarCompraNoMercado(listaId: string, formData: FormDa
     const splitPct = respType === "casal" ? porcentagem(formData.get("splitPct") ?? "50") : null;
     const fornecedor = opcional(formData, "fornecedor");
     const obs = opcional(formData, "obs");
-    const abastecerDespensa = formData.get("abastecerDespensa") === "1";
+    const comDespensa = formData.get("abastecerDespensa") === "1";
     const restrita = await listaRestrita(supabase, ctx.householdId, listaId);
     const hoje = hojeSP();
 
@@ -570,71 +673,27 @@ export async function finalizarCompraNoMercado(listaId: string, formData: FormDa
       return falha("Esta compra já foi finalizada. Recarregue a página.");
     }
 
-    // Atualiza last_paid_price e last_market_name no catálogo da família para os itens com EAN e preço.
-    // Em paralelo: um update por item, e uma compra grande esperava cada ida ao banco em fila. Um EAN por update
-    // (vale o último item com ele, como no laço antigo): dois em paralelo na mesma linha gravariam um preço ao acaso.
-    const comEanEPreco = restrita
-      ? []
-      : [
-      ...new Map(itensComprados.filter((i) => i.ean && i.preco != null).map((i) => [i.ean, i])).values(),
-    ];
-    await Promise.all(
-      comEanEPreco.map((item) =>
-        supabase
-          .from("products_catalog")
-          .update({
-            last_paid_price: item.preco,
-            ...(fornecedor ? { last_market_name: fornecedor } : {}),
-            updated_at: new Date().toISOString(),
-          })
-          .eq("household_id", ctx.householdId)
-          .eq("barcode_ean", item.ean!),
-      ),
-    );
-
-    // Abastece a despensa (pantry_items) somando a quantidade comprada. Se a tabela ainda não existir, segue sem falhar.
-    if (abastecerDespensa && !restrita && itensComprados.length > 0) {
-      const { data: estoqueAtual, error: erroDespensa } = await supabase
-        .from("pantry_items")
-        .select("id, name, barcode_ean, quantity")
-        .eq("household_id", ctx.householdId)
-        .returns<{ id: string; name: string; barcode_ean: string | null; quantity: number }[]>();
-      if (!erroDespensa && estoqueAtual) {
-        for (const item of itensComprados) {
-          const qtd = multiplicadorQuantidade(item.quantidade);
-          const existente = estoqueAtual.find(
-            (p) => (item.ean && p.barcode_ean === item.ean) || normalizar(p.name) === normalizar(item.nome),
-          );
-          if (existente) {
-            await supabase
-              .from("pantry_items")
-              .update({
-                quantity: emCentavos(Number(existente.quantity) + qtd),
-                updated_at: new Date().toISOString(),
-              })
-              .eq("id", existente.id)
-              .eq("household_id", ctx.householdId);
-          } else {
-            await supabase.from("pantry_items").insert({
-              household_id: ctx.householdId,
-              name: item.nome,
-              barcode_ean: item.ean ?? null,
-              quantity: qtd,
-              min_quantity: 1,
-              unit: extrairUnidadeItem(item.quantidade),
-              created_by: ctx.userId,
-            });
-          }
-        }
-      }
-    }
-
-
+    // Lista restrita não alimenta o catálogo nem a despensa da família.
     revalidar();
     revalidatePath("/lancamentos");
-    return OK;
+    if (restrita) return OK;
+    const [erroCatalogo, erroDespensa] = await Promise.all([
+      atualizarCatalogo(supabase, ctx.householdId, comEanEPreco(itensComprados), fornecedor),
+      comDespensa ? abastecerDespensa(supabase, ctx, itensComprados.map(paraDespensa)) : null,
+    ]);
+    return erroCatalogo || erroDespensa ? falha(DESPENSA_FALHOU) : OK;
   });
 }
+
+const comEanEPreco = (itens: ItemCompra[]) =>
+  itens.flatMap((i) => (i.ean && i.preco != null ? [{ ean: i.ean, preco: i.preco }] : []));
+
+const paraDespensa = (i: ItemCompra): ItemParaDespensa => ({
+  nome: i.nome,
+  ean: i.ean ?? null,
+  quantidade: multiplicadorQuantidade(i.quantidade),
+  unidade: extrairUnidadeItem(i.quantidade),
+});
 
 
 // Quick Add em linguagem natural ("2 Leite Integral 5,90", "3kg Frango"): extrai quantidade, nome e preço,
@@ -644,53 +703,51 @@ export async function adicionarItemNatural(
   entradaBruta: string,
   eanOpcional?: string,
 ): Promise<ActionResult & { ids?: string[]; nomes?: string[] }> {
-  const ctx = await (await import("@/lib/household")).getHouseholdContext();
-  if (!ctx) return falha("Sessão inválida.");
-  if (!ehUuid(listaId)) return falha("Lista inválida.");
+  return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(listaId)) return falha("Lista inválida.");
 
-  const partes = separarItens(entradaBruta);
-  if (partes.length === 0) return falha("Digite ao menos um item.");
-  if (partes.length > 100) return falha("Até 100 itens de uma vez.");
+    const partes = separarItens(entradaBruta);
+    if (partes.length === 0) return falha("Digite ao menos um item.");
+    if (partes.length > 100) return falha("Até 100 itens de uma vez.");
 
-  const interpretados = partes.map(interpretarItemCompra);
-  if (interpretados.some((i) => !i.nome || i.nome.length > 80)) {
-    return falha("Cada item deve ter de 1 a 80 caracteres.");
-  }
+    const interpretados = partes.map(interpretarItemCompra);
+    if (interpretados.some((i) => !i.nome || i.nome.length > 80)) {
+      return falha("Cada item deve ter de 1 a 80 caracteres.");
+    }
 
-  const supabase = await (await import("@/lib/supabase/server")).createClient();
-  const listasFamilia = await listasDaFamilia(supabase, ctx.householdId);
-  const [{ data: naLista, error: erroLeitura }, { data: catalogo }, { data: historico }] = await Promise.all([
-    supabase
-      .from("itens_compra")
-      .select("nome")
-      .eq("household_id", ctx.householdId)
-      .eq("lista_id", listaId)
-      .is("arquivado_em", null)
-      .returns<{ nome: string }[]>(),
-    supabase
-      .from("products_catalog")
-      .select("barcode_ean, name, unit, last_paid_price, category")
-      .eq("household_id", ctx.householdId)
-      .limit(300)
-      .returns<{ barcode_ean: string; name: string; unit: string | null; last_paid_price: number | null; category: string | null }[]>(),
-    supabase
-      .from("itens_compra")
-      .select("nome, preco")
-      .eq("household_id", ctx.householdId)
-      .in("lista_id", listasFamilia)
-      .not("preco", "is", null)
-      .order("created_at", { ascending: false })
-      .limit(400)
-      .returns<{ nome: string; preco: number | null }[]>(),
-  ]);
-  if (erroLeitura) return falha(msgErro(erroLeitura, "Não foi possível adicionar o item."));
+    const listasFamilia = await listasDaFamilia(supabase, ctx.householdId);
+    const [{ data: naLista, error: erroLeitura }, { data: catalogo }, { data: historico }] = await Promise.all([
+      supabase
+        .from("itens_compra")
+        .select("nome")
+        .eq("household_id", ctx.householdId)
+        .eq("lista_id", listaId)
+        .is("arquivado_em", null)
+        .returns<{ nome: string }[]>(),
+      supabase
+        .from("products_catalog")
+        .select("barcode_ean, name, unit, last_paid_price, category")
+        .eq("household_id", ctx.householdId)
+        .limit(300)
+        .returns<{ barcode_ean: string; name: string; unit: string | null; last_paid_price: number | null; category: string | null }[]>(),
+      supabase
+        .from("itens_compra")
+        .select("nome, preco")
+        .eq("household_id", ctx.householdId)
+        .in("lista_id", listasFamilia)
+        .not("preco", "is", null)
+        .order("created_at", { ascending: false })
+        .limit(400)
+        .returns<{ nome: string; preco: number | null }[]>(),
+    ]);
+    if (erroLeitura) return falha(msgErro(erroLeitura, "Não foi possível adicionar o item."));
 
-  const vistos = new Set((naLista ?? []).map((i) => normalizar(i.nome)));
-  const novos = interpretados.filter((item) => {
-    const chave = normalizar(item.nome);
-    if (vistos.has(chave)) return false;
-    vistos.add(chave);
-    return true;
+    const vistos = new Set((naLista ?? []).map((i) => normalizar(i.nome)));
+    const novos = interpretados.filter((item) => {
+      const chave = normalizar(item.nome);
+      if (vistos.has(chave)) return false;
+      vistos.add(chave);
+      return true;
   });
   if (novos.length === 0) {
     return falha(
@@ -731,221 +788,201 @@ export async function adicionarItemNatural(
   if (error) return falha(msgErro(error, "Não foi possível adicionar o item."));
   revalidar();
   return { ...OK, ids: (inseridos ?? []).map((i) => i.id), nomes: novos.map((n) => n.nome) };
+  });
 }
 
-// Do Cupom Fiscal (NFC-e) para Tudo em Background:
-// 1) Cria o lançamento pago já dividido entre o casal na categoria Mercado;
-// 2) Dá baixa automática nos itens da lista de compras ativa e atualiza catálogo/despensa;
-// 3) Devolve o id do lançamento para o botão "Desfazer" no Toast.
+
+// Do cupom fiscal (NFC-e) direto para o gasto:
+// 1) o valor é o total da nota (vNF); sem ele, a soma da lista, só se todos os itens do carrinho têm preço;
+// 2) cria o lançamento pago, dividido entre a família na categoria do mercado. A chave da nota vai em `import_chave`
+//    (única por família e por quem lançou): o mesmo cupom não vira dois gastos;
+// 3) tira da lista só o que está no carrinho e atualiza catálogo e despensa com o que saiu;
+// 4) devolve o id do lançamento para o botão "Desfazer".
 export async function processarCupomAutomatico(
   cupomTexto: string,
   listaIdOpcional?: string,
 ): Promise<ActionResult & { lancamentoId?: string; valor?: number }> {
-  const ctx = await (await import("@/lib/household")).getHouseholdContext();
-  if (!ctx) return falha("Sessão inválida.");
-
-  const nfc = extrairDadosNFCe(cupomTexto);
-  if (!nfc.valido) {
-    return falha("Não reconhecemos este QR Code ou chave de NFC-e. Cole a URL completa ou os 44 dígitos.");
-  }
-
-  const supabase = await (await import("@/lib/supabase/server")).createClient();
-  const [{ data: categorias }, { data: formas }, { data: listas }] = await Promise.all([
-    supabase
-      .from("categorias")
-      .select("id, nome, nivel1")
-      .eq("household_id", ctx.householdId)
-      .returns<{ id: string; nome: string; nivel1: string }[]>(),
-    supabase
-      .from("formas_pagamento")
-      .select("id, nome")
-      .eq("household_id", ctx.householdId)
-      .order("nome")
-      .returns<{ id: string; nome: string }[]>(),
-    supabase
-      .from("listas_compras")
-      .select("id, nome, compartilhada_com")
-      .eq("household_id", ctx.householdId)
-      .order("created_at")
-      .returns<{ id: string; nome: string; compartilhada_com: string[] | null }[]>(),
-  ]);
-
-  const catsDespesa = (categorias ?? []).filter((c) => categoriaServeTipo(c.nivel1, "Despesa"));
-  const catId = categoriaDoMercado(catsDespesa) ?? catsDespesa[0]?.id;
-  const formaId =
-    (formas ?? []).find((f) => normalizar(f.nome).includes("pix"))?.id ??
-    (formas ?? []).find((f) => normalizar(f.nome).includes("debito") || normalizar(f.nome).includes("credito"))?.id ??
-    formas?.[0]?.id;
-
-  if (!catId || !formaId) {
-    return falha("Cadastre ao menos uma categoria e forma de pagamento para lançar o cupom.");
-  }
-
-  const listaAlvo = (listaIdOpcional && ehUuid(listaIdOpcional) ? listas?.find((l) => l.id === listaIdOpcional) : undefined) ?? listas?.find((l) => l.compartilhada_com === null);
-  // Lista restrita: nada vai para o catálogo/despensa da família e o gasto nasce só de quem lançou.
-  const restrita = listaAlvo ? listaAlvo.compartilhada_com !== null : false;
-  let somaLista = 0;
-  const agora = new Date().toISOString();
-
-  const itensParaDespensa: { nome: string; ean?: string | null; qtd: number; unit: string }[] = [];
-  let abertos: ItemCompra[] = [];
-  if (listaAlvo) {
-    const { data, error: erroLista } = await supabase
-      .from("itens_compra")
-      .select("*")
-      .eq("household_id", ctx.householdId)
-      .eq("lista_id", listaAlvo.id)
-      .is("arquivado_em", null)
-      .returns<ItemCompra[]>();
-    if (erroLista) return falha(msgErro(erroLista, "Não foi possível ler os itens da lista."));
-    abertos = data ?? [];
-
-    for (const item of abertos) {
-      if (item.preco != null) {
-        somaLista += multiplicadorQuantidade(item.quantidade) * item.preco;
-      }
-      itensParaDespensa.push({
-        nome: item.nome,
-        ean: item.ean,
-        qtd: multiplicadorQuantidade(item.quantidade),
-        unit: extrairUnidadeItem(item.quantidade),
-      });
+  return comContexto(async (ctx, supabase) => {
+    const nfc = extrairDadosNFCe(cupomTexto);
+    if (!nfc.valido) {
+      return falha("Não reconhecemos este QR Code ou chave de NFC-e. Cole a URL completa ou os 44 dígitos.");
     }
-  }
+    if (listaIdOpcional && !ehUuid(listaIdOpcional)) return falha("Lista inválida.");
 
-  if (nfc.itens && nfc.itens.length > 0) {
-    for (const itemNfc of nfc.itens) {
-      if (
-        !itensParaDespensa.some(
-          (p) => (itemNfc.ean && p.ean === itemNfc.ean) || normalizar(p.nome) === normalizar(itemNfc.nome),
-        )
-      ) {
-        itensParaDespensa.push({
-          nome: itemNfc.nome,
-          ean: itemNfc.ean ?? null,
-          qtd: itemNfc.quantidade > 0 ? itemNfc.quantidade : 1,
-          unit: itemNfc.unidade ? itemNfc.unidade.slice(0, 20) : "un",
-        });
-      }
+    const [resCategorias, resFormas, resListas] = await Promise.all([
+      supabase
+        .from("categorias")
+        .select("id, nome, nivel1")
+        .eq("household_id", ctx.householdId)
+        .returns<{ id: string; nome: string; nivel1: string }[]>(),
+      supabase
+        .from("formas_pagamento")
+        .select("id, nome")
+        .eq("household_id", ctx.householdId)
+        .order("nome")
+        .returns<{ id: string; nome: string }[]>(),
+      supabase
+        .from("listas_compras")
+        .select("id, nome, compartilhada_com")
+        .eq("household_id", ctx.householdId)
+        .order("created_at")
+        .returns<{ id: string; nome: string; compartilhada_com: string[] | null }[]>(),
+    ]);
+    const erroLeitura = resCategorias.error ?? resFormas.error ?? resListas.error;
+    if (erroLeitura) return falha(msgErro(erroLeitura, "Não foi possível lançar o cupom fiscal."));
+    const formas = resFormas.data ?? [];
+    const listas = resListas.data ?? [];
+
+    const catsDespesa = (resCategorias.data ?? []).filter((c) => categoriaServeTipo(c.nivel1, "Despesa"));
+    const catId = categoriaDoMercado(catsDespesa) ?? catsDespesa[0]?.id;
+    const formaId =
+      formas.find((f) => normalizar(f.nome).includes("pix"))?.id ??
+      formas.find((f) => normalizar(f.nome).includes("debito") || normalizar(f.nome).includes("credito"))?.id ??
+      formas[0]?.id;
+    if (!catId || !formaId) {
+      return falha("Cadastre ao menos uma categoria e forma de pagamento para lançar o cupom.");
     }
-  }
 
-  const valorFinal = emCentavos(nfc.valorTotal && nfc.valorTotal > 0 ? nfc.valorTotal : somaLista);
-  if (!valorFinal || valorFinal <= 0 || !Number.isFinite(valorFinal) || valorFinal >= 1e10) {
-    return falha("O QR Code não trouxe o valor total e a lista não tinha preços. Informe o valor no fechamento.");
-  }
+    // Lista pedida e não encontrada (apagada, de outra família, invisível): não cai em outra lista.
+    const listaAlvo = listaIdOpcional
+      ? listas.find((l) => l.id === listaIdOpcional)
+      : listas.find((l) => l.compartilhada_com === null);
+    if (listaIdOpcional && !listaAlvo) return falha("Lista inválida.");
+    // Lista restrita: nada vai para o catálogo/despensa da família e o gasto nasce só de quem lançou.
+    const restrita = listaAlvo ? listaAlvo.compartilhada_com !== null : false;
 
-  // Lança primeiro para que falha de validação/banco nunca deixe lista, catálogo ou despensa alterados.
-  const hoje = hojeSP();
-  const emCasal = ctx.members.length > 1 && !restrita;
-  const obs = `Cupom NFC-e ${nfc.estado ?? "BR"}${nfc.chaveAcesso ? ` · Chave final ${nfc.chaveAcesso.slice(-8)}` : ""}`;
-  const { data: lanc, error: erroLanc } = await supabase
-    .from("lancamentos")
-    .insert({
-      household_id: ctx.householdId,
-      data: hoje,
-      data_pagamento: hoje,
-      // O lançamento é do casal: o nome de uma lista que só algumas pessoas veem não vai nele.
-      descricao: (listaAlvo?.compartilhada_com === null ? listaAlvo.nome : null) ?? "Mercado (NFC-e)",
-      categoria_id: catId,
-      forma_pagamento_id: formaId,
-      tipo: "Despesa",
-      resp_type: emCasal ? "casal" : "member",
-      resp_member_id: emCasal ? null : ctx.memberId,
-      split_pct: emCasal ? 50 : null,
-      pago_por: emCasal ? ctx.memberId : null,
-      valor: valorFinal,
-      status_pagamento: "Pago",
-      obs,
-      created_by: ctx.userId,
-    })
-    .select("id")
-    .single<{ id: string }>();
-
-  if (erroLanc || !lanc) return falha(msgErro(erroLanc, "Não foi possível lançar o cupom fiscal."));
-
-  if (listaAlvo && abertos.length > 0) {
-    await supabase
-      .from("itens_compra")
-      .update({ comprado_em: agora, arquivado_em: agora })
-      .eq("household_id", ctx.householdId)
-      .eq("lista_id", listaAlvo.id)
-      .is("arquivado_em", null)
-      .in("id", abertos.map((i) => i.id));
-
-    for (const item of abertos) {
-      if (item.ean && item.preco != null && !restrita) {
-        await supabase
-          .from("products_catalog")
-          .update({
-            last_paid_price: item.preco,
-            ...(nfc.fornecedor ? { last_market_name: nfc.fornecedor } : {}),
-            updated_at: agora,
-          })
-          .eq("household_id", ctx.householdId)
-          .eq("barcode_ean", item.ean);
-      }
+    // Só o que está no carrinho (o mesmo filtro de arquivarComprados): o que ficou a comprar continua na lista.
+    let comprados: ItemCompra[] = [];
+    if (listaAlvo) {
+      const { data, error: erroLista } = await supabase
+        .from("itens_compra")
+        .select("*")
+        .eq("household_id", ctx.householdId)
+        .eq("lista_id", listaAlvo.id)
+        .not("comprado_em", "is", null)
+        .is("arquivado_em", null)
+        .returns<ItemCompra[]>();
+      if (erroLista) return falha(msgErro(erroLista, "Não foi possível ler os itens da lista."));
+      comprados = data ?? [];
     }
-  }
 
-  // Se o cupom veio com itens detalhados (XML NFC-e), atualiza os preços e nomes no catálogo da família
-  if (nfc.itens && nfc.itens.length > 0 && !restrita) {
-    for (const itemNfc of nfc.itens) {
-      if (itemNfc.ean) {
-        await supabase.from("products_catalog").upsert(
-          {
+    // Sem o total da nota, a soma da lista só vale completa: um item sem preço subestimaria o gasto.
+    const valorFinal = emCentavos(
+      nfc.valorTotal && nfc.valorTotal > 0 ? nfc.valorTotal : (totalSeTodosComPreco(comprados) ?? 0),
+    );
+    if (!(valorFinal > 0)) {
+      return falha(
+        "O QR Code não trouxe o valor total e o carrinho não tem o preço de todos os itens. Informe o valor no fechamento.",
+      );
+    }
+    if (valorFinal >= 1e10) return falha("Valor acima do limite.");
+
+    // Lança primeiro para que falha de validação/banco nunca deixe lista, catálogo ou despensa alterados.
+    const hoje = hojeSP();
+    const emCasal = ctx.members.length > 1 && !restrita;
+    const obs = `Cupom NFC-e ${nfc.estado ?? "BR"}${nfc.chaveAcesso ? ` · Chave final ${nfc.chaveAcesso.slice(-8)}` : ""}`;
+    const { data: lanc, error: erroLanc } = await supabase
+      .from("lancamentos")
+      .insert({
+        household_id: ctx.householdId,
+        data: hoje,
+        data_pagamento: hoje,
+        // O lançamento é do casal: o nome de uma lista que só algumas pessoas veem não vai nele.
+        descricao: (listaAlvo?.compartilhada_com === null ? listaAlvo.nome : null) ?? "Mercado (NFC-e)",
+        categoria_id: catId,
+        forma_pagamento_id: formaId,
+        tipo: "Despesa",
+        resp_type: emCasal ? "casal" : "member",
+        resp_member_id: emCasal ? null : ctx.memberId,
+        split_pct: emCasal ? 50 : null,
+        pago_por: emCasal ? ctx.memberId : null,
+        valor: valorFinal,
+        status_pagamento: "Pago",
+        obs,
+        ...(nfc.chaveAcesso ? { import_chave: `nfce:${nfc.chaveAcesso}` } : {}),
+        created_by: ctx.userId,
+      })
+      .select("id")
+      .single<{ id: string }>();
+    if (erroLanc?.code === "23505") return falha("Esse cupom já foi lançado.");
+    if (erroLanc || !lanc) return falha(msgErro(erroLanc, "Não foi possível lançar o cupom fiscal."));
+
+    let arquivados: ItemCompra[] = [];
+    if (listaAlvo && comprados.length > 0) {
+      const { data, error: erroArquivo } = await supabase
+        .from("itens_compra")
+        .update({ arquivado_em: new Date().toISOString() })
+        .eq("household_id", ctx.householdId)
+        .eq("lista_id", listaAlvo.id)
+        .in("id", comprados.map((i) => i.id))
+        .not("comprado_em", "is", null)
+        .is("arquivado_em", null)
+        .select("id")
+        .returns<{ id: string }[]>();
+      // Nada saiu da lista: a compra já foi finalizada (pelo outro, ao mesmo tempo) ou o banco recusou. O gasto
+      // recém-gravado sai, para a compra não entrar em dobro.
+      if (erroArquivo || !data?.length) {
+        const { error: erroApagar } = await supabase
+          .from("lancamentos")
+          .delete()
+          .eq("id", lanc.id)
+          .eq("household_id", ctx.householdId);
+        if (erroApagar) return falha("Não deu para confirmar o que foi gravado. Confira o Extrato antes de tentar de novo.");
+        if (erroArquivo) return falha(msgErro(erroArquivo, "Não foi possível fechar a compra."));
+        return falha("Esta compra já foi finalizada. Recarregue a página.");
+      }
+      const ids = new Set(data.map((i) => i.id));
+      arquivados = comprados.filter((i) => ids.has(i.id));
+    }
+
+    revalidar();
+    revalidatePath("/lancamentos");
+    const resultado = { ...OK, lancamentoId: lanc.id, valor: valorFinal };
+    if (restrita) return resultado;
+
+    // Da nota com itens (XML), o que não está na lista também entra na despensa; o que está, conta uma vez só.
+    const daNota = (nfc.itens ?? []).filter(
+      (n) => !arquivados.some((i) => (n.ean && i.ean === n.ean) || normalizar(i.nome) === normalizar(n.nome)),
+    );
+    const comEan = (nfc.itens ?? []).flatMap((n) => (n.ean ? [{ ...n, ean: n.ean }] : []));
+    // Produto da nota que o catálogo ainda não tem: cria (ON CONFLICT DO NOTHING só pede a permissão de insert; o
+    // upsert comum tentava atualizar colunas sem permissão e falhava calado). Nome, unidade e preço vão no update.
+    const { error: erroNovos } = comEan.length
+      ? await supabase.from("products_catalog").upsert(
+          comEan.map((n) => ({
             household_id: ctx.householdId,
-            barcode_ean: itemNfc.ean,
-            name: itemNfc.nome,
-            unit: itemNfc.unidade ?? null,
-            last_paid_price: itemNfc.precoUnitario,
-            last_market_name: nfc.fornecedor ?? null,
+            barcode_ean: n.ean,
+            name: n.nome,
+            unit: n.unidade ?? null,
             source: "nfce",
             created_by: ctx.userId,
-            updated_at: agora,
-          },
-          { onConflict: "household_id,barcode_ean" },
-        );
-      }
+          })),
+          { onConflict: "household_id,barcode_ean", ignoreDuplicates: true },
+        )
+      : { error: null };
+    const [erroCatalogo, erroDespensa] = await Promise.all([
+      atualizarCatalogo(
+        supabase,
+        ctx.householdId,
+        [
+          ...comEanEPreco(arquivados),
+          ...comEan.map((n) => ({ ean: n.ean, preco: n.precoUnitario, nome: n.nome, unidade: n.unidade })),
+        ],
+        nfc.fornecedor ?? null,
+      ),
+      abastecerDespensa(supabase, ctx, [
+        ...arquivados.map(paraDespensa),
+        ...daNota.map((n) => ({
+          nome: n.nome,
+          ean: n.ean ?? null,
+          quantidade: n.quantidade > 0 ? n.quantidade : 1,
+          unidade: n.unidade || "un",
+        })),
+      ]),
+    ]);
+    if ((erroNovos && !ausenteNoBanco(erroNovos)) || erroCatalogo || erroDespensa) {
+      return { ...resultado, error: DESPENSA_FALHOU };
     }
-  }
-
-  if (itensParaDespensa.length > 0 && !restrita) {
-    const { data: estoqueAtual, error: erroDespensa } = await supabase
-      .from("pantry_items")
-      .select("id, name, barcode_ean, quantity")
-      .eq("household_id", ctx.householdId)
-      .returns<{ id: string; name: string; barcode_ean: string | null; quantity: number }[]>();
-    if (!erroDespensa && estoqueAtual) {
-      for (const item of itensParaDespensa) {
-        const existente = estoqueAtual.find(
-          (p) => (item.ean && p.barcode_ean === item.ean) || normalizar(p.name) === normalizar(item.nome),
-        );
-        if (existente) {
-          await supabase
-            .from("pantry_items")
-            .update({
-              quantity: emCentavos(Number(existente.quantity) + item.qtd),
-              updated_at: agora,
-            })
-            .eq("id", existente.id)
-            .eq("household_id", ctx.householdId);
-        } else {
-          await supabase.from("pantry_items").insert({
-            household_id: ctx.householdId,
-            name: item.nome.slice(0, 80),
-            barcode_ean: item.ean ?? null,
-            quantity: item.qtd,
-            min_quantity: 1,
-            unit: item.unit,
-            created_by: ctx.userId,
-          });
-        }
-      }
-    }
-  }
-
-  revalidar();
-  revalidatePath("/lancamentos");
-  return { ...OK, lancamentoId: lanc.id, valor: valorFinal };
+    return resultado;
+  });
 }

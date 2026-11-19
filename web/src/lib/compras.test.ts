@@ -161,6 +161,7 @@ describe("preço por item", () => {
 
   it("totalSeTodosComPreco: nada de total parcial", () => {
     expect(totalSeTodosComPreco([{ preco: 5 }, { preco: 2.5 }])).toBe(7.5);
+    expect(totalSeTodosComPreco([{ preco: 5, quantidade: "2 un" }, { preco: 2.5 }])).toBe(12.5);
     expect(totalSeTodosComPreco([{ preco: 5 }, { preco: null }])).toBeNull();
     expect(totalSeTodosComPreco([{ preco: 5 }, {}])).toBeNull();
     expect(totalSeTodosComPreco([])).toBeNull();
