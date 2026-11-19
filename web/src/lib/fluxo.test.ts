@@ -103,20 +103,29 @@ describe("fixosPrevistos", () => {
   it("projeta cada fixo no vencimento que cai na janela, atravessando o mês", () => {
     const r = fixosPrevistos(fixos, () => false, HOJE, "2026-12-17");
     expect(r.map((m) => [m.dia, m.rotulo, m.valor])).toEqual([
-      ["2026-11-20", "Luz", -200], // o aluguel de 5/11 já passou
+      ["2026-11-05", "Aluguel", -1500], // venceu e não foi lançado: ainda vai sair
+      ["2026-11-20", "Luz", -200],
       ["2026-12-05", "Aluguel", -1500],
     ]);
   });
 
+  it("o fixo do mês que já venceu e não foi lançado cai em hoje no fluxo, como a tela diz (NAV-05)", () => {
+    const fluxo = fluxoProjetado(fixosPrevistos(fixos, () => false, HOJE, "2026-11-30"), 1000, HOJE, 13);
+    expect(fluxo[0]).toMatchObject({ dia: HOJE, saidas: 1500, saldo: -500 });
+  });
+
   it("não projeta o fixo já coberto ou pulado naquele mês", () => {
     const r = fixosPrevistos(fixos, (id, comp) => id === "b" && comp === "2026-11", HOJE, "2026-12-31");
-    expect(r.map((m) => m.dia)).toEqual(["2026-12-05", "2026-12-20"]);
+    expect(r.map((m) => m.dia)).toEqual(["2026-11-05", "2026-12-05", "2026-12-20"]);
   });
 });
 
 describe("fixosPrevistos como receita", () => {
   it("com entrada=true o valor entra (positivo) e a origem é receita", () => {
     const r = fixosPrevistos([{ id: "s", descricao: "Salário", valor: 5000, dia_vencimento: 5 }], () => false, HOJE, "2026-12-17", true);
-    expect(r.map((m) => [m.dia, m.valor, m.origem])).toEqual([["2026-12-05", 5000, "receita"]]);
+    expect(r.map((m) => [m.dia, m.valor, m.origem])).toEqual([
+      ["2026-11-05", 5000, "receita"],
+      ["2026-12-05", 5000, "receita"],
+    ]);
   });
 });

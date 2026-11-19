@@ -4,14 +4,12 @@ import { revalidatePath } from "next/cache";
 import type { HouseholdContext } from "@/lib/household";
 import { comContexto, falha, OK, type ActionResult } from "@/lib/actions";
 import { msgErro } from "@/lib/erros";
-import { texto } from "@/lib/form";
+import { ehUuid, texto } from "@/lib/form";
+import { dataNaFaixa } from "@/lib/lancamentos";
 import { PRIORIDADES, STATUS_ABERTOS, STATUS_MUDAVEIS } from "@/lib/tarefas";
 import type { PrioridadeTarefa, StatusTarefa } from "@/lib/supabase/types";
 
-// Toda parte do vínculo passa pelo UUID antes de ir ao banco: um id malformado
-// viraria erro de sintaxe do Postgres em vez de mensagem para o usuário.
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DATA_ISO = /^\d{4}-\d{2}-\d{2}$/;
+const SUMIU = "Tarefa não encontrada. Recarregue a página.";
 
 interface Campos {
   titulo: string;
@@ -34,9 +32,10 @@ function lerCampos(formData: FormData): { campos: Campos } | { erro: string } {
 
   if (!titulo || titulo.length > 120) return { erro: "O título deve ter de 1 a 120 caracteres." };
   if (descricao.length > 1000) return { erro: "A descrição pode ter até 1000 caracteres." };
-  if (prazo && !DATA_ISO.test(prazo)) return { erro: "Prazo inválido." };
+  if (prazo && !dataNaFaixa(prazo)) return { erro: "Prazo inválido." };
   if (!prioridade) return { erro: "Prioridade inválida." };
-  if (partes.length > 2 || !partes.every((p) => UUID.test(p))) return { erro: "Vínculo inválido." };
+  // Toda parte do vínculo passa pelo uuid antes de ir ao banco: um id malformado viraria erro de sintaxe do Postgres.
+  if (partes.length > 2 || !partes.every(ehUuid)) return { erro: "Vínculo inválido." };
 
   const [projeto_id = null, etapa_id = null] = partes;
   return {
@@ -84,6 +83,7 @@ export async function criarTarefa(formData: FormData): Promise<ActionResult> {
 // O escopo nunca muda na edição (o trigger também barra).
 export async function editarTarefa(id: string, formData: FormData): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(id)) return falha("Tarefa inválida.");
     const lido = lerCampos(formData);
     const status = STATUS_ABERTOS.find((s) => s === formData.get("status"));
     const aguardandoDe = texto(formData, "aguardandoDe");
@@ -116,9 +116,10 @@ export async function editarTarefa(id: string, formData: FormData): Promise<Acti
 
 export async function mudarStatus(id: string, status: StatusTarefa): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(id)) return falha("Tarefa inválida.");
     if (!STATUS_MUDAVEIS.includes(status)) return falha("Status inválido.");
 
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("tarefas")
       .update({
         status,
@@ -126,8 +127,10 @@ export async function mudarStatus(id: string, status: StatusTarefa): Promise<Act
         aguardando_de: null,
       })
       .eq("id", id)
-      .eq("household_id", ctx.householdId);
+      .eq("household_id", ctx.householdId)
+      .select("id");
     if (error) return falha(msgErro(error, "Não foi possível atualizar o status da tarefa."));
+    if (!data?.length) return falha(SUMIU);
     revalidatePath("/tarefas");
     revalidatePath("/dashboard");
     return OK;
@@ -136,12 +139,15 @@ export async function mudarStatus(id: string, status: StatusTarefa): Promise<Act
 
 export async function excluirTarefa(id: string): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
-    const { error } = await supabase
+    if (!ehUuid(id)) return falha("Tarefa inválida.");
+    const { data, error } = await supabase
       .from("tarefas")
       .delete()
       .eq("id", id)
-      .eq("household_id", ctx.householdId);
+      .eq("household_id", ctx.householdId)
+      .select("id");
     if (error) return falha(msgErro(error, "Não foi possível excluir a tarefa."));
+    if (!data?.length) return falha(SUMIU);
     revalidatePath("/tarefas");
     revalidatePath("/dashboard");
     return OK;

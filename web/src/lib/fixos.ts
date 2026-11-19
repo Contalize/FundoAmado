@@ -1,7 +1,8 @@
 // Quando um fixo vira lançamento SOZINHO (MOTOR_E_PSICOLOGIA.md R5). Funções puras; a action só aplica.
 //
 // Regra, escolhida para nunca dar alarme falso nem dar como pago o que não foi:
-//  • fixo comum (boleto, Pix, cartão…): entra como "A Pagar" na janela [vencimento − 7 dias, vencimento].
+//  • fixo comum (boleto, Pix, cartão…): entra como "A Pagar" na janela [vencimento − 7 dias, vencimento]. A janela
+//    atravessa a virada do mês: o fixo do dia 1 entra no fim do mês anterior, já na competência do mês seguinte.
 //    Passou do vencimento sem o app ter aberto? Não entra sozinho: o app não sabe se foi pago, e um
 //    "atrasado" inventado seria pior que esperar a pessoa lançar (o botão manual segue lá);
 //  • débito automático: o banco debita sozinho, então entra como "Pago" a partir do vencimento (nunca antes:
@@ -23,6 +24,18 @@ export function vencimentoDoFixo(diaVencimento: number, mes: number, ano: number
 export function deveLancarSozinho(p: { formaNome: string | undefined; vencimento: string; hoje: string }): boolean {
   if (ehDebitoAutomatico(p.formaNome)) return p.hoje >= p.vencimento;
   return p.hoje <= p.vencimento && p.hoje >= somarDias(p.vencimento, -ANTECEDENCIA_DIAS);
+}
+
+// O vencimento que está na janela de hoje: o deste mês ou o do seguinte (o do dia 1 entra a partir do dia 24 ou 25 do
+// mês anterior). Nunca os dois: a janela tem 8 dias e os vencimentos distam um mês.
+export function vencimentoNaJanela(diaVencimento: number, formaNome: string | undefined, hoje: string): string | null {
+  const [ano, mes] = hoje.split("-").map(Number);
+  const seguinte = somarMeses({ mes, ano }, 1);
+  return (
+    [vencimentoDoFixo(diaVencimento, mes, ano), vencimentoDoFixo(diaVencimento, seguinte.mes, seguinte.ano)].find(
+      (vencimento) => deveLancarSozinho({ formaNome, vencimento, hoje }),
+    ) ?? null
+  );
 }
 
 // Fixo individual só vale para o dono (o RLS já esconde, isto é a segunda trava no código).
@@ -47,11 +60,12 @@ export function fixosJaCobertos(
       cobertos.add(f.id);
       continue;
     }
+    // Sem descrição ou sem categoria (quem chama não as tem), esse critério não vale.
     const nome = normalizarDescricao(f.descricao);
     const igual = soltos.some(
       (l) =>
-        normalizarDescricao(l.descricao) === nome ||
-        (l.categoria_id === f.categoria_id && Math.abs(l.valor - f.valor) < 0.005),
+        (nome !== "" && normalizarDescricao(l.descricao) === nome) ||
+        (f.categoria_id !== "" && l.categoria_id === f.categoria_id && Math.abs(l.valor - f.valor) < 0.005),
     );
     if (igual) cobertos.add(f.id);
   }
@@ -66,27 +80,23 @@ export interface FixoParaLancar {
   formas_pagamento: { nome: string } | null;
 }
 
-// Dos fixos ativos, os que o app lança agora: do usuário, ainda sem lançamento no mês, não pulados e dentro
-// da janela.
+// Dos fixos ativos, os que o app lança agora, cada um com o vencimento que está na janela (deste mês ou do seguinte):
+// do usuário, ainda sem lançamento no mês desse vencimento e não pulados nele. `jaLancados` e `pulados` dizem, para o
+// mês "YYYY-MM", que fixos ficam de fora.
 export function escolherFixosParaLancar<T extends FixoParaLancar>(p: {
   fixos: T[];
-  jaLancados: Set<string>;
-  pulados: Set<string>;
+  jaLancados: (mes: string) => Set<string>;
+  pulados: (mes: string) => Set<string>;
   hoje: string; // YYYY-MM-DD
   memberId: string;
-}): T[] {
-  const [ano, mes] = p.hoje.split("-").map(Number);
-  return p.fixos.filter(
-    (f) =>
-      fixoEhDoUsuario(f, p.memberId) &&
-      !p.jaLancados.has(f.id) &&
-      !p.pulados.has(f.id) &&
-      deveLancarSozinho({
-        formaNome: f.formas_pagamento?.nome,
-        vencimento: vencimentoDoFixo(f.dia_vencimento, mes, ano),
-        hoje: p.hoje,
-      }),
-  );
+}): { fixo: T; vencimento: string }[] {
+  return p.fixos.flatMap((fixo) => {
+    if (!fixoEhDoUsuario(fixo, p.memberId)) return [];
+    const vencimento = vencimentoNaJanela(fixo.dia_vencimento, fixo.formas_pagamento?.nome, p.hoje);
+    if (!vencimento) return [];
+    const mes = vencimento.slice(0, 7);
+    return p.jaLancados(mes).has(fixo.id) || p.pulados(mes).has(fixo.id) ? [] : [{ fixo, vencimento }];
+  });
 }
 
 // ── Fixo de valor que varia (água, luz, gás) ────────────────────────────────────────────────────────────

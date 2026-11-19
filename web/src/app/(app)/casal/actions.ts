@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { comContexto, falha, OK, type ActionResult } from "@/lib/actions";
 import { msgErro } from "@/lib/erros";
 import { ehUuid, opcional, texto } from "@/lib/form";
+import { dataNaFaixa } from "@/lib/lancamentos";
 import { hojeSP } from "@/lib/periodo";
 
 const revalidar = () => revalidatePath("/casal");
@@ -16,7 +17,7 @@ export async function criarEventoCasal(formData: FormData): Promise<ActionResult
     const notes = opcional(formData, "notes");
 
     if (!title || title.length > 100) return falha("Informe o título (até 100 caracteres).");
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(startsOn)) return falha("Data inválida.");
+    if (!dataNaFaixa(startsOn, "1900-01-01")) return falha("Data inválida.");
     if (notes && notes.length > 500) return falha("Observação longa demais.");
 
     const { error } = await supabase.from("couple_events").insert({

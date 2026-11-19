@@ -3,6 +3,13 @@ import { separarPendencias } from "./vencimentos";
 
 const HOJE = "2026-10-09";
 
+describe("separarPendencias em centavos (LOG-19)", () => {
+  it("0,10 + 0,20 é 0,30", () => {
+    const r = separarPendencias([], [{ data_pagamento: "2026-12-01", valor: 0.1 }, { data_pagamento: "2026-12-01", valor: 0.2 }], "2026-11-18");
+    expect(r.aVencer.total).toBe(0.3);
+  });
+});
+
 describe("separarPendencias", () => {
   // Caso real que a revisão apontou: 5 contas vencidas de setembro + 1 que vence hoje.
   const vencimentos = [

@@ -6,6 +6,7 @@ const estado = vi.hoisted(() => ({
   ctx: null as null | Record<string, unknown>,
   tabelas: {} as Record<string, { data?: unknown; error?: Erro | null }>,
   insertErros: [] as (Erro | null)[], // um por insert, na ordem
+  updateErros: [] as (Erro | null)[], // um por update, na ordem
   inserts: [] as { tabela: string; linha: Record<string, unknown> }[],
   updates: [] as { tabela: string; linha: Record<string, unknown> }[],
 }));
@@ -28,7 +29,7 @@ vi.mock("@/lib/supabase/server", () => ({
               }
               if (ehUpdate) {
                 estado.updates.push({ tabela, linha });
-                return Promise.resolve({ data: null, error: null }).then(ok, ko);
+                return Promise.resolve({ data: null, error: estado.updateErros.shift() ?? null }).then(ok, ko);
               }
               return Promise.resolve({ error: null, data: [], ...(estado.tabelas[tabela] ?? {}) }).then(ok, ko);
             };
@@ -95,6 +96,7 @@ beforeEach(() => {
   estado.ctx = ctx;
   estado.tabelas = {};
   estado.insertErros = [];
+  estado.updateErros = [];
   estado.inserts = [];
   estado.updates = [];
 });
@@ -123,6 +125,12 @@ describe("criarReceitaFixa", () => {
     expect(estado.inserts).toEqual([]);
   });
 
+  it("\"Cartao de credito\", sem acento, também é Crédito (LOG-21)", async () => {
+    estado.tabelas.categorias = { data: { nivel1: "Receita" } };
+    estado.tabelas.formas_pagamento = { data: { nome: "Cartao de credito" } };
+    expect((await criarReceitaFixa(formulario(campos))).error).toBe("Forma de recebimento inválida.");
+  });
+
   it("recusa a forma Crédito mesmo que o formulário a mande", async () => {
     estado.tabelas.categorias = { data: { nivel1: "Receita" } };
     estado.tabelas.formas_pagamento = { data: { nome: "Crédito" } };
@@ -134,6 +142,15 @@ describe("criarReceitaFixa", () => {
     expect((await criarReceitaFixa(formulario({ ...campos, dia: "32" }))).error).toBe("Dia de recebimento inválido.");
     expect((await criarReceitaFixa(formulario({ ...campos, valor: "0" }))).error).toBe("Valor inválido.");
     expect(estado.inserts).toEqual([]);
+  });
+
+  it("janela já aberta: a receita nova entra na hora, sem esperar a rotina do dia seguinte (NAV-09)", async () => {
+    estado.tabelas.categorias = { data: { nivel1: "Receita" } };
+    estado.tabelas.formas_pagamento = { data: { nome: "Pix" } };
+    estado.tabelas.receitas_fixas = { data: [receita("nova", 15)] }; // o que a rotina lê depois do cadastro
+    expect((await criarReceitaFixa(formulario({ ...campos, dia: "15" }))).error).toBeNull();
+    expect(estado.inserts.map((i) => i.tabela)).toEqual(["receitas_fixas", "lancamentos"]);
+    expect(estado.inserts[1].linha).toMatchObject({ receita_fixa_id: "nova", data: "2026-10-15" });
   });
 
   it("antes da 0031 explica o que falta", async () => {
@@ -189,7 +206,7 @@ describe("lancarReceitasFixasSozinhas", () => {
   it("não lança se uma receita parecida já foi lançada à mão no mês", async () => {
     estado.tabelas.receitas_fixas = { data: [receita("a", 15)] };
     estado.tabelas.lancamentos = {
-      data: [{ receita_fixa_id: null, descricao: "Receita a", categoria_id: "outra", valor: 1 }],
+      data: [{ receita_fixa_id: null, descricao: "Receita a", categoria_id: "outra", valor: 1, data: "2026-10-05" }],
     };
     expect((await lancarReceitasFixasSozinhas()).lancados).toBe(0);
     expect(estado.inserts).toEqual([]);
@@ -206,6 +223,30 @@ describe("lancarReceitasFixasSozinhas", () => {
     estado.insertErros = [{ code: "XX000", message: "boom" }];
     expect(await lancarReceitasFixasSozinhas()).toEqual({ lancados: 0, erro: true });
     expect(estado.updates).toEqual([]);
+  });
+
+  it("a janela atravessa o mês: o salário do dia 2 entra em 26/10, na competência de novembro (LOG-04)", async () => {
+    vi.setSystemTime(new Date("2026-10-26T15:00:00Z"));
+    estado.tabelas.receitas_fixas = { data: [receita("a", 2, { ultima_competencia: "2026-10" })] };
+    expect(await lancarReceitasFixasSozinhas()).toEqual({ lancados: 1, erro: false });
+    expect(estado.inserts[0].linha).toMatchObject({ data: "2026-11-02", receita_fixa_id: "a" });
+    expect(estado.updates).toEqual([{ tabela: "receitas_fixas", linha: { ultima_competencia: "2026-11" } }]);
+  });
+
+  it("no mês seguinte, o lembrete e o que foi lançado à mão valem para a competência do vencimento", async () => {
+    vi.setSystemTime(new Date("2026-10-27T15:00:00Z"));
+    estado.tabelas.receitas_fixas = { data: [receita("a", 2, { ultima_competencia: "2026-11" }), receita("b", 3)] };
+    estado.tabelas.lancamentos = {
+      data: [{ receita_fixa_id: null, descricao: "Receita b", categoria_id: "x", valor: 1, data: "2026-11-01" }],
+    };
+    expect((await lancarReceitasFixasSozinhas()).lancados).toBe(0);
+    expect(estado.inserts).toEqual([]);
+  });
+
+  it("falha ao lembrar o mês não é engolida (LOG-14)", async () => {
+    estado.tabelas.receitas_fixas = { data: [receita("a", 15)] };
+    estado.updateErros = [{ code: "XX000", message: "boom" }];
+    expect(await lancarReceitasFixasSozinhas()).toEqual({ lancados: 1, erro: true });
   });
 
   it("ignora receita fixa de outro membro (segunda trava, além do RLS)", async () => {

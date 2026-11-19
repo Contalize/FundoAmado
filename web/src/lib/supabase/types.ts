@@ -15,6 +15,8 @@ export interface HouseholdMember {
   user_id: string;
   role: "owner" | "member";
   joined_at: string;
+  // Parte combinada na Divisão (0020); nula = partes iguais. Vem no contexto (getHouseholdContext).
+  parte_pct?: number | null;
   profiles: Profile | null;
 }
 

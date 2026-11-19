@@ -3,6 +3,8 @@
 // (VISAO_PRODUTO §3.12): antirrábica e polivalente com reforço anual; vermífugo do adulto a cada 3 a 6 meses.
 // Antipulgas, banho e consulta não têm intervalo único (depende do produto e do animal), então ficam em branco.
 
+import { somarDias } from "@/lib/periodo";
+
 export const ESPECIES = { cao: "Cão", gato: "Gato", outro: "Outro" } as const;
 export type Especie = keyof typeof ESPECIES;
 // hasOwn, não `in`: "toString" e "constructor" existem em todo objeto e passariam como espécie.
@@ -75,10 +77,7 @@ export function prazoDoCuidado(proximoEm: string | null, hoje: string): { nivel:
 
 // A próxima data depois de feito: só existe para cuidado que repete.
 export function proximoDepoisDe(feitoEm: string, intervaloDias: number | null): string | null {
-  if (!intervaloDias) return null;
-  const d = new Date(`${feitoEm}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + intervaloDias);
-  return d.toISOString().slice(0, 10);
+  return intervaloDias ? somarDias(feitoEm, intervaloDias) : null;
 }
 
 // Mais urgente primeiro; os sem próxima data (só o registro do que foi feito) ficam no fim.

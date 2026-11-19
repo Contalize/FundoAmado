@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { comContexto, falha, OK, type ActionResult } from "@/lib/actions";
 import { msgErro } from "@/lib/erros";
 import { ehUuid, texto } from "@/lib/form";
+import { dataNaFaixa } from "@/lib/lancamentos";
 import { hojeSP } from "@/lib/periodo";
 import { ehEspecie, proximoDepoisDe, tipoDeCuidado } from "@/lib/pets";
 
@@ -12,12 +13,7 @@ const revalidar = () => {
   revalidatePath("/dashboard");
 };
 
-const DATA = /^\d{4}-\d{2}-\d{2}$/;
-const dataValida = (s: string): boolean => {
-  if (!DATA.test(s) || s < "1980-01-01" || s > "2100-12-31") return false;
-  const d = new Date(`${s}T12:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
-};
+const dataValida = (s: string): boolean => dataNaFaixa(s, "1980-01-01");
 // Data opcional de formulário: "" = não informada (null); texto que não é data válida na faixa = inválida (undefined).
 const dataOpcional = (bruto: string): string | null | undefined =>
   bruto === "" ? null : dataValida(bruto) ? bruto : undefined;

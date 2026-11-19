@@ -12,7 +12,10 @@ const estado = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/household", () => ({ getHouseholdContext: async () => estado.ctx }));
-vi.mock("@/lib/periodo", () => ({ hojeSP: () => "2026-11-14" }));
+vi.mock("@/lib/periodo", async (original) => ({
+  ...(await original<typeof import("@/lib/periodo")>()),
+  hojeSP: () => "2026-11-14",
+}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({

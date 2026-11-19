@@ -7,6 +7,7 @@ import { msgErro } from "@/lib/erros";
 import { nomeDeCadastro } from "@/lib/cadastros";
 import { saldoValido } from "@/lib/contas";
 import { diaValido } from "@/lib/cartoes";
+import { dataNaFaixa } from "@/lib/lancamentos";
 
 // Cartões aparecem no Início, nos formulários e na tela de faturas: renova o app todo.
 function revalidar() {
@@ -14,6 +15,8 @@ function revalidar() {
 }
 
 const JA_EXISTE = "Já existe um cartão com esse nome.";
+// Update/delete que não achou a linha (outra família, ou já apagado) não é "salvo".
+const SUMIU = "Cartão não encontrado. Recarregue a página.";
 
 // Campos comuns a criar e editar. Limite vazio = não informado; os dias são obrigatórios (sem eles não há fatura).
 function lerCartao(formData: FormData): { erro: string } | { nome: string; fechamento: number; vencimento: number; limite: number | null } {
@@ -59,12 +62,14 @@ export async function editarCartao(id: string, formData: FormData): Promise<Acti
     if (!ehUuid(id)) return falha("Cartão inválido.");
     const c = lerCartao(formData);
     if ("erro" in c) return falha(c.erro);
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("cartoes")
       .update({ nome: c.nome, dia_fechamento: c.fechamento, dia_vencimento: c.vencimento, limite: c.limite })
       .eq("id", id)
-      .eq("household_id", ctx.householdId);
+      .eq("household_id", ctx.householdId)
+      .select("id");
     if (error) return falha(error.code === "23505" ? JA_EXISTE : msgErro(error, "Não foi possível salvar o cartão."));
+    if (!data?.length) return falha(SUMIU);
     revalidar();
     return OK;
   });
@@ -73,13 +78,15 @@ export async function editarCartao(id: string, formData: FormData): Promise<Acti
 // Arquivar tira o cartão dos formulários, mas guarda as compras e as faturas que faltam pagar.
 export async function arquivarCartao(id: string, arquivado: boolean): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
-    if (!ehUuid(id)) return falha("Cartão inválido.");
-    const { error } = await supabase
+    if (!ehUuid(id) || typeof arquivado !== "boolean") return falha("Cartão inválido.");
+    const { data, error } = await supabase
       .from("cartoes")
-      .update({ arquivado: arquivado === true })
+      .update({ arquivado })
       .eq("id", id)
-      .eq("household_id", ctx.householdId);
+      .eq("household_id", ctx.householdId)
+      .select("id");
     if (error) return falha(msgErro(error, "Não foi possível atualizar o cartão."));
+    if (!data?.length) return falha(SUMIU);
     revalidar();
     return OK;
   });
@@ -89,7 +96,7 @@ export async function arquivarCartao(id: string, arquivado: boolean): Promise<Ac
 export async function excluirCartao(id: string): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
     if (!ehUuid(id)) return falha("Cartão inválido.");
-    const { error } = await supabase.from("cartoes").delete().eq("id", id).eq("household_id", ctx.householdId);
+    const { data, error } = await supabase.from("cartoes").delete().eq("id", id).eq("household_id", ctx.householdId).select("id");
     if (error) {
       return falha(
         error.code === "23503"
@@ -97,6 +104,7 @@ export async function excluirCartao(id: string): Promise<ActionResult> {
           : msgErro(error, "Não foi possível excluir o cartão."),
       );
     }
+    if (!data?.length) return falha(SUMIU);
     revalidar();
     return OK;
   });
@@ -107,7 +115,7 @@ export async function excluirCartao(id: string): Promise<ActionResult> {
 export async function pagarFatura(cartaoId: string, vencimento: string, formData: FormData): Promise<ActionResult> {
   return comContexto(async (_ctx, supabase) => {
     if (!ehUuid(cartaoId)) return falha("Cartão inválido.");
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(vencimento)) return falha("Fatura inválida.");
+    if (typeof vencimento !== "string" || !dataNaFaixa(vencimento)) return falha("Fatura inválida.");
     const contaId = texto(formData, "contaId");
     if (contaId && !ehUuid(contaId)) return falha("Conta inválida.");
     const { error } = await supabase.rpc("pagar_fatura", {

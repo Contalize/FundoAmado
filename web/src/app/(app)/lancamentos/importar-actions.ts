@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { comContexto, falha, OK, type ActionResult } from "@/lib/actions";
 import { todasAsLinhas } from "@/lib/consulta";
 import { msgErro } from "@/lib/erros";
-import { ehUuid } from "@/lib/form";
+import { ehUuid, VALOR_MAXIMO } from "@/lib/form";
 import { categoriaServeTipo } from "@/lib/lancamentos";
 import {
   MAX_DESCRICAO,
@@ -94,7 +94,7 @@ export async function importarLancamentos(entrada: EntradaImportacao): Promise<R
       const descricaoOk = typeof l?.descricao === "string" && l.descricao.trim().length >= 1 && l.descricao.length <= MAX_DESCRICAO;
       // Em centavos exatos: 0,004 arredondaria para 0,00 e o banco recusaria o lote já na metade.
       const valorOk =
-        typeof l?.valor === "number" && Number.isFinite(l.valor) && l.valor >= 0.01 && l.valor < 1e9 && Math.round(l.valor * 100) / 100 === l.valor;
+        typeof l?.valor === "number" && Number.isFinite(l.valor) && l.valor >= 0.01 && l.valor < VALOR_MAXIMO && Math.round(l.valor * 100) / 100 === l.valor;
       const chaveOk = typeof l?.chave === "string" && l.chave.length >= 1 && l.chave.length <= 200;
       if (!dataOk || !descricaoOk || !valorOk || !chaveOk || (l.tipo !== "Despesa" && l.tipo !== "Receita") || !ehUuid(l.categoriaId)) {
         return falha("Há lançamentos inválidos no arquivo. Leia o extrato de novo.");

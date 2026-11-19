@@ -13,7 +13,7 @@ export interface ContaState extends ActionResult {
 
 export async function atualizarNome(_prev: ContaState, formData: FormData): Promise<ContaState> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return { error: "Sessão inválida." };
+  if (!ctx) return { error: "Sua sessão expirou. Entre de novo." };
   const displayName = String(formData.get("displayName") ?? "").trim();
   if (!displayName) return { error: "Informe seu nome." };
 
@@ -30,7 +30,7 @@ export async function trocarSenha(_prev: ContaState, formData: FormData): Promis
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   const email = typeof data?.claims.email === "string" ? data.claims.email : null;
-  if (!email) return { error: "Sessão inválida." };
+  if (!email) return { error: "Sua sessão expirou. Entre de novo." };
 
   const senhaAtual = String(formData.get("senhaAtual") ?? "");
   const novaSenha = String(formData.get("novaSenha") ?? "");

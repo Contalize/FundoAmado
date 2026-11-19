@@ -6,7 +6,7 @@ import type { HouseholdContext } from "@/lib/household";
 import { comContexto, falha, OK, revalidarProjetos, type ActionResult } from "@/lib/actions";
 import { ausenteNoBanco } from "@/lib/consulta";
 import { msgErro } from "@/lib/erros";
-import { ehUuid, numero, opcional, texto } from "@/lib/form";
+import { ehUuid, numero, opcional, texto, VALOR_MAXIMO } from "@/lib/form";
 import { dataNaFaixa } from "@/lib/lancamentos";
 import { argsDoModelo, ehModelo, problemaDaAncora } from "@/lib/modelos";
 import { hojeSP } from "@/lib/periodo";
@@ -15,10 +15,20 @@ import { planoDePagamento } from "@/lib/projetos";
 // Data opcional do formulário: vazia = sem data; fora de 2000–2100 (ou "infinity", que o Postgres aceita) barra a
 // ação. Sem isso o cartão mostraria "O prazo passou em undefined/infinity".
 const DATA_INVALIDA = "Informe uma data entre os anos 2000 e 2100.";
+// Update/delete que não achou a linha (outra família, ou já apagada por outra pessoa) não é "salvo".
+const PROJETO_SUMIU = "Projeto não encontrado. Recarregue a página.";
+const ETAPA_SUMIU = "Etapa não encontrada. Recarregue a página.";
+const META_SUMIU = "Meta não encontrada. Recarregue a página.";
 function dataOpcional(formData: FormData, campo: string): string | null | undefined {
   const valor = opcional(formData, campo);
   if (valor === null) return null;
   return dataNaFaixa(valor) ? valor : undefined;
+}
+
+// Os mesmos limites do banco (0004): nome, título, item e fornecedor até 80; ícone até 16.
+function textoGrande(campos: [rotulo: string, valor: string, maximo: number][]): string | null {
+  const grande = campos.find(([, valor, maximo]) => valor.length > maximo);
+  return grande ? `${grande[0]} pode ter até ${grande[2]} caracteres.` : null;
 }
 
 // "eu" → o próprio usuário é o dono (ctx.memberId, nunca um id do form); "casal" → os dois.
@@ -40,7 +50,10 @@ export async function criarProjeto(formData: FormData): Promise<ActionResult> {
     const campoModelo = texto(formData, "modelo");
     const modelo = ehModelo(campoModelo) ? campoModelo : null; // outro valor = projeto livre
     if (!nome) return falha("Informe o nome do projeto.");
+    const grande = textoGrande([["O nome", nome, 80], ["O ícone", texto(formData, "icone"), 16]]);
+    if (grande) return falha(grande);
     if (!Number.isFinite(orcamento) || orcamento < 0) return falha("Orçamento inválido.");
+    if (orcamento >= VALOR_MAXIMO) return falha("Valor acima do limite.");
     if (!escopo) return falha("Responsável inválido.");
     const dataLimite = dataOpcional(formData, "dataLimite");
     if (dataLimite === undefined) return falha(DATA_INVALIDA);
@@ -158,13 +171,17 @@ export async function editarProjeto(id: string, formData: FormData): Promise<Act
     const nome = texto(formData, "nome");
     const orcamento = numero(formData, "orcamento");
     const status = texto(formData, "status");
+    if (!ehUuid(id)) return falha("Projeto inválido.");
     if (!nome) return falha("Informe o nome do projeto.");
+    const grande = textoGrande([["O nome", nome, 80], ["O ícone", texto(formData, "icone"), 16]]);
+    if (grande) return falha(grande);
     if (!Number.isFinite(orcamento) || orcamento < 0) return falha("Orçamento inválido.");
+    if (orcamento >= VALOR_MAXIMO) return falha("Valor acima do limite.");
     if (status !== "Ativo" && status !== "Concluído") return falha("Status inválido.");
     const dataLimite = dataOpcional(formData, "dataLimite");
     if (dataLimite === undefined) return falha(DATA_INVALIDA);
 
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("projetos")
       .update({
         nome,
@@ -174,8 +191,10 @@ export async function editarProjeto(id: string, formData: FormData): Promise<Act
         status,
       })
       .eq("id", id)
-      .eq("household_id", ctx.householdId);
+      .eq("household_id", ctx.householdId)
+      .select("id");
     if (error) return falha(msgErro(error, "Não foi possível salvar o projeto."));
+    if (!data?.length) return falha(PROJETO_SUMIU);
     revalidarProjetos();
     return OK;
   });
@@ -185,12 +204,14 @@ export async function editarProjeto(id: string, formData: FormData): Promise<Act
 export async function concluirProjeto(id: string): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
     if (!ehUuid(id)) return falha("Projeto inválido.");
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("projetos")
       .update({ status: "Concluído" })
       .eq("id", id)
-      .eq("household_id", ctx.householdId);
+      .eq("household_id", ctx.householdId)
+      .select("id");
     if (error) return falha(msgErro(error, "Não foi possível concluir o projeto."));
+    if (!data?.length) return falha(PROJETO_SUMIU);
     revalidarProjetos();
     revalidatePath("/dashboard");
     return OK;
@@ -204,12 +225,14 @@ export async function prorrogarPrazo(id: string, formData: FormData): Promise<Ac
     const data = texto(formData, "dataLimite");
     if (!dataNaFaixa(data)) return falha(DATA_INVALIDA);
     if (data < hojeSP()) return falha("Escolha hoje ou uma data mais à frente.");
-    const { error } = await supabase
+    const { data: salvos, error } = await supabase
       .from("projetos")
       .update({ data_limite: data })
       .eq("id", id)
-      .eq("household_id", ctx.householdId);
+      .eq("household_id", ctx.householdId)
+      .select("id");
     if (error) return falha(msgErro(error, "Não foi possível prorrogar o prazo."));
+    if (!salvos?.length) return falha(PROJETO_SUMIU);
     revalidarProjetos();
     revalidatePath("/dashboard");
     return OK;
@@ -221,12 +244,14 @@ export async function prorrogarPrazo(id: string, formData: FormData): Promise<Ac
 export async function excluirProjeto(id: string): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
     if (!ehUuid(id)) return falha("Projeto inválido.");
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("projetos")
       .delete()
       .eq("id", id)
-      .eq("household_id", ctx.householdId);
+      .eq("household_id", ctx.householdId)
+      .select("id");
     if (error) return falha(msgErro(error, "Não foi possível excluir o projeto."));
+    if (!data?.length) return falha(PROJETO_SUMIU);
     revalidarProjetos();
     revalidatePath("/lancamentos");
     revalidatePath("/dashboard");
@@ -239,8 +264,12 @@ export async function criarEtapa(projetoId: string, formData: FormData): Promise
   return comContexto(async (ctx, supabase) => {
     const nome = texto(formData, "nome");
     const orcado = numero(formData, "orcado");
+    if (!ehUuid(projetoId)) return falha("Projeto inválido.");
     if (!nome) return falha("Informe o nome da etapa.");
+    const grande = textoGrande([["O nome", nome, 80]]);
+    if (grande) return falha(grande);
     if (!Number.isFinite(orcado) || orcado < 0) return falha("Valor orçado inválido.");
+    if (orcado >= VALOR_MAXIMO) return falha("Valor acima do limite.");
     const prazo = dataOpcional(formData, "prazo");
     if (prazo === undefined) return falha(DATA_INVALIDA);
 
@@ -259,17 +288,20 @@ export async function criarEtapa(projetoId: string, formData: FormData): Promise
 
 export async function atualizarEtapa(id: string, formData: FormData): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(id)) return falha("Etapa inválida.");
     const pct = Math.round(numero(formData, "pct"));
     if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
       return falha("O andamento deve ficar entre 0% e 100%.");
     }
 
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("projeto_etapas")
       .update({ pct_fisico: pct })
       .eq("id", id)
-      .eq("household_id", ctx.householdId);
+      .eq("household_id", ctx.householdId)
+      .select("id");
     if (error) return falha(msgErro(error, "Não foi possível atualizar o andamento da etapa."));
+    if (!data?.length) return falha(ETAPA_SUMIU);
     revalidarProjetos();
     return OK;
   });
@@ -277,12 +309,15 @@ export async function atualizarEtapa(id: string, formData: FormData): Promise<Ac
 
 export async function excluirEtapa(id: string): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
-    const { error } = await supabase
+    if (!ehUuid(id)) return falha("Etapa inválida.");
+    const { data, error } = await supabase
       .from("projeto_etapas")
       .delete()
       .eq("id", id)
-      .eq("household_id", ctx.householdId);
+      .eq("household_id", ctx.householdId)
+      .select("id");
     if (error) return falha(msgErro(error, "Não foi possível excluir a etapa."));
+    if (!data?.length) return falha(ETAPA_SUMIU);
     revalidarProjetos();
     return OK;
   });
@@ -294,8 +329,12 @@ export async function criarFornecedor(projetoId: string, formData: FormData): Pr
     const item = texto(formData, "item");
     const fornecedor = texto(formData, "fornecedor");
     const valor = numero(formData, "valor");
+    if (!ehUuid(projetoId)) return falha("Projeto inválido.");
     if (!item || !fornecedor) return falha("Informe o item e o fornecedor.");
+    const grande = textoGrande([["O item", item, 80], ["O fornecedor", fornecedor, 80]]);
+    if (grande) return falha(grande);
     if (!(valor > 0)) return falha("Valor inválido.");
+    if (valor >= VALOR_MAXIMO) return falha("Valor acima do limite.");
 
     const { error } = await supabase.from("projeto_fornecedores").insert({
       household_id: ctx.householdId,
@@ -415,9 +454,14 @@ export async function criarMeta(formData: FormData): Promise<ActionResult> {
     const alvo = numero(formData, "valorAlvo");
     const atual = numero(formData, "valorAtual");
     const escopo = lerEscopo(formData, ctx);
+    const projetoId = opcional(formData, "projetoId");
     if (!titulo) return falha("Informe o título da meta.");
+    const grande = textoGrande([["O título", titulo, 80], ["O ícone", texto(formData, "icone"), 16]]);
+    if (grande) return falha(grande);
+    if (projetoId && !ehUuid(projetoId)) return falha("Projeto inválido.");
     if (!(alvo > 0)) return falha("O valor alvo deve ser maior que zero.");
     if (!Number.isFinite(atual) || atual < 0) return falha("Valor guardado inválido.");
+    if (alvo >= VALOR_MAXIMO || atual >= VALOR_MAXIMO) return falha("Valor acima do limite.");
     if (!escopo) return falha("Responsável inválido.");
     const dataAlvo = dataOpcional(formData, "dataAlvo");
     if (dataAlvo === undefined) return falha(DATA_INVALIDA);
@@ -429,7 +473,7 @@ export async function criarMeta(formData: FormData): Promise<ActionResult> {
       valor_alvo: alvo,
       valor_atual: atual,
       data_alvo: dataAlvo,
-      projeto_id: opcional(formData, "projetoId"),
+      projeto_id: projetoId,
       created_by: ctx.userId,
       ...escopo,
     });
@@ -441,15 +485,19 @@ export async function criarMeta(formData: FormData): Promise<ActionResult> {
 
 export async function atualizarMeta(id: string, formData: FormData): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(id)) return falha("Meta inválida.");
     const atual = numero(formData, "valorAtual");
     if (!Number.isFinite(atual) || atual < 0) return falha("Valor guardado inválido.");
+    if (atual >= VALOR_MAXIMO) return falha("Valor acima do limite.");
 
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("metas")
       .update({ valor_atual: atual })
       .eq("id", id)
-      .eq("household_id", ctx.householdId);
+      .eq("household_id", ctx.householdId)
+      .select("id");
     if (error) return falha(msgErro(error, "Não foi possível atualizar a meta."));
+    if (!data?.length) return falha(META_SUMIU);
     revalidarMetas();
     return OK;
   });
@@ -457,12 +505,15 @@ export async function atualizarMeta(id: string, formData: FormData): Promise<Act
 
 export async function excluirMeta(id: string): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
-    const { error } = await supabase
+    if (!ehUuid(id)) return falha("Meta inválida.");
+    const { data, error } = await supabase
       .from("metas")
       .delete()
       .eq("id", id)
-      .eq("household_id", ctx.householdId);
+      .eq("household_id", ctx.householdId)
+      .select("id");
     if (error) return falha(msgErro(error, "Não foi possível excluir a meta."));
+    if (!data?.length) return falha(META_SUMIU);
     revalidarMetas();
     return OK;
   });

@@ -150,10 +150,12 @@ export function somarPrecos(itens: { preco?: number | null }[]): number {
 }
 
 // Extrai o multiplicador numérico da quantidade ("2", "3 un", "1,5 kg" → 2, 3, 1.5; vazio ou sem número inicial → 1).
+// Grama, miligrama e mililitro são o tamanho do pacote, não quantos: "500 g Café 18,90" é um pacote de R$ 18,90.
 export function multiplicadorQuantidade(quantidade?: string | null): number {
   if (!quantidade) return 1;
-  const m = quantidade.trim().match(/^(\d+(?:[.,]\d+)?)/);
+  const m = quantidade.trim().match(/^(\d+(?:[.,]\d+)?)\s*(\p{L}*)/u);
   if (!m) return 1;
+  if (["g", "mg", "ml"].includes(m[2].toLowerCase())) return 1;
   const n = Number(m[1].replace(",", "."));
   return Number.isFinite(n) && n > 0 && n <= 10_000 ? n : 1;
 }
@@ -172,10 +174,11 @@ export function subtotalItens(itens: { preco?: number | null; quantidade?: strin
   );
 }
 
-// Total só quando NENHUM item ficou sem preço: um total parcial pareceria completo e subestimaria o gasto.
-export function totalSeTodosComPreco(itens: { preco?: number | null }[]): number | null {
+// Total (quantidade × preço) só quando NENHUM item ficou sem preço: um total parcial pareceria completo e subestimaria o
+// gasto.
+export function totalSeTodosComPreco(itens: { preco?: number | null; quantidade?: string | null }[]): number | null {
   if (itens.length === 0 || itens.some((i) => i.preco == null)) return null;
-  return somarPrecos(itens);
+  return subtotalItens(itens);
 }
 
 // Último preço registrado para o nome (mesmo item com outra grafia conta). `historico` vem do mais novo para

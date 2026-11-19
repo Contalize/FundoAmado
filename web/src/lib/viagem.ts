@@ -165,17 +165,6 @@ export interface ResumoOrcamentoViagem {
   totaisPorCategoria: Record<CategoriaViagem, number>;
 }
 
-export const CATEGORIAS_VIAGEM: Record<CategoriaViagem, { nome: string; icone: string }> = {
-  passagens: { nome: "Passagens & Voos", icone: "✈️" },
-  hospedagem: { nome: "Hospedagem & Hotéis", icone: "🏨" },
-  transporte: { nome: "Transporte Local & Aluguel", icone: "🚗" },
-  alimentacao: { nome: "Alimentação & Restaurantes", icone: "🍽️" },
-  passeios: { nome: "Passeios & Ingressos", icone: "🎟️" },
-  seguro_saude: { nome: "Seguro Viagem & Saúde", icone: "🏥" },
-  compras: { nome: "Compras & Lembranças", icone: "🛍️" },
-  reserva_contingencia: { nome: "Reserva de Emergência (10%)", icone: "🛡️" },
-};
-
 /**
  * Consolida o orçamento da viagem por categorias, despesas compartilhadas vs individuais,
  * e custo por pessoa por dia.

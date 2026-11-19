@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  calcularRateio,
+  dataNaFaixa,
+  ehCredito,
   categoriaServeTipo,
   categoriaSugerida,
   ehDebitoAutomatico,
@@ -14,19 +15,6 @@ import {
   totaisDaLista,
   validarLancamento,
 } from "./lancamentos";
-
-describe("calcularRateio", () => {
-  it("divide exatamente quando o valor é múltiplo do percentual", () => {
-    expect(calcularRateio(100, 50)).toEqual({ valorPrimeiro: 50, valorSegundo: 50 });
-  });
-
-  it("a segunda parte absorve o arredondamento (nunca perde centavo)", () => {
-    const { valorPrimeiro, valorSegundo } = calcularRateio(100, 33);
-    expect(valorPrimeiro).toBe(33);
-    expect(valorSegundo).toBe(67);
-    expect(Number((valorPrimeiro + valorSegundo).toFixed(2))).toBe(100);
-  });
-});
 
 describe("gerarParcelas", () => {
   // Compra de R$ 89,90 em 12x no dia 20/09/2026, sem vencimento informado (usa o padrão:
@@ -62,6 +50,11 @@ describe("gerarParcelas", () => {
     expect(p[0].dataPagamento).toBe("2026-01-31");
     expect(p[1].dataPagamento).toBe("2026-02-28");
     expect(p[2].dataPagamento).toBe("2026-03-31");
+  });
+
+  it("menos de 1 centavo por parcela: não parcela (a última sairia negativa) (LOG-18)", () => {
+    expect(gerarParcelas(0.05, 10, new Date("2026-11-18T12:00:00"))).toEqual([]);
+    expect(gerarParcelas(0.1, 10, new Date("2026-11-18T12:00:00")).map((p) => p.valor)).toEqual(Array(10).fill(0.01));
   });
 
   it("clampa parcelas fora de 1..48", () => {
@@ -212,7 +205,7 @@ describe("validarLancamento", () => {
   });
 
   it("barra valor acima do teto do banco ou parcelamento menor que 1 centavo por parcela", () => {
-    expect(validarLancamento({ ...base, valor: 1e10 })).toBe("Informe um valor maior que zero.");
+    expect(validarLancamento({ ...base, valor: 1e10 })).toBe("Valor acima do limite.");
     expect(validarLancamento({ ...base, valor: 0.1, parcelas: 15 })).toBe(
       "Valor muito baixo para a quantidade de parcelas.",
     );
@@ -264,6 +257,23 @@ describe("statusDaFixa", () => {
   });
 });
 
+describe("ehCredito (LOG-21)", () => {
+  it("uma regra só, sem depender de acento nem de caixa", () => {
+    for (const nome of ["Crédito", "Cartão de crédito", "cartao de credito", "CREDITO"]) expect(ehCredito(nome)).toBe(true);
+    for (const nome of ["Débito", "Pix", "", null, undefined]) expect(ehCredito(nome)).toBe(false);
+  });
+});
+
+describe("dataNaFaixa (LOG-22)", () => {
+  it("aceita só data real entre 2000 e 2100, ou desde o piso pedido", () => {
+    expect(dataNaFaixa("2026-02-28")).toBe(true);
+    expect(dataNaFaixa("2026-02-30")).toBe(false);
+    expect(dataNaFaixa("1999-12-31")).toBe(false);
+    expect(dataNaFaixa("1995-05-10", "1980-01-01")).toBe(true);
+    expect(dataNaFaixa(20260101 as unknown as string)).toBe(false);
+  });
+});
+
 describe("interpretarTextoLivre", () => {
   const formas = [
     { id: "f-pix", nome: "Pix" },
@@ -295,10 +305,11 @@ describe("interpretarTextoLivre", () => {
     });
   });
 
-  it("com vários números, o valor é o que tem vírgula/R$; senão o último (o primeiro é a quantidade)", () => {
+  it("com vários números, o valor é o que tem vírgula/R$; sem essa pista, não adivinha (LOG-20)", () => {
     expect(interpretarTextoLivre("2 pães 12,50 pix", opcoes)).toMatchObject({ valor: 12.5, descricao: "2 pães", formaPagamentoId: "f-pix" });
-    expect(interpretarTextoLivre("3 cafés 15", opcoes)).toMatchObject({ valor: 15, descricao: "3 cafés" });
-    expect(interpretarTextoLivre("dia 5 aluguel 1200 boleto", opcoes)).toMatchObject({ valor: 1200, formaPagamentoId: "f-bol" });
+    expect(interpretarTextoLivre("3 cafés 15", opcoes)).toMatchObject({ valor: null });
+    expect(interpretarTextoLivre("Luz 120 dia 5", opcoes)).toMatchObject({ valor: null });
+    expect(interpretarTextoLivre("dia 5 aluguel 1200 boleto", opcoes)).toMatchObject({ valor: null, formaPagamentoId: "f-bol" });
     expect(interpretarTextoLivre("uber 23", opcoes)).toMatchObject({ valor: 23, categoriaId: "c-transp" });
     expect(interpretarTextoLivre("2 pães R$ 12", opcoes)).toMatchObject({ valor: 12, descricao: "2 pães" });
   });

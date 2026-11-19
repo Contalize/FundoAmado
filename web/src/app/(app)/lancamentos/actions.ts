@@ -16,11 +16,12 @@ import { lerAnteriores, type PagamentoAnterior } from "@/lib/pagamento";
 import { JANELA_RESTAURAR_MS, montarRestauracao } from "@/lib/restaurar";
 import {
   categoriaServeTipo,
+  ehCredito,
   gerarParcelas,
   validarLancamento,
   type LancamentoFormInput,
 } from "@/lib/lancamentos";
-import { faturasPossiveis, vencimentosDasParcelas } from "@/lib/cartoes";
+import { faturasPossiveis, vencimentoDaCompra, vencimentosDasParcelas } from "@/lib/cartoes";
 import type { ResponsavelTipo, StatusPagamento, TipoLancamento } from "@/lib/supabase/types";
 
 // Gasto individual é sempre do próprio usuário (memberId vem do contexto, não do form).
@@ -84,6 +85,34 @@ async function conferirReferencias(
   return null;
 }
 
+// Compra no cartão (0028): só gasto, só com a forma Crédito e com um cartão da família. Devolve o fechamento e o
+// vencimento do cartão, de onde sai a fatura. Quem confere se o cartão serve ao responsável é o gatilho do banco.
+async function conferirCartao(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  householdId: string,
+  cartaoId: string,
+  input: LancamentoFormInput,
+): Promise<{ erro: string } | { cartao: { dia_fechamento: number; dia_vencimento: number } }> {
+  if (input.tipo !== "Despesa") return { erro: "Cartão de crédito é só para gasto." };
+  const [{ data: cartao }, { data: forma }] = await Promise.all([
+    supabase
+      .from("cartoes")
+      .select("dia_fechamento, dia_vencimento")
+      .eq("id", cartaoId)
+      .eq("household_id", householdId)
+      .maybeSingle<{ dia_fechamento: number; dia_vencimento: number }>(),
+    supabase
+      .from("formas_pagamento")
+      .select("nome")
+      .eq("id", input.formaPagamentoId)
+      .eq("household_id", householdId)
+      .maybeSingle<{ nome: string }>(),
+  ]);
+  if (!cartao) return { erro: "Cartão inválido." };
+  if (!ehCredito(forma?.nome)) return { erro: "Cartão só com a forma de pagamento Crédito." };
+  return { cartao };
+}
+
 export async function criarLancamento(
   _prevState: ActionResult,
   formData: FormData,
@@ -102,38 +131,27 @@ export async function criarLancamento(
     });
     if (!pagador.ok) return falha(pagador.erro);
     const projetoId = opcional(formData, "projetoId");
+    if (projetoId && !ehUuid(projetoId)) return falha("Projeto inválido.");
     const contaId = opcional(formData, "contaId");
     if (contaId && !ehUuid(contaId)) return falha("Conta inválida.");
 
-    const refErro = await conferirReferencias(supabase, ctx.householdId, input);
+    // Compra no cartão (0028): o vencimento de cada parcela sai do fechamento e do vencimento do cartão, nunca do
+    // formulário. O cartão vai ao banco no mesmo lote da categoria e da forma.
+    const cartaoId = opcional(formData, "cartaoId");
+    if (cartaoId && !ehUuid(cartaoId)) return falha("Cartão inválido.");
+    const [refErro, conferido] = await Promise.all([
+      conferirReferencias(supabase, ctx.householdId, input),
+      cartaoId ? conferirCartao(supabase, ctx.householdId, cartaoId, input) : null,
+    ]);
     if (refErro) return falha(refErro);
     // Receita não parcela (o form nem mostra o campo); aqui fecha a porta pra quem forjar o POST.
     const parcelas =
       input.tipo === "Receita" ? 1 : Math.max(1, Math.min(48, Math.floor(input.parcelas || 1)));
 
-    // Compra no cartão (0028): o vencimento de cada parcela sai do fechamento e do vencimento do cartão, nunca do
-    // formulário. Quem confere se o cartão serve ao responsável é o gatilho do banco.
-    const cartaoId = opcional(formData, "cartaoId");
     let vencimentos: string[] | null = null;
-    if (cartaoId) {
-      if (!ehUuid(cartaoId)) return falha("Cartão inválido.");
-      if (input.tipo !== "Despesa") return falha("Cartão de crédito é só para gasto.");
-      const [{ data: cartao }, { data: forma }] = await Promise.all([
-        supabase
-          .from("cartoes")
-          .select("dia_fechamento, dia_vencimento")
-          .eq("id", cartaoId)
-          .eq("household_id", ctx.householdId)
-          .maybeSingle<{ dia_fechamento: number; dia_vencimento: number }>(),
-        supabase
-          .from("formas_pagamento")
-          .select("nome")
-          .eq("id", input.formaPagamentoId)
-          .eq("household_id", ctx.householdId)
-          .maybeSingle<{ nome: string }>(),
-      ]);
-      if (!cartao) return falha("Cartão inválido.");
-      if (!forma?.nome.toLowerCase().includes("crédito")) return falha("Cartão só com a forma de pagamento Crédito.");
+    if (conferido) {
+      if ("erro" in conferido) return falha(conferido.erro);
+      const { cartao } = conferido;
       // A pessoa escolhe a fatura entre as três que a tela oferece (a do fechamento no meio); qualquer outro valor
       // vira a do fechamento. A 1ª parcela cai nela e as demais nas faturas seguintes.
       const possiveis = faturasPossiveis(input.data, cartao.dia_fechamento, cartao.dia_vencimento);
@@ -238,32 +256,33 @@ export async function editarLancamento(
 
     const { data: existente } = await supabase
       .from("lancamentos")
-      .select("categoria_id, tipo")
+      .select("categoria_id, tipo, status_pagamento, data_pagamento, cartao_id")
       .eq("id", id)
       .eq("household_id", ctx.householdId)
-      .maybeSingle<{ categoria_id: string; tipo: TipoLancamento }>();
+      .maybeSingle<{
+        categoria_id: string;
+        tipo: TipoLancamento;
+        status_pagamento: StatusPagamento;
+        data_pagamento: string | null;
+        cartao_id?: string | null;
+      }>();
     if (!existente) return falha("Lançamento não encontrado.");
     const refErro = await conferirReferencias(supabase, ctx.householdId, input, existente);
     if (refErro) return falha(refErro);
 
+    // "Já paguei" numa conta a pagar: o formulário traz o vencimento antigo (que pode ser uma data futura) como data de
+    // pagamento. Sem a pessoa ter trocado a data, o pagamento é de hoje.
+    let dataPagamento = input.dataPagamento || input.data;
+    if (existente.status_pagamento === "A Pagar" && input.statusPagamento === "Pago" && dataPagamento === existente.data_pagamento) {
+      dataPagamento = hojeSP();
+    }
     if (formData.has("cartaoId") && cartaoId) {
-      if (input.tipo !== "Despesa") return falha("Cartão de crédito é só para gasto.");
-      const [{ data: cartao }, { data: forma }] = await Promise.all([
-        supabase
-          .from("cartoes")
-          .select("id")
-          .eq("id", cartaoId)
-          .eq("household_id", ctx.householdId)
-          .maybeSingle(),
-        supabase
-          .from("formas_pagamento")
-          .select("nome")
-          .eq("id", input.formaPagamentoId)
-          .eq("household_id", ctx.householdId)
-          .maybeSingle<{ nome: string }>(),
-      ]);
-      if (!cartao) return falha("Cartão inválido.");
-      if (!forma?.nome.toLowerCase().includes("crédito")) return falha("Cartão só com a forma de pagamento Crédito.");
+      const conferido = await conferirCartao(supabase, ctx.householdId, cartaoId, input);
+      if ("erro" in conferido) return falha(conferido.erro);
+      // Trocou de cartão ou passou para o cartão: o vencimento é o da fatura em que a compra cai nele.
+      if (existente.cartao_id !== cartaoId) {
+        dataPagamento = vencimentoDaCompra(input.data, conferido.cartao.dia_fechamento, conferido.cartao.dia_vencimento);
+      }
     }
 
     const { error } = await supabase
@@ -282,7 +301,7 @@ export async function editarLancamento(
         conta: input.conta || null,
         obs: input.obs || null,
         fornecedor: input.fornecedor || null,
-        data_pagamento: input.dataPagamento || input.data,
+        data_pagamento: dataPagamento,
         status_pagamento: input.statusPagamento,
         // Campo ausente = form sem projetos (não mexe); presente e vazio = desliga o vínculo.
         ...(formData.has("projetoId") ? { projeto_id: projetoId } : {}),
@@ -314,7 +333,8 @@ export async function excluirLancamento(
   opcoes?: { soAPagar?: boolean },
 ): Promise<ActionResult & { auditoriaId?: number }> {
   const ctx = await getHouseholdContext();
-  if (!ctx || !ehUuid(id)) return falha("Sessão inválida.");
+  if (!ctx) return falha("Sua sessão expirou. Entre de novo.");
+  if (!ehUuid(id)) return falha("Lançamento inválido.");
   const supabase = await createClient();
 
   // Lê antes: lançamento que veio de um fixo precisa LEMBRAR o pulo do mês, senão o app o lança de novo na
@@ -390,7 +410,7 @@ export async function excluirLancamento(
 // apagado antes). Só o autor restaura: o banco exige que quem grava seja o autor (0017).
 export async function restaurarLancamento(auditoriaId: number): Promise<ActionResult> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return falha("Sessão inválida.");
+  if (!ctx) return falha("Sua sessão expirou. Entre de novo.");
   if (!Number.isSafeInteger(auditoriaId) || auditoriaId <= 0) return falha("Exclusão inválida.");
   const supabase = await createClient();
   const { data: registro, error: erroLeitura } = await supabase
@@ -430,7 +450,8 @@ export async function restaurarLancamento(auditoriaId: number): Promise<ActionRe
 // Marca como pagas as contas `ids` que estão "A Pagar" (só da família). Quem marca é quem pagou: vira o pagador
 // das despesas do casal (0020), menos a de um fixo com "quem paga" combinado (água → um, luz → outro), que mantém
 // o combinado. Duas gravações de filtros que não se cruzam: a 1ª paga e grava o pagador; a 2ª paga o resto (o que
-// a 1ª pagou já não está "A Pagar"). Conta já paga não tem o pagador regravado.
+// a 1ª pagou já não está "A Pagar"). Conta já paga não tem o pagador regravado. Compra no cartão (0028) não se paga uma a
+// uma: sai junto com a fatura (pagar_fatura), que é quem tira o dinheiro da conta.
 // Devolve também o que foi sobrescrito (data e pagador das contas que estavam "A Pagar"), para o Desfazer.
 async function pagar(supabase: Awaited<ReturnType<typeof createClient>>, ctx: HouseholdContext, ids: string[]) {
   const { data: antes, error: erroLeitura } = await supabase
@@ -439,6 +460,7 @@ async function pagar(supabase: Awaited<ReturnType<typeof createClient>>, ctx: Ho
     .in("id", ids)
     .eq("household_id", ctx.householdId)
     .eq("status_pagamento", "A Pagar")
+    .is("cartao_id", null)
     .returns<{ id: string; data_pagamento: string | null; pago_por?: string | null }[]>();
   if (erroLeitura) return { error: erroLeitura, anteriores: [] as PagamentoAnterior[] };
   const anteriores: PagamentoAnterior[] = (antes ?? []).map((l) => ({
@@ -459,6 +481,7 @@ async function gravarPagamento(supabase: Awaited<ReturnType<typeof createClient>
     .in("id", ids)
     .eq("household_id", ctx.householdId)
     .eq("status_pagamento", "A Pagar")
+    .is("cartao_id", null)
     .eq("resp_type", "casal")
     .eq("tipo", "Despesa")
     .or("recorrente_id.is.null,pago_por.is.null")
@@ -471,6 +494,7 @@ async function gravarPagamento(supabase: Awaited<ReturnType<typeof createClient>
     .in("id", ids)
     .eq("household_id", ctx.householdId)
     .eq("status_pagamento", "A Pagar")
+    .is("cartao_id", null)
     .select("id");
   for (const l of resto ?? []) atualizados.add(l.id);
   return { error: erroResto, atualizados };
@@ -480,7 +504,7 @@ async function gravarPagamento(supabase: Awaited<ReturnType<typeof createClient>
 // família E está "A Pagar": um id inventado no POST, ou já pago, simplesmente não faz nada.
 export async function marcarVariosComoPagos(ids: string[]): Promise<ActionResult & { anteriores?: PagamentoAnterior[] }> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return falha("Sessão inválida.");
+  if (!ctx) return falha("Sua sessão expirou. Entre de novo.");
   // Um POST forjado pode mandar qualquer coisa no lugar da lista. E acima do teto avisa, em vez de pagar uma parte
   // e dizer que deu certo.
   if (!Array.isArray(ids)) return falha("Lançamentos inválidos.");
@@ -506,7 +530,7 @@ export async function marcarVariosComoPagos(ids: string[]): Promise<ActionResult
 // cliente é conferido por lerAnteriores.
 export async function desfazerPagamentos(anteriores: PagamentoAnterior[]): Promise<ActionResult> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return falha("Sessão inválida.");
+  if (!ctx) return falha("Sua sessão expirou. Entre de novo.");
   const lista = lerAnteriores(anteriores, ctx.members.map((m) => m.id));
   if (!lista) return falha("Pagamentos inválidos.");
   const supabase = await createClient();
@@ -547,7 +571,7 @@ export async function desfazerPagamentos(anteriores: PagamentoAnterior[]): Promi
 
 export async function marcarComoPago(id: string): Promise<ActionResult & { anteriores?: PagamentoAnterior[] }> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return falha("Sessão inválida.");
+  if (!ctx) return falha("Sua sessão expirou. Entre de novo.");
   if (!ehUuid(id)) return falha("Lançamento inválido.");
   const supabase = await createClient();
   // Só o que está "A Pagar": um segundo toque (ou o parceiro) não regrava a data de um pagamento já feito.

@@ -30,28 +30,26 @@ export const getHouseholdContext = cache(async (): Promise<HouseholdContext | nu
 
   // Erro do banco NÃO é "sem família": devolver null aqui mandaria quem está logado para o onboarding durante uma
   // falha passageira. Lançar cai no error.tsx, com "tentar de novo".
+  // Uma ida só ao banco: o vínculo, a família e os membros dela (com a parte combinada na Divisão, 0020) no embed.
   const { data: membership, error: erroVinculo } = await supabase
     .from("household_members")
-    .select("id, household_id, households(name, max_members)")
+    .select(
+      "id, household_id, households(name, max_members, household_members(id, household_id, user_id, role, joined_at, parte_pct, profiles(id, display_name)))",
+    )
     .eq("user_id", userId)
     .order("joined_at", { ascending: true })
     .limit(1)
     .maybeSingle<{
       id: string;
       household_id: string;
-      households: { name: string; max_members: number } | null;
+      households: { name: string; max_members: number; household_members: HouseholdMember[] | null } | null;
     }>();
 
   if (erroVinculo) throw new Error("Não foi possível ler a família.");
   if (!membership) return null;
-
-  const { data: members, error: erroMembros } = await supabase
-    .from("household_members")
-    .select("id, household_id, user_id, role, joined_at, profiles(id, display_name)")
-    .eq("household_id", membership.household_id)
-    .order("joined_at", { ascending: true })
-    .returns<HouseholdMember[]>();
-  if (erroMembros) throw new Error("Não foi possível ler os membros da família.");
+  const members = [...(membership.households?.household_members ?? [])].sort((a, b) =>
+    a.joined_at.localeCompare(b.joined_at),
+  );
 
   return {
     userId,
@@ -59,7 +57,7 @@ export const getHouseholdContext = cache(async (): Promise<HouseholdContext | nu
     householdId: membership.household_id,
     householdName: membership.households?.name ?? "Minha família",
     maxMembers: membership.households?.max_members ?? 2,
-    members: members ?? [],
+    members,
     modulos: modulosEscolhidos(data.claims.user_metadata) ?? TODOS_OS_MODULOS,
   };
 });

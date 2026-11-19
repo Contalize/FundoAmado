@@ -9,6 +9,7 @@ import {
   interpretarTextoLivre,
   normalizarDescricao,
   sugestoesDeCategoria,
+  validarLancamento,
 } from "@/lib/lancamentos";
 import { hojeSP } from "@/lib/periodo";
 import { createClient } from "@/lib/supabase/server";
@@ -31,12 +32,12 @@ export async function lancarGastoRapidoTextoLivre(
 ): Promise<ResultadoLancamentoRapido> {
   const tipo: TipoLancamento = tipoBruto === "Receita" ? "Receita" : "Despesa";
   const ctx = await getHouseholdContext();
-  if (!ctx) return falha("Sessão inválida.");
+  if (!ctx) return falha("Sua sessão expirou. Entre de novo.");
   const entrada = entradaBruta.trim();
   if (!entrada) return falha("Digite a descrição e o valor (ex.: Padaria 45,90).");
 
   const supabase = await createClient();
-  const [{ data: categorias }, { data: formas }, { data: recentes }] = await Promise.all([
+  const [resCategorias, resFormas, resRecentes] = await Promise.all([
     supabase
       .from("categorias")
       .select("id, household_id, nome, nivel1, nivel2")
@@ -56,6 +57,12 @@ export async function lancarGastoRapidoTextoLivre(
       .limit(300)
       .returns<Pick<Lancamento, "descricao" | "categoria_id" | "forma_pagamento_id" | "tipo" | "valor">[]>(),
   ]);
+  // Falha de leitura não pode virar "cadastre uma categoria" nem um lançamento com a categoria errada.
+  const erroLeitura = resCategorias.error ?? resFormas.error ?? resRecentes.error;
+  if (erroLeitura) return falha(msgErro(erroLeitura, "Não foi possível salvar o lançamento rápido."));
+  const categorias = resCategorias.data;
+  const formas = resFormas.data;
+  const recentes = resRecentes.data;
 
   const catsDoTipo = (categorias ?? []).filter((c) => categoriaServeTipo(c.nivel1, tipo));
   const listaFormas = formas ?? [];
@@ -78,10 +85,11 @@ export async function lancarGastoRapidoTextoLivre(
   );
 
   // Se não digitou valor mas o item já existe no histórico (ex.: "Luz"), sugere o último valor pago.
-  const valor = interpretado.valor ?? ultimoMesmaDesc?.valor ?? null;
-  if (!valor || valor <= 0) {
+  const bruto = interpretado.valor ?? ultimoMesmaDesc?.valor ?? null;
+  if (!bruto || bruto <= 0) {
     return falha("Digite o valor (ex.: 45,90).");
   }
+  const valor = Math.round(bruto * 100) / 100;
 
   const categoriaId =
     interpretado.categoriaId ??
@@ -101,6 +109,22 @@ export async function lancarGastoRapidoTextoLivre(
   // do parceiro). Receita, e qualquer lançamento de quem está sozinho na família, é sempre de quem lançou: "casal" sem
   // a outra pessoa deixaria à vista dela, quando entrar, o que foi lançado como pessoal. Valor desconhecido = privado.
   const emCasal = tipo === "Despesa" && ctx.members.length > 1 && escopoBruto === "casal";
+  // As mesmas regras do formulário completo (teto do valor, tamanho da descrição): nada é cortado em silêncio.
+  const erro = validarLancamento({
+    data: hoje,
+    descricao,
+    categoriaId,
+    formaPagamentoId,
+    tipo,
+    respType: emCasal ? "casal" : "member",
+    respMemberId: emCasal ? null : ctx.memberId,
+    splitPct: emCasal ? 50 : null,
+    valor,
+    dataPagamento: hoje,
+    statusPagamento: "Pago",
+    parcelas: 1,
+  });
+  if (erro) return falha(erro);
 
   const { data: inserido, error } = await supabase
     .from("lancamentos")
@@ -108,7 +132,7 @@ export async function lancarGastoRapidoTextoLivre(
       household_id: ctx.householdId,
       data: hoje,
       data_pagamento: hoje,
-      descricao: descricao.slice(0, 200),
+      descricao,
       categoria_id: categoriaId,
       forma_pagamento_id: formaPagamentoId,
       tipo,

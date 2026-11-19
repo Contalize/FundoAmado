@@ -32,6 +32,21 @@ describe("extrairDadosNFCe", () => {
     expect(res.valorTotal).toBe(284.9);
   });
 
+  it("QR da versão 1: lê o total do parâmetro vNF", () => {
+    const v1 =
+      "https://www.sefaz.rs.gov.br/NFCE/NFCE-COM.aspx?chNFe=43261112345678000190650010000012341000012345&nVersao=100&tpAmb=1&vNF=142.80&vICMS=0.00&cHashQRCode=ABC";
+    const res = extrairDadosNFCe(v1);
+    expect(res.chaveAcesso).toBe("43261112345678000190650010000012341000012345");
+    expect(res.valorTotal).toBe(142.8);
+    expect(extrairDadosNFCe(v1.replace("vNF=142.80", "vNF=abc")).valorTotal).toBeUndefined();
+  });
+
+  it("QR da versão 2 (online) não traz o total: sem valorTotal", () => {
+    const v2 =
+      "https://www.nfce.fazenda.sp.gov.br/NFCeConsultaPublica/Paginas/ConsultaQRCode.aspx?p=35261112345678000190650010000012341000012345|2|1|1|ABCDEF0123456789ABCDEF0123456789ABCDEF01";
+    expect(extrairDadosNFCe(v2)).toMatchObject({ valido: true, valorTotal: undefined });
+  });
+
   it("retorna invalido para strings vazias ou URLs sem parâmetros", () => {
     expect(extrairDadosNFCe("").valido).toBe(false);
     expect(extrairDadosNFCe("não é uma url nem chave").valido).toBe(false);

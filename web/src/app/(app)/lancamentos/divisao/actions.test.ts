@@ -80,9 +80,9 @@ beforeEach(() => {
 describe("sem sessão", () => {
   it("nenhuma action vai ao banco", async () => {
     estado.ctx = null;
-    expect((await registrarAcerto(acerto())).error).toBe("Sessão inválida.");
-    expect((await excluirAcerto(ACERTO)).error).toBe("Sessão inválida.");
-    expect((await salvarPartes(form({ [`parte_${A}`]: "50", [`parte_${B}`]: "50" }))).error).toBe("Sessão inválida.");
+    expect((await registrarAcerto(acerto())).error).toBe("Sua sessão expirou. Entre de novo.");
+    expect((await excluirAcerto(ACERTO)).error).toBe("Sua sessão expirou. Entre de novo.");
+    expect((await salvarPartes(form({ [`parte_${A}`]: "50", [`parte_${B}`]: "50" }))).error).toBe("Sua sessão expirou. Entre de novo.");
     expect(estado.chamadas).toHaveLength(0);
     expect(estado.rpcs).toHaveLength(0);
   });
@@ -103,12 +103,21 @@ describe("registrarAcerto", () => {
   });
 
   it.each([
+    ["1.500,00", 1500],
+    ["1.250,90", 1250.9],
+    ["1.500", 1500],
+    ["R$ 25.000", 25000],
+  ])("valor com milhar no padrão brasileiro: %s vira %d (NAV-01)", async (valor, esperado) => {
+    expect((await registrarAcerto(acerto({ valor }))).error).toBeNull();
+    expect(estado.chamadas[0].arg).toMatchObject({ valor: esperado });
+  });
+
+  it.each([
     ["membro de fora", { de: FORA }],
     ["a mesma pessoa dos dois lados", { para: B }],
     ["valor zero", { valor: "0" }],
     ["valor com 3 casas", { valor: "10,005" }],
     ["valor negativo", { valor: "-5" }],
-    ["valor com milhar", { valor: "1.500,00" }],
     ["data inválida", { data: "04/11/2026" }],
   ])("%s: falha sem insert", async (_, extra) => {
     expect((await registrarAcerto(acerto(extra))).error).toBeTruthy();

@@ -17,7 +17,7 @@ const CABECALHO = ["id", "quando_utc", "quem", "ator_id", "tabela", "registro_id
 // na cópia do outro.
 export async function GET() {
   const ctx = await getHouseholdContext();
-  if (!ctx) return new Response("Sessão inválida.", { status: 401 });
+  if (!ctx) return new Response("Sua sessão expirou. Entre de novo.", { status: 401 });
 
   const supabase = await createClient();
   let linhas: Linha[];

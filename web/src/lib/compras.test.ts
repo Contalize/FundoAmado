@@ -145,6 +145,14 @@ describe("preço por item", () => {
     expect(multiplicadorQuantidade("3 un")).toBe(3);
     expect(multiplicadorQuantidade("1,5 kg")).toBe(1.5);
     expect(multiplicadorQuantidade("pacote")).toBe(1);
+    expect(multiplicadorQuantidade("2x")).toBe(2);
+    expect(multiplicadorQuantidade("2 l")).toBe(2);
+    // g, mg e ml são o tamanho do pacote: "500 g Café 18,90" custa R$ 18,90, não 500 × 18,90.
+    expect(multiplicadorQuantidade("500 g")).toBe(1);
+    expect(multiplicadorQuantidade("500g")).toBe(1);
+    expect(multiplicadorQuantidade("250 mg")).toBe(1);
+    expect(multiplicadorQuantidade("350 ML")).toBe(1);
+    expect(subtotalItens([{ preco: 18.9, quantidade: "500 g" }])).toBe(18.9);
     expect(extrairUnidadeItem("3 kg")).toBe("kg");
     expect(extrairUnidadeItem("2")).toBe("un");
     expect(extrairUnidadeItem(null)).toBe("un");
@@ -161,6 +169,7 @@ describe("preço por item", () => {
 
   it("totalSeTodosComPreco: nada de total parcial", () => {
     expect(totalSeTodosComPreco([{ preco: 5 }, { preco: 2.5 }])).toBe(7.5);
+    expect(totalSeTodosComPreco([{ preco: 5, quantidade: "2 un" }, { preco: 2.5 }])).toBe(12.5);
     expect(totalSeTodosComPreco([{ preco: 5 }, { preco: null }])).toBeNull();
     expect(totalSeTodosComPreco([{ preco: 5 }, {}])).toBeNull();
     expect(totalSeTodosComPreco([])).toBeNull();

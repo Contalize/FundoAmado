@@ -1,13 +1,5 @@
 import type { ResponsavelTipo, StatusPagamento, TipoLancamento } from "@/lib/supabase/types";
-
-// Port de Código.gs:356-360 (calcularRateio_) — divide um valor entre os
-// dois membros do household. splitPctPrimeiro é a % atribuída ao membro
-// mais antigo do household (household.members[0]).
-export function calcularRateio(valor: number, splitPctPrimeiro: number) {
-  const valorPrimeiro = Number(((valor * splitPctPrimeiro) / 100).toFixed(2));
-  const valorSegundo = Number((valor - valorPrimeiro).toFixed(2));
-  return { valorPrimeiro, valorSegundo };
-}
+import { numeroBR, VALOR_MAXIMO } from "@/lib/form";
 
 export interface ParcelaCalculada {
   data: string; // YYYY-MM-DD — competência da parcela
@@ -32,6 +24,8 @@ export function gerarParcelas(
 ): ParcelaCalculada[] {
   const n = Math.max(1, Math.min(48, Math.floor(parcelas)));
   const totalC = Math.round(valorTotal * 100);
+  // Menos de 1 centavo por parcela deixaria a última negativa (R$ 0,05 em 10x): não há parcelamento possível.
+  if (totalC < n) return [];
   const baseC = Math.floor(totalC / n);
   const ultimaC = totalC - baseC * (n - 1);
   const dtPagBase =
@@ -95,6 +89,11 @@ export function sugestoesDeTexto(valores: (string | null)[]): string[] {
 // o que vence, e "Marcar pago" é um toque).
 export function statusDaFixa(formaNome: string | undefined, vencimento: string, hoje: string): StatusPagamento {
   return ehDebitoAutomatico(formaNome) && vencimento <= hoje ? "Pago" : "A Pagar";
+}
+
+// A forma é de cartão de crédito? Uma regra só para o app todo: "Crédito", "Cartão de crédito", "cartao de credito".
+export function ehCredito(formaNome: string | null | undefined): boolean {
+  return normalizarDescricao(formaNome ?? "").includes("credito");
 }
 
 // "Débito Automático", "Pix Automático" e variações: o banco debita sozinho, ninguém "paga".
@@ -175,12 +174,6 @@ export interface TextoLivreInterpretado {
   categoriaId: string | null;
 }
 
-function parseValorTextoLivre(bruto: string): number {
-  if (bruto.includes(",")) return Number(bruto.replace(/\./g, "").replace(",", "."));
-  if (/^\d{1,3}(\.\d{3})+$/.test(bruto)) return Number(bruto.replace(/\./g, ""));
-  return Number(bruto);
-}
-
 // Interpreta atalho rápido como "mercado 87,50 pix" ou "R$ 1.250,00 aluguel boleto".
 export function interpretarTextoLivre(
   entrada: string,
@@ -191,21 +184,21 @@ export function interpretarTextoLivre(
     tipo: TipoLancamento;
   },
 ): TextoLivreInterpretado {
-  // Vários números ("2 pães 12,50"): vale o que tem R$ ou casas decimais/milhar; sem isso, o ÚLTIMO (o primeiro
-  // costuma ser a quantidade: "3 cafés 15").
+  // Vários números ("2 pães 12,50"): vale o que tem R$ ou casas decimais/milhar. Sem essa pista e com mais de um
+  // número ("Luz 120 dia 5", "3 cafés 15"), não adivinha: o valor fica vazio e a pessoa informa.
   const candidatos = [...entrada.matchAll(/(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)/gi)].filter((m) => {
-    const n = parseValorTextoLivre(m[1]);
+    const n = numeroBR(m[1]);
     return Number.isFinite(n) && n > 0;
   });
   const escolhido =
     candidatos.find((m) => /^r\$/i.test(m[0])) ??
     candidatos.find((m) => /[.,]\d{1,2}$|\d\.\d{3}/.test(m[1])) ??
-    candidatos[candidatos.length - 1];
+    (candidatos.length === 1 ? candidatos[0] : undefined);
 
   let resto = entrada;
   let valor: number | null = null;
   if (escolhido) {
-    valor = Number(parseValorTextoLivre(escolhido[1]).toFixed(2));
+    valor = Number(numeroBR(escolhido[1]).toFixed(2));
     resto = entrada.slice(0, escolhido.index) + " " + entrada.slice((escolhido.index ?? 0) + escolhido[0].length);
   }
   resto = resto.replace(/\br\$/gi, " ");
@@ -282,8 +275,9 @@ export interface LancamentoFormInput {
 // mesma ideia (validar antes de gravar), sem a parte de "existing" (aqui
 // o form já manda o objeto completo tanto pra criar quanto pra editar).
 // aaaa-mm-dd entre 2000 e 2100, como o check do banco (migration 0018): o <input type="date"> aceita ano de 6 dígitos.
-export const dataNaFaixa = (d: string) => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d < "2000-01-01" || d > "2100-12-31") return false;
+// `desde`: o piso, para datas que podem ser mais antigas (nascimento de pet).
+export const dataNaFaixa = (d: string, desde = "2000-01-01") => {
+  if (typeof d !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(d) || d < desde || d > "2100-12-31") return false;
   const dt = new Date(`${d}T12:00:00Z`);
   return !Number.isNaN(dt.getTime()) && dt.toISOString().slice(0, 10) === d;
 };
@@ -302,9 +296,8 @@ export function validarLancamento(input: Partial<LancamentoFormInput>): string |
   if ((input.conta?.length ?? 0) > 200) return 'O campo "Cartão / banco" pode ter até 200 caracteres.';
   if (!input.categoriaId) return "Selecione uma categoria.";
   if (!input.formaPagamentoId) return "Selecione a forma de pagamento.";
-  if (!input.valor || !Number.isFinite(input.valor) || input.valor <= 0 || input.valor >= 1e10) {
-    return "Informe um valor maior que zero.";
-  }
+  if (!input.valor || !Number.isFinite(input.valor) || input.valor <= 0) return "Informe um valor maior que zero.";
+  if (input.valor >= VALOR_MAXIMO) return "Valor acima do limite.";
   const nParcelas = Math.max(1, Math.min(48, Math.floor(input.parcelas || 1)));
   if (nParcelas > 1 && Math.round(input.valor * 100) < nParcelas) {
     return "Valor muito baixo para a quantidade de parcelas.";

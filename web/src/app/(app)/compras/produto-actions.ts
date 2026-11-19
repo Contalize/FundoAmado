@@ -19,6 +19,8 @@ async function sugerirPeloOpenFoodFacts(ean: string): Promise<Produto | null> {
       // Eles pedem um User-Agent que identifique o app (documentação da API).
       headers: { "User-Agent": "FundoAmado/1.0 (https://fundoamado.vercel.app)", Accept: "application/json" },
       signal: AbortSignal.timeout(4000),
+      // O mesmo código de barras volta muitas vezes (cada bipe, cada pessoa): um dia de cache no servidor (SEG-08).
+      next: { revalidate: 86400 },
     });
     return res.ok ? adaptarOpenFoodFacts(ean, await res.json()) : null;
   } catch {
@@ -30,7 +32,7 @@ async function sugerirPeloOpenFoodFacts(ean: string): Promise<Produto | null> {
 // últimos preços pagos (os itens já comprados), o histórico do produto.
 export async function buscarProduto(codigo: string): Promise<BuscaProdutoResultado> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return { erro: "Sessão inválida." };
+  if (!ctx) return { erro: "Sua sessão expirou. Entre de novo." };
   const ean = normalizarEan(codigo);
   if (!ean) return { erro: "Código de barras inválido." };
 

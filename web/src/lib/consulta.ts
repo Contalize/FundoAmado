@@ -69,21 +69,27 @@ export async function faturasAteData(
   householdId: string,
   ate: string,
 ): Promise<{ faturas: FaturaProxima[]; idsDeCartao: Set<string> }> {
+  type Compra = { id: string; valor: number; data_pagamento: string; cartao_id: string };
+  // Todas as páginas: com mais de 1000 compras em aberto, o corte calado do banco sumiria com parte da fatura.
   const [compras, cartoes] = await Promise.all([
-    supabase
-      .from("lancamentos")
-      .select("id, valor, data_pagamento, cartao_id")
-      .eq("household_id", householdId)
-      .not("cartao_id", "is", null)
-      .eq("status_pagamento", "A Pagar")
-      .lte("data_pagamento", ate)
-      .returns<{ id: string; valor: number; data_pagamento: string; cartao_id: string }[]>(),
+    todasAsLinhas<Compra>((de, ateLinha) =>
+      supabase
+        .from("lancamentos")
+        .select("id, valor, data_pagamento, cartao_id")
+        .eq("household_id", householdId)
+        .not("cartao_id", "is", null)
+        .eq("status_pagamento", "A Pagar")
+        .lte("data_pagamento", ate)
+        .order("id")
+        .range(de, ateLinha)
+        .returns<Compra[]>(),
+    ).catch(() => null),
     supabase.from("cartoes").select("id, nome").eq("household_id", householdId).returns<{ id: string; nome: string }[]>(),
   ]);
-  if (compras.error || cartoes.error || !compras.data || !cartoes.data) return { faturas: [], idsDeCartao: new Set() };
+  if (!compras || cartoes.error || !cartoes.data) return { faturas: [], idsDeCartao: new Set() };
   const nomes = new Map(cartoes.data.map((c) => [c.id, c.nome]));
   const porFatura = new Map<string, FaturaProxima & { centavos: number }>();
-  for (const c of compras.data) {
+  for (const c of compras) {
     // Compra da família no cartão pessoal do outro: a fatura é dele, que a paga. Sai da lista, sem virar linha aqui.
     const nome = nomes.get(c.cartao_id);
     if (nome === undefined) continue;
@@ -101,7 +107,7 @@ export async function faturasAteData(
   const faturas = [...porFatura.values()]
     .map(({ centavos, ...f }) => ({ ...f, total: centavos / 100 }))
     .sort((a, b) => a.vencimento.localeCompare(b.vencimento));
-  return { faturas, idsDeCartao: new Set(compras.data.map((c) => c.id)) };
+  return { faturas, idsDeCartao: new Set(compras.map((c) => c.id)) };
 }
 
 // Início: dias deste mês em que cada conta negativa terminou o dia no vermelho (aviso do cheque especial). Lê só os
@@ -156,24 +162,33 @@ export async function carregarCartoes(
   return { disponivel: true, cartoes: unwrap(r).map((c) => ({ ...c, limite: c.limite === null ? null : Number(c.limite) })) };
 }
 
-// Últimos lançamentos dos fixos de `alvos` (cada um na janela de janelaDoHistorico), numa consulta só e só com o
-// que valorDoProximo usa. Sem alvo, nem consulta.
+// Últimos lançamentos dos fixos de `alvos` (cada um na janela de janelaDoHistorico), só com o que valorDoProximo usa,
+// em todas as páginas (o banco corta em 1000 linhas sem avisar). Sem alvo, nem consulta.
 export async function historicoDosFixos(
   supabase: Awaited<ReturnType<typeof createClient>>,
   householdId: string,
   alvos: { recorrente_id: string | null; data: string }[],
-): Promise<{ data: LancamentoDeFixo[] | null; error: PostgrestError | null }> {
+): Promise<{ data: LancamentoDeFixo[] | null; error: { code: string; message: string } | null }> {
   const ids = [...new Set(alvos.map((a) => a.recorrente_id))].filter((id): id is string => !!id);
   if (!ids.length) return { data: [], error: null };
   const datas = alvos.map((a) => a.data).sort();
-  return await supabase
-    .from("lancamentos")
-    .select("recorrente_id, valor, data")
-    .eq("household_id", householdId)
-    .in("recorrente_id", ids)
-    .gte("data", janelaDoHistorico(datas[0]).desde)
-    .lt("data", janelaDoHistorico(datas[datas.length - 1]).ate)
-    .returns<LancamentoDeFixo[]>();
+  try {
+    const data = await todasAsLinhas<LancamentoDeFixo>((de, ate) =>
+      supabase
+        .from("lancamentos")
+        .select("recorrente_id, valor, data")
+        .eq("household_id", householdId)
+        .in("recorrente_id", ids)
+        .gte("data", janelaDoHistorico(datas[0]).desde)
+        .lt("data", janelaDoHistorico(datas[datas.length - 1]).ate)
+        .order("id")
+        .range(de, ate)
+        .returns<LancamentoDeFixo[]>(),
+    );
+    return { data, error: null };
+  } catch (e) {
+    return { data: null, error: { code: "", message: e instanceof Error ? e.message : String(e) } };
+  }
 }
 
 // O banco devolve no máximo ~1000 linhas por consulta e corta o resto em silêncio: para somar

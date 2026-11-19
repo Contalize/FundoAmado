@@ -2,8 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { lancarFixosSozinhos } from "@/app/(app)/orcamento/actions";
-import { lancarReceitasFixasSozinhas } from "@/app/(app)/orcamento/receitas-fixas-actions";
+import { lancarFixosEReceitasSozinhos } from "@/app/(app)/orcamento/actions";
 
 // Aciona o lançamento automático dos fixos (regras em src/lib/fixos.ts). Roda no máximo uma vez por dia por
 // aparelho e pessoa; se algo for lançado, atualiza a tela. Não mostra nada: o que entrou aparece no
@@ -21,16 +20,10 @@ export function FixosSozinhos({ usuarioId }: { usuarioId: string }) {
     }
 
     let cancelado = false;
-    // Fixos de despesa e receitas fixas (salário) juntos: a pessoa abre o app e tudo do mês já está no lugar.
-    Promise.allSettled([lancarFixosSozinhos(), lancarReceitasFixasSozinhas()])
-      .then(([resDespesas, resReceitas]) => {
+    // Fixos de despesa e receitas fixas (salário) numa chamada só: as actions do Next vão em fila no cliente.
+    lancarFixosEReceitasSozinhos()
+      .then(({ lancados, ativo, erro }) => {
         if (cancelado) return;
-        // Uma chamada que falha (rede) não descarta o resultado da outra: conta como erro e o dia não é marcado.
-        const despesas = resDespesas.status === "fulfilled" ? resDespesas.value : { lancados: 0, ativo: false, erro: true };
-        const receitas = resReceitas.status === "fulfilled" ? resReceitas.value : { lancados: 0, erro: true };
-        const ativo = despesas.ativo;
-        const erro = despesas.erro || receitas.erro;
-        const lancados = despesas.lancados + receitas.lancados;
         // Dia concluído só se de fato rodou: com erro, ou com o recurso ainda desligado (antes da 0011), tenta
         // de novo na próxima abertura — assim, aplicada a 0011, o primeiro acesso do dia já lança.
         if (ativo && !erro) {

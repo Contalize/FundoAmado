@@ -1,6 +1,102 @@
 import { describe, expect, it } from "vitest";
 import type { PostgrestError } from "@supabase/supabase-js";
-import { ausenteNoBanco, carregarContas, todasAsLinhas } from "./consulta";
+import { ausenteNoBanco, carregarContas, diasNoVermelhoPorConta, faturasAteData, todasAsLinhas, type ContaComSaldo } from "./consulta";
+
+// Cliente falso que responde por tabela e anota a faixa pedida (range) de cada consulta.
+function clientePorTabela(respostas: Record<string, (faixa: [number, number] | null) => { data: unknown; error: unknown }>) {
+  const faixas: Record<string, [number, number][]> = {};
+  const cliente = {
+    from: (tabela: string) => {
+      let faixa: [number, number] | null = null;
+      const consulta: Record<string, unknown> = {};
+      for (const m of ["select", "eq", "not", "lte", "gte", "in", "or", "order", "returns"]) consulta[m] = () => consulta;
+      consulta.range = (de: number, ate: number) => {
+        faixa = [de, ate];
+        (faixas[tabela] ??= []).push(faixa);
+        return consulta;
+      };
+      consulta.then = (ok: (v: unknown) => unknown) => Promise.resolve(respostas[tabela](faixa)).then(ok);
+      return consulta;
+    },
+  };
+  return { supabase: cliente as never, faixas };
+}
+
+describe("faturasAteData (QUA-11, LOG-25)", () => {
+  const compra = (id: number, cartao_id: string, data_pagamento: string, valor: number) => ({ id: `l${id}`, cartao_id, data_pagamento, valor });
+
+  it("uma linha por cartão e vencimento, somada em centavos, em ordem de vencimento", async () => {
+    const { supabase } = clientePorTabela({
+      lancamentos: () => ({
+        data: [compra(1, "c1", "2026-12-05", 0.1), compra(2, "c1", "2026-12-05", 0.2), compra(3, "c2", "2026-11-25", 50)],
+        error: null,
+      }),
+      cartoes: () => ({ data: [{ id: "c1", nome: "Nubank" }, { id: "c2", nome: "Inter" }], error: null }),
+    });
+    const r = await faturasAteData(supabase, "h1", "2026-12-10");
+    expect(r.faturas).toEqual([
+      { cartaoId: "c2", cartao: "Inter", vencimento: "2026-11-25", total: 50 },
+      { cartaoId: "c1", cartao: "Nubank", vencimento: "2026-12-05", total: 0.3 },
+    ]);
+    expect([...r.idsDeCartao]).toEqual(["l1", "l2", "l3"]);
+  });
+
+  it("compra no cartão que a pessoa não vê (o pessoal do outro): sai da lista sem virar fatura", async () => {
+    const { supabase } = clientePorTabela({
+      lancamentos: () => ({ data: [compra(1, "outro", "2026-12-05", 10)], error: null }),
+      cartoes: () => ({ data: [], error: null }),
+    });
+    const r = await faturasAteData(supabase, "h1", "2026-12-10");
+    expect(r.faturas).toEqual([]);
+    expect(r.idsDeCartao.has("l1")).toBe(true);
+  });
+
+  it("mais de 1000 compras: lê todas as páginas, sem corte calado", async () => {
+    const pagina = (de: number, n: number) => Array.from({ length: n }, (_, i) => compra(de + i, "c1", "2026-12-05", 1));
+    const { supabase, faixas } = clientePorTabela({
+      lancamentos: (faixa) => ({ data: faixa![0] === 0 ? pagina(0, 1000) : pagina(1000, 5), error: null }),
+      cartoes: () => ({ data: [{ id: "c1", nome: "Nubank" }], error: null }),
+    });
+    const r = await faturasAteData(supabase, "h1", "2026-12-10");
+    expect(faixas.lancamentos).toEqual([[0, 999], [1000, 1999]]);
+    expect(r.faturas[0].total).toBe(1005);
+  });
+
+  it("falha do banco: volta vazio (é auxiliar)", async () => {
+    const { supabase } = clientePorTabela({
+      lancamentos: () => ({ data: null, error: { code: "57014", message: "timeout" } }),
+      cartoes: () => ({ data: [], error: null }),
+    });
+    expect(await faturasAteData(supabase, "h1", "2026-12-10")).toEqual({ faturas: [], idsDeCartao: new Set() });
+  });
+});
+
+describe("diasNoVermelhoPorConta (QUA-11)", () => {
+  const conta = (id: string, saldo: number) => ({ id, saldo }) as ContaComSaldo;
+
+  it("sem conta negativa, nem consulta", async () => {
+    const { supabase } = clientePorTabela({});
+    expect((await diasNoVermelhoPorConta(supabase, "h1", [conta("a", 10)], "2026-11-19")).size).toBe(0);
+  });
+
+  it("conta os dias no vermelho com lançamentos e transferências do mês", async () => {
+    const { supabase } = clientePorTabela({
+      // -100 hoje; entrou 50 de transferência ontem e saiu 300 no dia 15: no vermelho de 15 a 19 = 5 dias.
+      lancamentos: () => ({ data: [{ conta_id: "a", tipo: "Despesa", valor: 300, data: "2026-11-15", data_pagamento: null }], error: null }),
+      transferencias: () => ({ data: [{ conta_origem: "x", conta_destino: "a", valor: 50, data: "2026-11-18" }], error: null }),
+    });
+    const r = await diasNoVermelhoPorConta(supabase, "h1", [conta("a", -100), conta("b", 5)], "2026-11-19");
+    expect([...r]).toEqual([["a", 5]]);
+  });
+
+  it("falha do banco: mapa vazio, sem quebrar o Início", async () => {
+    const { supabase } = clientePorTabela({
+      lancamentos: () => ({ data: null, error: { code: "57014", message: "timeout" } }),
+      transferencias: () => ({ data: [], error: null }),
+    });
+    expect((await diasNoVermelhoPorConta(supabase, "h1", [conta("a", -1)], "2026-11-19")).size).toBe(0);
+  });
+});
 
 // Cliente falso: só a cadeia from().select().eq().order().returns() e rpc().
 function clienteDeContas(
