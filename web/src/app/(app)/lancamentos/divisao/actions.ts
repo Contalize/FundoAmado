@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { comContexto, falha, OK, type ActionResult } from "@/lib/actions";
 import { msgErro } from "@/lib/erros";
-import { ehUuid, porcentagem, texto } from "@/lib/form";
+import { ehUuid, numeroBR, porcentagem, texto } from "@/lib/form";
 import { dataNaFaixa } from "@/lib/lancamentos";
 
 const revalidar = () => {
@@ -11,12 +11,10 @@ const revalidar = () => {
   revalidatePath("/dashboard");
 };
 
-// "150", "150,5" ou "150.50": maior que zero, até 2 casas e dentro do numeric(12, 2) do banco. Sem separador de
-// milhar: "1.500" seria lido como 1,5 em silêncio.
+// "150", "150,5", "150.50" ou "1.500,00" (numeroBR): maior que zero, até 2 casas e dentro do numeric(12, 2) do banco.
 function lerValor(bruto: string): number | null {
-  if (!/^\d{1,10}([.,]\d{1,2})?$/.test(bruto)) return null;
-  const n = Number(bruto.replace(",", "."));
-  return n > 0 ? n : null;
+  const n = numeroBR(bruto);
+  return Number.isFinite(n) && n > 0 && n < 1e10 && Math.round(n * 100) / 100 === n ? n : null;
 }
 
 // "Fulano passou R$ X para ciclano". As duas pessoas vêm do formulário, mas só valem se forem da família do contexto.

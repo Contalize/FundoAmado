@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ehUuid, numero, opcional, porcentagem, texto } from "./form";
+import { ehUuid, numero, numeroBR, opcional, porcentagem, texto } from "./form";
 
 function formDataCom(campos: Record<string, string>): FormData {
   const fd = new FormData();
@@ -32,6 +32,27 @@ describe("numero", () => {
 
   it("campo presente e vazio vira 0", () => {
     expect(numero(formDataCom({ valor: "" }), "valor")).toBe(0);
+  });
+
+  // NAV-01 / LOG-23: "5.000" no limite do cartão gravava R$ 5,00.
+  it.each([
+    ["5.000", 5000],
+    ["25.000", 25000],
+    ["1.250", 1250],
+    ["1.250.000", 1250000],
+    ["1.250,90", 1250.9],
+    ["45.90", 45.9],
+    ["45,90", 45.9],
+    ["R$ 45,90", 45.9],
+    ["R$ 1.250,90", 1250.9],
+    ["-50", -50],
+  ])("número escrito em português: %s → %d", (valor, esperado) => {
+    expect(numero(formDataCom({ valor }), "valor")).toBe(esperado);
+  });
+
+  it("o que não é número vira NaN (quem chama recusa)", () => {
+    expect(numero(formDataCom({ valor: "abc" }), "valor")).toBeNaN();
+    expect(numeroBR("12,3,4")).toBeNaN();
   });
 });
 

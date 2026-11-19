@@ -6,7 +6,7 @@ import { getHouseholdContext, type HouseholdContext } from "@/lib/household";
 import { comContexto, falha, OK, type ActionResult } from "@/lib/actions";
 import { msgErro } from "@/lib/erros";
 import { ausenteNoBanco, historicoDosFixos } from "@/lib/consulta";
-import { ehUuid, moedaParaNumero, numero, opcional, porcentagem, texto } from "@/lib/form";
+import { ehUuid, numero, numeroBR, opcional, porcentagem, texto } from "@/lib/form";
 import {
   escolherFixosParaLancar,
   fixoEhDoUsuario,
@@ -61,7 +61,7 @@ export async function salvarOrcamento(formData: FormData): Promise<ActionResult>
     for (const [key, raw] of formData.entries()) {
       if (!key.startsWith("orc_")) continue;
       const categoriaId = key.slice(4);
-      const valor = Math.round(moedaParaNumero(String(raw ?? "")) * 100) / 100;
+      const valor = Math.round(numeroBR(String(raw ?? "")) * 100) / 100;
       if (!Number.isFinite(valor) || valor < 0 || valor >= 1e10) return falha("Valor de orçamento inválido.");
       if (valor > 0) {
         definir.push({

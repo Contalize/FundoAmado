@@ -1,4 +1,5 @@
 import type { ResponsavelTipo, StatusPagamento, TipoLancamento } from "@/lib/supabase/types";
+import { numeroBR } from "@/lib/form";
 
 // Port de Código.gs:356-360 (calcularRateio_) — divide um valor entre os
 // dois membros do household. splitPctPrimeiro é a % atribuída ao membro
@@ -175,12 +176,6 @@ export interface TextoLivreInterpretado {
   categoriaId: string | null;
 }
 
-function parseValorTextoLivre(bruto: string): number {
-  if (bruto.includes(",")) return Number(bruto.replace(/\./g, "").replace(",", "."));
-  if (/^\d{1,3}(\.\d{3})+$/.test(bruto)) return Number(bruto.replace(/\./g, ""));
-  return Number(bruto);
-}
-
 // Interpreta atalho rápido como "mercado 87,50 pix" ou "R$ 1.250,00 aluguel boleto".
 export function interpretarTextoLivre(
   entrada: string,
@@ -194,7 +189,7 @@ export function interpretarTextoLivre(
   // Vários números ("2 pães 12,50"): vale o que tem R$ ou casas decimais/milhar; sem isso, o ÚLTIMO (o primeiro
   // costuma ser a quantidade: "3 cafés 15").
   const candidatos = [...entrada.matchAll(/(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)/gi)].filter((m) => {
-    const n = parseValorTextoLivre(m[1]);
+    const n = numeroBR(m[1]);
     return Number.isFinite(n) && n > 0;
   });
   const escolhido =
@@ -205,7 +200,7 @@ export function interpretarTextoLivre(
   let resto = entrada;
   let valor: number | null = null;
   if (escolhido) {
-    valor = Number(parseValorTextoLivre(escolhido[1]).toFixed(2));
+    valor = Number(numeroBR(escolhido[1]).toFixed(2));
     resto = entrada.slice(0, escolhido.index) + " " + entrada.slice((escolhido.index ?? 0) + escolhido[0].length);
   }
   resto = resto.replace(/\br\$/gi, " ");
