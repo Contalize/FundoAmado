@@ -17,7 +17,7 @@ import {
   excluirIdeiaCasal,
 } from "./actions";
 
-export const metadata: Metadata = { title: "Casal" };
+export const metadata: Metadata = { title: "Espaço do casal" };
 
 interface EventoCasal {
   id: string;
@@ -79,7 +79,7 @@ export default async function CasalPage() {
 
   return (
     <>
-      <PageHead titulo="Espaço do Casal" />
+      <PageHead titulo="Espaço do casal" />
 
       <nav className="plan-pill-bar" aria-label="Atalhos do casal">
         <span className="plan-pill active" aria-current="page">

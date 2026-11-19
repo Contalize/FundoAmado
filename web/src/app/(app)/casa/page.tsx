@@ -19,7 +19,7 @@ import {
   excluirRotinaDomestica,
 } from "./actions";
 
-export const metadata: Metadata = { title: "Nossa Casa" };
+export const metadata: Metadata = { title: "Nossa casa" };
 
 interface HomeItem {
   id: string;
@@ -110,7 +110,7 @@ export default async function NossaCasaPage() {
 
   return (
     <>
-      <PageHead titulo="Nossa Casa" />
+      <PageHead titulo="Nossa casa" />
 
       <nav className="plan-pill-bar" aria-label="Atalhos da casa">
         <span className="plan-pill active" aria-current="page">

@@ -30,7 +30,7 @@ export default async function DivisaoCasalPage({
 
   const cabecalho = (
     <>
-      <PageHead titulo="Extrato">
+      <PageHead titulo="Divisão da casa">
         <MonthSelector mes={mes} ano={ano} />
       </PageHead>
       <AbasExtrato atual="divisao" mes={mes} ano={ano} />

@@ -128,7 +128,7 @@ export default async function AnalisesPage({
 
   return (
     <>
-      <PageHead titulo="Extrato">
+      <PageHead titulo="Análises">
         <MonthSelector mes={mes} ano={ano} />
       </PageHead>
       <AbasExtrato atual="analises" mes={mes} ano={ano} comDivisao={ctx.members.length > 1} />

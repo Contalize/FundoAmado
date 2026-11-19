@@ -131,7 +131,7 @@ function LinhaDoMercado({ mercado, estimado, mes }: { mercado: Mercado; estimado
   );
 }
 
-export const metadata: Metadata = { title: "Lista de compras" };
+export const metadata: Metadata = { title: "Mercado" };
 
 // Etiqueta de quem vê uma lista que não é da família inteira (null = família: sem etiqueta). O criador vê sempre, mesmo
 // fora de `compartilhada_com`; quem recebe a lista vê o nome de quem a criou.
