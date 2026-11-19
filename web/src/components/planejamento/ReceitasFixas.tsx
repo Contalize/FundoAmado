@@ -88,7 +88,16 @@ export async function ReceitasFixas({ ctx }: { ctx: HouseholdContext }) {
             <label className="form-label" htmlFor="rf-valor">
               Valor (R$)
             </label>
-            <input id="rf-valor" name="valor" type="number" min={0.01} step="0.01" inputMode="decimal" required className="form-control" />
+            <input
+              id="rf-valor"
+              name="valor"
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="0,00"
+              required
+              className="form-control"
+            />
           </div>
           <div className="form-group">
             <label className="form-label" htmlFor="rf-dia">

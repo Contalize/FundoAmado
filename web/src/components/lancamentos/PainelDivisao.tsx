@@ -114,12 +114,12 @@ export function PainelDivisao({ resultado, membros, nomeDaCategoria, semPagador,
                 <input
                   id="acerto-valor"
                   name="valor"
-                  type="number"
-                  min={0.01}
-                  step="0.01"
+                  type="text"
                   inputMode="decimal"
+                  autoComplete="off"
+                  placeholder="0,00"
                   required
-                  defaultValue={proposta.valor?.toFixed(2)}
+                  defaultValue={proposta.valor?.toFixed(2).replace(".", ",")}
                   className="form-control"
                 />
               </div>

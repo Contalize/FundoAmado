@@ -49,7 +49,16 @@ function CamposDoCartao({ c, prefixo }: { c?: Cartao; prefixo: string }) {
         <label className="form-label" htmlFor={`${prefixo}-limite`}>
           Limite (R$) <span>(opcional)</span>
         </label>
-        <input id={`${prefixo}-limite`} name="limite" type="number" step="0.01" min="0.01" inputMode="decimal" defaultValue={c?.limite ?? ""} className="form-control" />
+        <input
+          id={`${prefixo}-limite`}
+          name="limite"
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          placeholder="0,00"
+          defaultValue={c?.limite != null ? c.limite.toFixed(2).replace(".", ",") : ""}
+          className="form-control"
+        />
         <p className="form-hint">Com ele, a tela mostra quanto do limite as compras em aberto já usam.</p>
       </div>
     </>

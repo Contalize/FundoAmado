@@ -88,11 +88,10 @@ export function FormNovoProjeto({ familia }: { familia: string }) {
         <input
           id="proj-orcamento"
           name="orcamento"
-          type="number"
-          min={0}
-          step="0.01"
+          type="text"
           inputMode="decimal"
-          defaultValue={0}
+          autoComplete="off"
+          placeholder="0,00"
           className="form-control"
         />
       </div>

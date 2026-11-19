@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Scale, Shield, BookOpen, Percent } from "lucide-react";
+import { moedaParaNumero } from "@/lib/form";
 import { fmtBRL } from "@/lib/format";
 import {
   regrasDoRegime,
@@ -208,12 +209,13 @@ export function PainelRegimeBens({ membros }: Props) {
                   </label>
                   <input
                     id={`renda-${m.id}`}
-                    type="number"
-                    min={0}
-                    step={100}
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder="0,00"
                     className="form-control"
-                    value={renda || ""}
-                    onChange={(e) => atualizarRenda(m.id, Number(e.target.value))}
+                    defaultValue={renda || ""}
+                    onChange={(e) => atualizarRenda(m.id, moedaParaNumero(e.target.value) || 0)}
                   />
                 </div>
                 <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: 8 }}>

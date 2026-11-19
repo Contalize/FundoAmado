@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Building2, AlertTriangle, FileText, Check } from "lucide-react";
+import { moedaParaNumero } from "@/lib/form";
 import { fmtBRL } from "@/lib/format";
 import { simularCenarioCompletoImovel } from "@/lib/imovel";
 
@@ -51,16 +52,16 @@ export function PainelSimuladorImovel({ orcamentoTotalPadrao = 400000 }: Props) 
           </label>
           <input
             id="sim-valor-imovel"
-            type="number"
+            type="text"
+            autoComplete="off"
+            placeholder="0"
             className="form-control"
             value={valorImovel || ""}
             onChange={(e) => {
-              const v = Math.max(0, Number(e.target.value));
+              const v = Math.max(0, moedaParaNumero(e.target.value) || 0);
               setValorImovel(v);
               if (entrada > v) setEntrada(Math.round(v * 0.2));
             }}
-            min={10000}
-            step={5000}
             inputMode="numeric"
           />
         </div>
@@ -71,13 +72,12 @@ export function PainelSimuladorImovel({ orcamentoTotalPadrao = 400000 }: Props) 
           </label>
           <input
             id="sim-entrada"
-            type="number"
+            type="text"
+            autoComplete="off"
+            placeholder="0"
             className="form-control"
             value={entrada || ""}
-            onChange={(e) => setEntrada(Math.max(0, Number(e.target.value)))}
-            min={0}
-            max={valorImovel}
-            step={5000}
+            onChange={(e) => setEntrada(Math.max(0, moedaParaNumero(e.target.value) || 0))}
             inputMode="numeric"
           />
         </div>
@@ -88,12 +88,12 @@ export function PainelSimuladorImovel({ orcamentoTotalPadrao = 400000 }: Props) 
           </label>
           <input
             id="sim-renda"
-            type="number"
+            type="text"
+            autoComplete="off"
+            placeholder="0"
             className="form-control"
             value={rendaFamiliar || ""}
-            onChange={(e) => setRendaFamiliar(Math.max(0, Number(e.target.value)))}
-            min={1000}
-            step={500}
+            onChange={(e) => setRendaFamiliar(Math.max(0, moedaParaNumero(e.target.value) || 0))}
             inputMode="numeric"
           />
         </div>

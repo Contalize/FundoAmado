@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Plane, DollarSign, TrendingDown } from "lucide-react";
+import { moedaParaNumero } from "@/lib/form";
 import { fmtBRL } from "@/lib/format";
 import {
   compararModalidadesCambio,
@@ -162,11 +163,13 @@ export function PainelSimuladorViagem({ orcamentoTotalPadrao = 15000 }: Props) {
             </label>
             <input
               id="sim-gasto-moeda"
-              type="number"
-              min={1}
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="0"
               className="form-control"
               value={gastoEstimadoMoeda || ""}
-              onChange={(e) => setGastoEstimadoMoeda(Math.max(0, Number(e.target.value)))}
+              onChange={(e) => setGastoEstimadoMoeda(Math.max(0, moedaParaNumero(e.target.value) || 0))}
             />
           </div>
 
@@ -176,12 +179,13 @@ export function PainelSimuladorViagem({ orcamentoTotalPadrao = 15000 }: Props) {
             </label>
             <input
               id="sim-taxa-comercial"
-              type="number"
-              step="0.01"
-              min={0.1}
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="0,00"
               className="form-control"
-              value={taxaComercial || ""}
-              onChange={(e) => setTaxaComercial(Math.max(0.01, Number(e.target.value)))}
+              defaultValue={String(taxaComercial).replace(".", ",")}
+              onChange={(e) => setTaxaComercial(Math.max(0.01, moedaParaNumero(e.target.value) || 0))}
             />
           </div>
         </div>

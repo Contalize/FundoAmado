@@ -118,13 +118,13 @@ export async function AbaMetas({ ctx }: { ctx: HouseholdContext }) {
                   <div style={{ display: "flex", gap: 8 }}>
                     <input
                       name="valorAtual"
-                      type="number"
-                      min={0}
-                      step="0.01"
+                      type="text"
                       inputMode="decimal"
+                      autoComplete="off"
+                      placeholder="0,00"
                       required
                       aria-label={`Valor guardado em ${m.titulo} (R$)`}
-                      defaultValue={m.valor_atual.toFixed(2)}
+                      defaultValue={m.valor_atual.toFixed(2).replace(".", ",")}
                       className="form-control"
                     />
                     <button type="submit" className="row-action-btn pago">
@@ -168,10 +168,10 @@ export async function AbaMetas({ ctx }: { ctx: HouseholdContext }) {
             <input
               id="meta-alvo"
               name="valorAlvo"
-              type="number"
-              min={0.01}
-              step="0.01"
+              type="text"
               inputMode="decimal"
+              autoComplete="off"
+              placeholder="0,00"
               required
               className="form-control"
             />
@@ -183,11 +183,10 @@ export async function AbaMetas({ ctx }: { ctx: HouseholdContext }) {
             <input
               id="meta-atual"
               name="valorAtual"
-              type="number"
-              min={0}
-              step="0.01"
+              type="text"
               inputMode="decimal"
-              defaultValue={0}
+              autoComplete="off"
+              placeholder="0,00"
               className="form-control"
             />
           </div>

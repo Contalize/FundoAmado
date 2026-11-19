@@ -447,11 +447,11 @@ export default async function NossaCasaPage() {
                 </label>
                 <input
                   name="price"
-                  type="number"
-                  min="0"
-                  step="0.01"
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
                   className="form-control"
-                  placeholder="Valor R$"
+                  placeholder="0,00"
                   aria-label="Valor em R$"
                 />
               </div>

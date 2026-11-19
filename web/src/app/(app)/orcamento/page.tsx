@@ -269,12 +269,11 @@ async function AbaOrcamento({ ctx, mes, ano }: { ctx: HouseholdContext } & Perio
               <input
                 id={`orc_${l.id}`}
                 name={`orc_${l.id}`}
-                type="number"
-                min={0}
-                step="0.01"
+                type="text"
                 inputMode="decimal"
+                autoComplete="off"
                 placeholder="Orçamento mensal (R$)"
-                defaultValue={l.orcado ? l.orcado.toFixed(2) : ""}
+                defaultValue={l.orcado ? l.orcado.toFixed(2).replace(".", ",") : ""}
                 className="form-control"
                 style={{ marginTop: 6 }}
               />
@@ -501,10 +500,10 @@ async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) 
             <input
               id="rec-valor"
               name="valor"
-              type="number"
-              min={0.01}
-              step="0.01"
+              type="text"
               inputMode="decimal"
+              autoComplete="off"
+              placeholder="0,00"
               required
               className="form-control"
             />
@@ -696,10 +695,10 @@ async function AbaProvisoes({ ctx, mes, ano }: { ctx: HouseholdContext } & Perio
             <input
               id="prov-valor"
               name="valor"
-              type="number"
-              min={0.01}
-              step="0.01"
+              type="text"
               inputMode="decimal"
+              autoComplete="off"
+              placeholder="0,00"
               required
               className="form-control"
             />
