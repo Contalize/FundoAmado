@@ -60,11 +60,12 @@ export function fixosJaCobertos(
       cobertos.add(f.id);
       continue;
     }
+    // Sem descrição ou sem categoria (quem chama não as tem), esse critério não vale.
     const nome = normalizarDescricao(f.descricao);
     const igual = soltos.some(
       (l) =>
-        normalizarDescricao(l.descricao) === nome ||
-        (l.categoria_id === f.categoria_id && Math.abs(l.valor - f.valor) < 0.005),
+        (nome !== "" && normalizarDescricao(l.descricao) === nome) ||
+        (f.categoria_id !== "" && l.categoria_id === f.categoria_id && Math.abs(l.valor - f.valor) < 0.005),
     );
     if (igual) cobertos.add(f.id);
   }

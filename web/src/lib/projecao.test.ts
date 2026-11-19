@@ -110,6 +110,31 @@ describe("projetarMes", () => {
   });
 });
 
+describe("comprometidoProximosMeses: fixo lançado à mão (LOG-12)", () => {
+  it("não conta o aluguel duas vezes quando ele já foi lançado à mão no mês, com a mesma regra da Sobra", () => {
+    const r = comprometidoProximosMeses(
+      {
+        lancamentos: [{ valor: 2000, data: "2026-12-10", recorrente_id: null, descricao: "aluguel", categoria_id: "moradia" }],
+        fixos: [{ id: "aluguel", valor: 2000, descricao: "Aluguel", categoria_id: "moradia" }],
+        provisoes: [],
+      },
+      { mes: 11, ano: 2026 },
+      2,
+    );
+    expect(r.map((m) => m.total)).toEqual([2000, 2000]);
+    expect(r[0]).toMatchObject({ lancado: 2000, fixos: 0 });
+  });
+
+  it("sem descrição e categoria nos lançamentos, só o recorrente_id cobre (nada de casar campo vazio)", () => {
+    const r = comprometidoProximosMeses(
+      { lancamentos: [{ valor: 2000, data: "2026-12-10", recorrente_id: null }], fixos: [{ id: "a", valor: 2000 }], provisoes: [] },
+      { mes: 11, ano: 2026 },
+      1,
+    );
+    expect(r[0]).toMatchObject({ lancado: 2000, fixos: 2000 });
+  });
+});
+
 describe("comprometidoProximosMeses", () => {
   const dados = {
     lancamentos: [

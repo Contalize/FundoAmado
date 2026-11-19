@@ -2,6 +2,7 @@
 // consulta o banco (dashboard) só passa os números. Tudo por competência (a `data` do lançamento), em
 // centavos exatos (R7).
 import type { StatusPagamento } from "@/lib/supabase/types";
+import { fixosJaCobertos } from "@/lib/fixos";
 
 const r2 = (n: number): number => Math.round(n * 100) / 100;
 const soma = (valores: number[]): number => r2(valores.reduce((s, v) => s + v, 0));
@@ -101,21 +102,27 @@ export interface MesComprometido extends MesAno {
 }
 
 // O que já está assumido nos `n` meses depois do mês visto. Os fixos ativos contam como repetindo todo mês
-// (menos os que já viraram lançamento, que entram em "lançado").
+// (menos os que já viraram lançamento, que entram em "lançado"). "Já virou lançamento" é a mesma regra da Sobra
+// (fixosJaCobertos): o do próprio fixo ou um lançado à mão igual a ele. Sem descrição e categoria nos lançamentos,
+// só o `recorrente_id` conta.
 export function comprometidoProximosMeses(
   e: {
-    lancamentos: { valor: number; data: string; recorrente_id: string | null }[]; // despesas "A Pagar"
-    fixos: { id: string; valor: number }[]; // ativos
+    lancamentos: { valor: number; data: string; recorrente_id: string | null; descricao?: string; categoria_id?: string }[]; // despesas "A Pagar"
+    fixos: { id: string; valor: number; descricao?: string; categoria_id?: string }[]; // ativos
     provisoes: { valor: number; data_prevista: string }[]; // pendentes
   },
   de: MesAno,
   n = 3,
 ): MesComprometido[] {
+  const fixosComChave = e.fixos.map((f) => ({ ...f, descricao: f.descricao ?? "", categoria_id: f.categoria_id ?? "" }));
   return Array.from({ length: n }, (_, i) => {
     const m = somarMeses(de, i + 1);
     const prefixo = `${m.ano}-${String(m.mes).padStart(2, "0")}-`;
     const doMes = e.lancamentos.filter((l) => l.data.startsWith(prefixo));
-    const jaLancados = new Set(doMes.map((l) => l.recorrente_id).filter(Boolean));
+    const jaLancados = fixosJaCobertos(
+      fixosComChave,
+      doMes.map((l) => ({ ...l, descricao: l.descricao ?? "", categoria_id: l.categoria_id ?? "" })),
+    );
     const lancado = soma(doMes.map((l) => l.valor));
     const fixos = soma(e.fixos.filter((f) => !jaLancados.has(f.id)).map((f) => f.valor));
     const provisoes = soma(e.provisoes.filter((p) => p.data_prevista.startsWith(prefixo)).map((p) => p.valor));
