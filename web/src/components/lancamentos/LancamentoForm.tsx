@@ -31,6 +31,7 @@ import {
 import type { ActionResult } from "@/lib/actions";
 import { faturasPossiveis, vencimentosDasParcelas } from "@/lib/cartoes";
 import { CategoriaPicker } from "./CategoriaPicker";
+import { ChipsPagador } from "./ChipsPagador";
 import { Chips } from "./Chips";
 
 export type ProjetoOpcao = Pick<Projeto, "id" | "nome" | "icone" | "resp_type" | "status">;
@@ -236,7 +237,6 @@ export function LancamentoForm({
   const opcoesPagador = members.map((m) => ({
     id: m.id,
     nome: m.profiles?.display_name ?? "—",
-    inicial: (m.profiles?.display_name ?? "M").trim().charAt(0).toUpperCase(),
   }));
   const mostrarVence = !vencimentosNoCartao && !parcelado && statusPagamento === "A Pagar";
   const quemComoVisivel = quemComoAberto || noCredito || semForma || semCartao;
@@ -580,37 +580,7 @@ export function LancamentoForm({
         {perguntaPagador && (
           <div className="form-group">
             <label className="form-label">Quem pagou?</label>
-            <div className="chips" role="group" aria-label="Quem pagou">
-              {opcoesPagador.map((o) => (
-                <button
-                  key={o.id}
-                  type="button"
-                  className="chip"
-                  aria-pressed={o.id === pagoPor}
-                  onClick={() => setPagoPor(o.id)}
-                  style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
-                >
-                  <span
-                    aria-hidden
-                    style={{
-                      width: 20,
-                      height: 20,
-                      borderRadius: "50%",
-                      background: o.id === pagoPor ? "var(--teal-dk)" : "var(--card-bd)",
-                      color: o.id === pagoPor ? "#fff" : "var(--ink)",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      fontSize: 12,
-                      fontWeight: 800,
-                    }}
-                  >
-                    {o.inicial}
-                  </span>
-                  {o.nome}
-                </button>
-              ))}
-            </div>
+            <ChipsPagador opcoes={opcoesPagador} valor={pagoPor} onChange={setPagoPor} />
             <input type="hidden" name="pago_por" value={pagoPor} />
           </div>
         )}

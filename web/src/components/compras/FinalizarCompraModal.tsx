@@ -9,6 +9,7 @@ import { chamarAction } from "@/lib/chamar-action";
 import { fmtBRL } from "@/lib/format";
 import { normalizar } from "@/lib/compras";
 import { digitosParaValor, formatarCentavosBRL } from "@/lib/moeda";
+import { ChipsPagador } from "@/components/lancamentos/ChipsPagador";
 import type { Categoria, FormaPagamento, HouseholdMember, ResponsavelTipo } from "@/lib/supabase/types";
 
 interface Props {
@@ -196,41 +197,11 @@ export function FinalizarCompraModal({
           {members.length > 1 && (
             <div className="form-group">
               <span className="form-label">Quem pagou (1 toque para trocar)</span>
-              <div className="chips" role="group" aria-label="Quem pagou">
-                {members.map((m) => {
-                  const nome = m.profiles?.display_name ?? "Parceiro";
-                  const inicial = nome.charAt(0).toUpperCase();
-                  const ativo = pagoPor === m.id;
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      className="chip"
-                      aria-pressed={ativo}
-                      onClick={() => setPagoPor(m.id)}
-                      style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
-                    >
-                      <span
-                        style={{
-                          width: 20,
-                          height: 20,
-                          borderRadius: "50%",
-                          background: ativo ? "var(--teal-dk)" : "var(--card-bd)",
-                          color: ativo ? "#fff" : "var(--ink)",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          fontSize: 12,
-                          fontWeight: 800,
-                        }}
-                      >
-                        {inicial}
-                      </span>
-                      {nome}
-                    </button>
-                  );
-                })}
-              </div>
+              <ChipsPagador
+                opcoes={members.map((m) => ({ id: m.id, nome: m.profiles?.display_name ?? "Parceiro" }))}
+                valor={pagoPor}
+                onChange={setPagoPor}
+              />
             </div>
           )}
 
