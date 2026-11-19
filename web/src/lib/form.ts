@@ -3,6 +3,9 @@
 export const texto = (formData: FormData, campo: string): string =>
   String(formData.get(campo) ?? "").trim();
 
+// Teto de qualquer valor em dinheiro: o numeric(12, 2) do banco vai até 9.999.999.999,99.
+export const VALOR_MAXIMO = 1e10;
+
 // Número escrito em português, o único parser de dinheiro do app: "R$ 1.250,90" e "45,90" (vírgula decimal, ponto de
 // milhar), "45.90" (ponto decimal) e "5.000" ou "25.000" (ponto seguido de exatamente 3 dígitos, sem vírgula, é milhar:
 // era lido como R$ 5,00). Vazio = 0; o que não é número = NaN.
@@ -10,7 +13,7 @@ export function numeroBR(bruto: string): number {
   const limpo = bruto.replace(/[r$\s]/gi, "");
   if (!limpo) return 0;
   if (limpo.includes(",")) return Number(limpo.replace(/\./g, "").replace(",", "."));
-  if (/^-?\d{1,3}(\.\d{3})+$/.test(limpo)) return Number(limpo.replace(/\./g, ""));
+  if (/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(limpo)) return Number(limpo.replace(/\./g, ""));
   return Number(limpo);
 }
 

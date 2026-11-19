@@ -1,5 +1,6 @@
 // Leitura de extrato bancário (OFX e CSV) para a importação. Funções puras: o arquivo é lido no navegador e o
 // resultado vira a prévia; nada aqui fala com o banco.
+import { VALOR_MAXIMO } from "@/lib/form";
 import { normalizarDescricao } from "@/lib/lancamentos";
 
 export type TipoImportado = "Despesa" | "Receita";
@@ -45,7 +46,7 @@ export const MAX_DESCRICAO = 120;
 const emCentavos = (n: number) => Math.round(n * 100) / 100;
 
 // Valor que cabe num lançamento (numeric(12,2) e o teto do servidor): zero, absurdo ou infinito viram "linha ignorada".
-const valorAceito = (n: number | null): n is number => n !== null && Number.isFinite(n) && n !== 0 && Math.abs(n) < 1e9;
+const valorAceito = (n: number | null): n is number => n !== null && Number.isFinite(n) && n !== 0 && Math.abs(n) < VALOR_MAXIMO;
 
 // Bancos brasileiros ainda entregam OFX/CSV em Windows-1252: sem isso "Café" vira "Caf�".
 export function decodificarExtrato(bytes: ArrayBuffer): string {

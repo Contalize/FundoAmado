@@ -6,7 +6,7 @@ import { getHouseholdContext } from "@/lib/household";
 import { comContexto, falha, OK, type ActionResult } from "@/lib/actions";
 import { ausenteNoBanco } from "@/lib/consulta";
 import { msgErro } from "@/lib/erros";
-import { ehUuid, numero, texto } from "@/lib/form";
+import { ehUuid, numero, texto, VALOR_MAXIMO } from "@/lib/form";
 import { fixosJaCobertos, vencimentoNaJanela } from "@/lib/fixos";
 import { categoriaServeTipo } from "@/lib/lancamentos";
 import { hojeSP, rangeDoMes } from "@/lib/periodo";
@@ -30,7 +30,8 @@ export async function criarReceitaFixa(formData: FormData): Promise<ActionResult
     const dia = Math.floor(numero(formData, "dia"));
     if (!descricao || !categoriaId || !formaPagamentoId) return falha("Preencha todos os campos.");
     if (descricao.length > 200) return falha("A descrição pode ter até 200 caracteres.");
-    if (!(valor > 0) || valor >= 1e10) return falha("Valor inválido.");
+    if (!(valor > 0)) return falha("Valor inválido.");
+    if (valor >= VALOR_MAXIMO) return falha("Valor acima do limite.");
     if (!Number.isInteger(dia) || dia < 1 || dia > 31) return falha("Dia de recebimento inválido.");
     if (!ehUuid(categoriaId) || !ehUuid(formaPagamentoId)) return falha("Categoria ou forma inválida.");
 

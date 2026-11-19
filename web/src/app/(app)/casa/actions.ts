@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { comContexto, falha, OK, type ActionResult } from "@/lib/actions";
 import { msgErro } from "@/lib/erros";
-import { ehUuid, numero, opcional, texto } from "@/lib/form";
+import { ehUuid, numero, opcional, texto, VALOR_MAXIMO } from "@/lib/form";
 import { hojeSP } from "@/lib/periodo";
 
 const revalidar = () => revalidatePath("/casa");
@@ -39,7 +39,8 @@ export async function adicionarItemCasa(formData: FormData): Promise<ActionResul
     if (!name || name.length > 80) return falha("Informe o item (até 80 caracteres).");
     if (!(TIPOS_INV as readonly string[]).includes(kind)) return falha("Tipo inválido.");
     if (!(STATUS_INV as readonly string[]).includes(status)) return falha("Status inválido.");
-    if (price !== null && (!Number.isFinite(price) || price < 0 || price >= 1e10)) return falha("Valor inválido.");
+    if (price !== null && (!Number.isFinite(price) || price < 0)) return falha("Valor inválido.");
+    if (price !== null && price >= VALOR_MAXIMO) return falha("Valor acima do limite.");
 
     const { error } = await supabase.from("home_inventory").insert({
       household_id: ctx.householdId,

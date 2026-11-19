@@ -1,4 +1,5 @@
 import type { ResponsavelTipo, TipoConta } from "@/lib/supabase/types";
+import { VALOR_MAXIMO } from "@/lib/form";
 import { somarDias } from "@/lib/periodo";
 
 export const TIPOS_CONTA: { id: TipoConta; nome: string }[] = [
@@ -22,7 +23,7 @@ export const contaServeResp = (conta: { resp_type: ResponsavelTipo }, resp: Resp
 // Saldo digitado pelo usuário: número finito, que cabe em numeric(12,2), arredondado em centavos.
 // Pode ser negativo (cheque especial).
 export function saldoValido(bruto: number): number | null {
-  if (!Number.isFinite(bruto) || Math.abs(bruto) >= 1e10) return null;
+  if (!Number.isFinite(bruto) || Math.abs(bruto) >= VALOR_MAXIMO) return null;
   return Math.round(bruto * 100) / 100;
 }
 

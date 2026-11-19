@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { comContexto, falha, OK, type ActionResult } from "@/lib/actions";
 import { msgErro } from "@/lib/erros";
-import { ehUuid, numeroBR, porcentagem, texto } from "@/lib/form";
+import { ehUuid, numeroBR, porcentagem, texto, VALOR_MAXIMO } from "@/lib/form";
 import { dataNaFaixa } from "@/lib/lancamentos";
 
 const revalidar = () => {
@@ -14,7 +14,7 @@ const revalidar = () => {
 // "150", "150,5", "150.50" ou "1.500,00" (numeroBR): maior que zero, até 2 casas e dentro do numeric(12, 2) do banco.
 function lerValor(bruto: string): number | null {
   const n = numeroBR(bruto);
-  return Number.isFinite(n) && n > 0 && n < 1e10 && Math.round(n * 100) / 100 === n ? n : null;
+  return Number.isFinite(n) && n > 0 && n < VALOR_MAXIMO && Math.round(n * 100) / 100 === n ? n : null;
 }
 
 // "Fulano passou R$ X para ciclano". As duas pessoas vêm do formulário, mas só valem se forem da família do contexto.

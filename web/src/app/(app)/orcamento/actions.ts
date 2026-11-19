@@ -6,7 +6,7 @@ import { getHouseholdContext, type HouseholdContext } from "@/lib/household";
 import { comContexto, falha, OK, type ActionResult } from "@/lib/actions";
 import { msgErro } from "@/lib/erros";
 import { ausenteNoBanco, historicoDosFixos } from "@/lib/consulta";
-import { ehUuid, numero, numeroBR, opcional, porcentagem, texto } from "@/lib/form";
+import { ehUuid, numero, numeroBR, opcional, porcentagem, texto, VALOR_MAXIMO } from "@/lib/form";
 import {
   escolherFixosParaLancar,
   fixoEhDoUsuario,
@@ -62,7 +62,8 @@ export async function salvarOrcamento(formData: FormData): Promise<ActionResult>
       if (!key.startsWith("orc_")) continue;
       const categoriaId = key.slice(4);
       const valor = Math.round(numeroBR(String(raw ?? "")) * 100) / 100;
-      if (!Number.isFinite(valor) || valor < 0 || valor >= 1e10) return falha("Valor de orçamento inválido.");
+      if (!Number.isFinite(valor) || valor < 0) return falha("Valor de orçamento inválido.");
+      if (valor >= VALOR_MAXIMO) return falha("Valor acima do limite.");
       if (valor > 0) {
         definir.push({
           household_id: ctx.householdId,
@@ -130,7 +131,8 @@ export async function criarRecorrente(formData: FormData): Promise<ActionResult>
     // Os mesmos limites do banco (migration 0018).
     if (descricao.length > 200) return falha("A descrição pode ter até 200 caracteres.");
     if ((conta?.length ?? 0) > 200) return falha('O campo "Cartão / banco" pode ter até 200 caracteres.');
-    if (!(valor > 0) || valor >= 1e10) return falha("Valor inválido.");
+    if (!(valor > 0)) return falha("Valor inválido.");
+    if (valor >= VALOR_MAXIMO) return falha("Valor acima do limite.");
     if (!Number.isInteger(dia) || dia < 1 || dia > 31) return falha("Dia de vencimento inválido.");
     const refErro = await conferirReferenciasDoFixo(supabase, ctx.householdId, categoriaId, formaPagamentoId);
     if (refErro) return falha(refErro);
@@ -179,7 +181,8 @@ export async function editarRecorrente(id: string, formData: FormData): Promise<
     // Os mesmos limites do banco (migration 0018).
     if (descricao.length > 200) return falha("A descrição pode ter até 200 caracteres.");
     if ((conta?.length ?? 0) > 200) return falha('O campo "Cartão / banco" pode ter até 200 caracteres.');
-    if (!(valor > 0) || valor >= 1e10) return falha("Valor inválido.");
+    if (!(valor > 0)) return falha("Valor inválido.");
+    if (valor >= VALOR_MAXIMO) return falha("Valor acima do limite.");
     if (!Number.isInteger(dia) || dia < 1 || dia > 31) return falha("Dia de vencimento inválido.");
     const refErro = await conferirReferenciasDoFixo(supabase, ctx.householdId, categoriaId, formaPagamentoId);
     if (refErro) return falha(refErro);

@@ -212,7 +212,7 @@ describe("validarLancamento", () => {
   });
 
   it("barra valor acima do teto do banco ou parcelamento menor que 1 centavo por parcela", () => {
-    expect(validarLancamento({ ...base, valor: 1e10 })).toBe("Informe um valor maior que zero.");
+    expect(validarLancamento({ ...base, valor: 1e10 })).toBe("Valor acima do limite.");
     expect(validarLancamento({ ...base, valor: 0.1, parcelas: 15 })).toBe(
       "Valor muito baixo para a quantidade de parcelas.",
     );

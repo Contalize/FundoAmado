@@ -20,7 +20,7 @@ import {
 import type { ItemCompra, ResponsavelTipo } from "@/lib/supabase/types";
 import { ausenteNoBanco, listasDaFamilia } from "@/lib/consulta";
 import { msgErro } from "@/lib/erros";
-import { ehUuid, numero, opcional, porcentagem, texto } from "@/lib/form";
+import { ehUuid, numero, opcional, porcentagem, texto, VALOR_MAXIMO } from "@/lib/form";
 import { categoriaServeTipo, validarLancamento } from "@/lib/lancamentos";
 import { resolverPagador } from "@/lib/pagador";
 import { hojeSP } from "@/lib/periodo";
@@ -39,7 +39,7 @@ const emCentavos = (n: number) => Math.round(n * 100) / 100;
 function lerPreco(formData: FormData): number | null | "invalido" {
   if (texto(formData, "preco") === "") return null;
   const n = emCentavos(numero(formData, "preco"));
-  return precoValido(n) && n < 1e10 ? n : "invalido";
+  return precoValido(n) ? n : "invalido";
 }
 
 export async function criarLista(formData: FormData): Promise<ActionResult> {
@@ -875,7 +875,7 @@ export async function processarCupomAutomatico(
         "O QR Code não trouxe o valor total e o carrinho não tem o preço de todos os itens. Informe o valor no fechamento.",
       );
     }
-    if (valorFinal >= 1e10) return falha("Valor acima do limite.");
+    if (valorFinal >= VALOR_MAXIMO) return falha("Valor acima do limite.");
 
     // Lança primeiro para que falha de validação/banco nunca deixe lista, catálogo ou despensa alterados.
     const hoje = hojeSP();

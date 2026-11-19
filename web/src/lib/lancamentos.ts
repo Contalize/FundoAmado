@@ -1,5 +1,5 @@
 import type { ResponsavelTipo, StatusPagamento, TipoLancamento } from "@/lib/supabase/types";
-import { numeroBR } from "@/lib/form";
+import { numeroBR, VALOR_MAXIMO } from "@/lib/form";
 
 // Port de Código.gs:356-360 (calcularRateio_) — divide um valor entre os
 // dois membros do household. splitPctPrimeiro é a % atribuída ao membro
@@ -297,9 +297,8 @@ export function validarLancamento(input: Partial<LancamentoFormInput>): string |
   if ((input.conta?.length ?? 0) > 200) return 'O campo "Cartão / banco" pode ter até 200 caracteres.';
   if (!input.categoriaId) return "Selecione uma categoria.";
   if (!input.formaPagamentoId) return "Selecione a forma de pagamento.";
-  if (!input.valor || !Number.isFinite(input.valor) || input.valor <= 0 || input.valor >= 1e10) {
-    return "Informe um valor maior que zero.";
-  }
+  if (!input.valor || !Number.isFinite(input.valor) || input.valor <= 0) return "Informe um valor maior que zero.";
+  if (input.valor >= VALOR_MAXIMO) return "Valor acima do limite.";
   const nParcelas = Math.max(1, Math.min(48, Math.floor(input.parcelas || 1)));
   if (nParcelas > 1 && Math.round(input.valor * 100) < nParcelas) {
     return "Valor muito baixo para a quantidade de parcelas.";
