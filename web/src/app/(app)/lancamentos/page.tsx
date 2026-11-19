@@ -14,6 +14,7 @@ import { MonthSelector } from "@/components/MonthSelector";
 import { PageHead } from "@/components/PageHead";
 import { LancamentoActions } from "@/components/lancamentos/LancamentoActions";
 import { PagarEmLote } from "@/components/lancamentos/PagarEmLote";
+import { ValorDoTotal } from "@/components/ValorDoTotal";
 import { excluirTransferencia } from "./transferencia-actions";
 import type { Categoria, FormaPagamento, Lancamento, Projeto, Transferencia } from "@/lib/supabase/types";
 
@@ -41,6 +42,24 @@ export default async function LancamentosPage({
   const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
 
   const supabase = await createClient();
+  // Fechamento: como foi o mês anterior, para comparar de relance. Só sem filtros (filtrado, a comparação seria
+  // injusta); a consulta sai junto com as outras, não depois delas.
+  const anterior = somarMeses({ mes, ano }, -1);
+  const { inicio: inicioAnterior, fimExclusivo: fimAnterior } = rangeDoMes(anterior.mes, anterior.ano);
+  const semFiltroNaUrl = !(sp.q ?? "").trim() && !sp.categoria && !sp.resp && !sp.situacao && !sp.tipo;
+  const linhasAnterior = semFiltroNaUrl
+    ? todasAsLinhas<Pick<Lancamento, "tipo" | "valor">>((de, ate) =>
+        supabase
+          .from("lancamentos")
+          .select("tipo, valor")
+          .eq("household_id", ctx.householdId)
+          .gte("data", inicioAnterior)
+          .lt("data", fimAnterior)
+          .order("id")
+          .range(de, ate)
+          .returns<Pick<Lancamento, "tipo" | "valor">[]>(),
+      ).catch(() => [])
+    : null;
   const [todos, resCategorias, resFormasPagamento, resProjetos, resTransferencias, resContas] =
     await Promise.all([
       todasAsLinhas<Lancamento>((de, ate) =>
@@ -114,30 +133,13 @@ export default async function LancamentosPage({
   );
   const nFiltros = [q, categoriaFiltro, respFiltro, situacaoFiltro, tipoFiltro].filter(Boolean).length;
   const totais = totaisDaLista(lista);
-  // Fechamento: como foi o mês anterior, para comparar de relance. Só sem filtros (filtrado, a comparação seria injusta).
-  const anterior = somarMeses({ mes, ano }, -1);
-  const { inicio: inicioAnterior, fimExclusivo: fimAnterior } = rangeDoMes(anterior.mes, anterior.ano);
-  const totaisAnterior =
-    nFiltros === 0
-      ? totaisDaLista(
-          await todasAsLinhas<Pick<Lancamento, "tipo" | "valor">>((de, ate) =>
-            supabase
-              .from("lancamentos")
-              .select("tipo, valor")
-              .eq("household_id", ctx.householdId)
-              .gte("data", inicioAnterior)
-              .lt("data", fimAnterior)
-              .order("id")
-              .range(de, ate)
-              .returns<Pick<Lancamento, "tipo" | "valor">[]>(),
-          ).catch(() => []),
-        )
-      : null;
+  const totaisAnterior = nFiltros === 0 && linhasAnterior ? totaisDaLista(await linhasAnterior) : null;
   // Despesa e receita em aberto ficam em barras separadas: somar as duas (e marcar as duas "pagas") misturava o que
   // sai com o que entra.
   const abertas = lista.filter((l) => l.status_pagamento === "A Pagar");
+  // Compra no cartão não entra no lote: ela é paga com a fatura (Cartões), que tira o valor da conta de uma vez.
   const barrasDeLote = [
-    { receita: false, itens: abertas.filter((l) => l.tipo === "Despesa") },
+    { receita: false, itens: abertas.filter((l) => l.tipo === "Despesa" && !l.cartao_id) },
     { receita: true, itens: abertas.filter((l) => l.tipo === "Receita") },
   ].filter((b) => b.itens.length > 1);
   const limparHref = `/lancamentos?mes=${mes}&ano=${ano}`;
@@ -236,11 +238,6 @@ export default async function LancamentosPage({
             href={`/lancamentos?mes=${mes}&ano=${ano}`}
             className="chip"
             aria-current={respFiltro === "" ? "page" : undefined}
-            style={
-              respFiltro === ""
-                ? { background: "var(--teal-dk)", color: "#fff", borderColor: "var(--teal-dk)", fontWeight: 700 }
-                : undefined
-            }
           >
             Tudo
           </Link>
@@ -248,11 +245,6 @@ export default async function LancamentosPage({
             href={`/lancamentos?mes=${mes}&ano=${ano}&resp=casal`}
             className="chip"
             aria-current={respFiltro === "casal" ? "page" : undefined}
-            style={
-              respFiltro === "casal"
-                ? { background: "var(--teal-dk)", color: "#fff", borderColor: "var(--teal-dk)", fontWeight: 700 }
-                : undefined
-            }
           >
             De todos
           </Link>
@@ -260,11 +252,6 @@ export default async function LancamentosPage({
             href={`/lancamentos?mes=${mes}&ano=${ano}&resp=${ctx.memberId}`}
             className="chip"
             aria-current={respFiltro === ctx.memberId ? "page" : undefined}
-            style={
-              respFiltro === ctx.memberId
-                ? { background: "var(--teal-dk)", color: "#fff", borderColor: "var(--teal-dk)", fontWeight: 700 }
-                : undefined
-            }
           >
             Só meu
           </Link>
@@ -410,7 +397,7 @@ export default async function LancamentosPage({
 
       {nFiltros > 0 && todos.length > 0 && (
         <div style={{ fontSize: 12, color: "var(--ink-3)", margin: "0 4px 10px" }}>
-          {lista.length} de {todos.length} lançamento(s)
+          {lista.length} de {todos.length} {todos.length === 1 ? "lançamento" : "lançamentos"}
         </div>
       )}
 
@@ -418,17 +405,20 @@ export default async function LancamentosPage({
         <div className="extrato-totais" role="group" aria-label="Totais do período">
           <div className="receita">
             <span>Receitas</span>
-            <strong>{fmtBRL(totais.receitas)}</strong>
+            <strong>
+              <ValorDoTotal valor={totais.receitas} />
+            </strong>
           </div>
           <div className="despesa">
             <span>Despesas</span>
-            <strong>{fmtBRL(totais.despesas)}</strong>
+            <strong>
+              <ValorDoTotal valor={totais.despesas} />
+            </strong>
           </div>
           <div className={totais.saldo < 0 ? "despesa" : "receita"}>
             <span>Saldo</span>
             <strong>
-              {totais.saldo > 0 ? "+" : totais.saldo < 0 ? "-" : ""}
-              {fmtBRL(Math.abs(totais.saldo))}
+              <ValorDoTotal valor={totais.saldo} comMais />
             </strong>
           </div>
         </div>
@@ -526,6 +516,7 @@ export default async function LancamentosPage({
               <span className="list-amount">{fmtBRL(t.valor)}</span>
               <ActionButton
                 label="Excluir"
+                ariaLabel={`Excluir a transferência ${t.descricao}`}
                 className="row-action-btn excluir"
                 confirmMsg={`Excluir a transferência de ${fmtBRL(t.valor)}?`}
                 action={excluirTransferencia.bind(null, t.id)}

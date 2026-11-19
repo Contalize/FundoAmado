@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Plane, DollarSign, TrendingDown } from "lucide-react";
+import { moedaParaNumero } from "@/lib/form";
 import { fmtBRL } from "@/lib/format";
 import {
   compararModalidadesCambio,
@@ -93,35 +94,35 @@ export function PainelSimuladorViagem({ orcamentoTotalPadrao = 15000 }: Props) {
         }}
       >
         <div style={{ padding: 12, borderRadius: 8, background: "var(--bg-card)", border: "1px solid var(--border-subtle)" }}>
-          <div style={{ fontSize: 12, color: "var(--ink-3)", fontWeight: 600 }}>Custo por Viajante</div>
+          <div style={{ fontSize: 12, color: "var(--ink-3)", fontWeight: 600 }}>Custo por viajante</div>
           <div style={{ fontSize: 20, fontWeight: 800, color: "var(--ink-1)", marginTop: 4 }}>
             {fmtBRL(resumo.custoMedioPorPessoa)}
           </div>
-          <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>{viajantes} pessoa(s)</div>
+          <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>{viajantes} {viajantes === 1 ? "pessoa" : "pessoas"}</div>
         </div>
 
         <div style={{ padding: 12, borderRadius: 8, background: "var(--bg-card)", border: "1px solid var(--border-subtle)" }}>
-          <div style={{ fontSize: 12, color: "var(--ink-3)", fontWeight: 600 }}>Diária Média Total</div>
+          <div style={{ fontSize: 12, color: "var(--ink-3)", fontWeight: 600 }}>Diária média total</div>
           <div style={{ fontSize: 20, fontWeight: 800, color: "var(--ink-1)", marginTop: 4 }}>
             {fmtBRL(resumo.custoMedioPorDia)}
           </div>
-          <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>para o grupo / dia</div>
+          <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>para o grupo / dia</div>
         </div>
 
         <div style={{ padding: 12, borderRadius: 8, background: "var(--bg-card)", border: "1px solid var(--border-subtle)" }}>
-          <div style={{ fontSize: 12, color: "var(--ink-3)", fontWeight: 600 }}>Diária por Pessoa</div>
+          <div style={{ fontSize: 12, color: "var(--ink-3)", fontWeight: 600 }}>Diária por pessoa</div>
           <div style={{ fontSize: 20, fontWeight: 800, color: "var(--casal)", marginTop: 4 }}>
             {fmtBRL(resumo.custoPorPessoaPorDia)}
           </div>
-          <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>por dia / viajante</div>
+          <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>por dia / viajante</div>
         </div>
 
         <div style={{ padding: 12, borderRadius: 8, background: "var(--bg-card)", border: "1px solid var(--border-subtle)" }}>
-          <div style={{ fontSize: 12, color: "var(--ink-3)", fontWeight: 600 }}>Reserva de Imprevistos (10%)</div>
+          <div style={{ fontSize: 12, color: "var(--ink-3)", fontWeight: 600 }}>Reserva de imprevistos (10%)</div>
           <div style={{ fontSize: 20, fontWeight: 800, color: "var(--amber)", marginTop: 4 }}>
             {fmtBRL(resumo.reservaSugerida10Pct)}
           </div>
-          <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>contingência recomendada</div>
+          <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>contingência recomendada</div>
         </div>
       </div>
 
@@ -150,7 +151,7 @@ export function PainelSimuladorViagem({ orcamentoTotalPadrao = 15000 }: Props) {
                 else if (m === "GBP") setTaxaComercial(6.9);
               }}
             >
-              <option value="USD">Dólar Americano (USD)</option>
+              <option value="USD">Dólar americano (USD)</option>
               <option value="EUR">Euro (EUR)</option>
               <option value="GBP">Libra Esterlina (GBP)</option>
             </select>
@@ -162,11 +163,13 @@ export function PainelSimuladorViagem({ orcamentoTotalPadrao = 15000 }: Props) {
             </label>
             <input
               id="sim-gasto-moeda"
-              type="number"
-              min={1}
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="0"
               className="form-control"
               value={gastoEstimadoMoeda || ""}
-              onChange={(e) => setGastoEstimadoMoeda(Math.max(0, Number(e.target.value)))}
+              onChange={(e) => setGastoEstimadoMoeda(Math.max(0, moedaParaNumero(e.target.value) || 0))}
             />
           </div>
 
@@ -176,12 +179,13 @@ export function PainelSimuladorViagem({ orcamentoTotalPadrao = 15000 }: Props) {
             </label>
             <input
               id="sim-taxa-comercial"
-              type="number"
-              step="0.01"
-              min={0.1}
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="0,00"
               className="form-control"
-              value={taxaComercial || ""}
-              onChange={(e) => setTaxaComercial(Math.max(0.01, Number(e.target.value)))}
+              defaultValue={String(taxaComercial).replace(".", ",")}
+              onChange={(e) => setTaxaComercial(Math.max(0.01, moedaParaNumero(e.target.value) || 0))}
             />
           </div>
         </div>
@@ -238,7 +242,7 @@ export function PainelSimuladorViagem({ orcamentoTotalPadrao = 15000 }: Props) {
                 right: 12,
                 background: "var(--teal-dk)",
                 color: "#fff",
-                fontSize: 10,
+                fontSize: 12,
                 fontWeight: 700,
                 padding: "2px 8px",
                 borderRadius: 12,
@@ -252,10 +256,10 @@ export function PainelSimuladorViagem({ orcamentoTotalPadrao = 15000 }: Props) {
             <div style={{ fontSize: 20, fontWeight: 800, marginTop: 6 }}>
               {fmtBRL(global.totalReais)}
             </div>
-            <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>
+            <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>
               Taxa efetiva: R$ {global.taxaEfetiva.toFixed(2)} por {moeda}
             </div>
-            <div style={{ fontSize: 11, color: "var(--ink-2)", marginTop: 6 }}>
+            <div style={{ fontSize: 12, color: "var(--ink-2)", marginTop: 6 }}>
               IOF: {global.iofPct}% ({fmtBRL(global.valorIofReais)}) | Spread: {global.spreadPct}%
             </div>
           </div>
@@ -275,10 +279,10 @@ export function PainelSimuladorViagem({ orcamentoTotalPadrao = 15000 }: Props) {
             <div style={{ fontSize: 20, fontWeight: 800, marginTop: 6, color: "var(--amber)" }}>
               {fmtBRL(cartao.totalReais)}
             </div>
-            <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>
+            <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>
               Taxa efetiva: R$ {cartao.taxaEfetiva.toFixed(2)} por {moeda}
             </div>
-            <div style={{ fontSize: 11, color: "var(--ink-2)", marginTop: 6 }}>
+            <div style={{ fontSize: 12, color: "var(--ink-2)", marginTop: 6 }}>
               IOF: {cartao.iofPct}% ({fmtBRL(cartao.valorIofReais)}) | Spread: {cartao.spreadPct}%
             </div>
           </div>
@@ -298,10 +302,10 @@ export function PainelSimuladorViagem({ orcamentoTotalPadrao = 15000 }: Props) {
             <div style={{ fontSize: 20, fontWeight: 800, marginTop: 6 }}>
               {fmtBRL(especie.totalReais)}
             </div>
-            <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>
+            <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>
               Taxa efetiva: R$ {especie.taxaEfetiva.toFixed(2)} por {moeda}
             </div>
-            <div style={{ fontSize: 11, color: "var(--ink-2)", marginTop: 6 }}>
+            <div style={{ fontSize: 12, color: "var(--ink-2)", marginTop: 6 }}>
               IOF: {especie.iofPct}% ({fmtBRL(especie.valorIofReais)}) | Spread: {especie.spreadPct}%
             </div>
           </div>

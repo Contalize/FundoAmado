@@ -3,12 +3,12 @@ import Link from "next/link";
 import { PaginaLegal } from "@/components/legal/PaginaLegal";
 import { CONTROLADOR, EMAIL_PRIVACIDADE } from "@/lib/termos";
 
-export const metadata: Metadata = { title: "Termos de Uso" };
+export const metadata: Metadata = { title: "Termos de uso" };
 
 // Mudou algo relevante aqui → subir TERMOS_VERSAO (src/lib/termos.ts), o que pede novo aceite a todos.
 export default function TermosPage() {
   return (
-    <PaginaLegal titulo="Termos de Uso">
+    <PaginaLegal titulo="Termos de uso">
       <p>
         Estes termos valem entre você e {CONTROLADOR}, responsável pelo FundoAmado. Ao criar a conta, você concorda com
         eles e com a <Link href="/privacidade">Política de Privacidade</Link>, que faz parte destes termos.

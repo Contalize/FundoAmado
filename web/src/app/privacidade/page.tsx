@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import { PaginaLegal } from "@/components/legal/PaginaLegal";
 import { CONTROLADOR, EMAIL_PRIVACIDADE } from "@/lib/termos";
 
-export const metadata: Metadata = { title: "Política de Privacidade" };
+export const metadata: Metadata = { title: "Política de privacidade" };
 
 // Texto em linguagem simples (LGPD art. 6º, VI e art. 9º). Descreve o app como ele é: mudou o que o app coleta ou
 // com quem compartilha → atualizar aqui e subir TERMOS_VERSAO (src/lib/termos.ts), o que pede novo aceite.
 export default function PrivacidadePage() {
   return (
-    <PaginaLegal titulo="Política de Privacidade">
+    <PaginaLegal titulo="Política de privacidade">
       <div className="legal-resumo">
         <p>
           <strong>Em resumo:</strong>

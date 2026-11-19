@@ -154,10 +154,10 @@ export function ItemDaLista({
             }
           }}
           style={{
-            width: 96,
-            minHeight: 36,
+            width: 112,
+            minHeight: 44,
             padding: "2px 8px",
-            fontSize: 13,
+            fontSize: 16,
             fontWeight: 700,
             textAlign: "right",
             borderRadius: 6,
@@ -176,7 +176,6 @@ export function ItemDaLista({
             setEditandoPreco(true);
           }}
           style={{
-            minHeight: 32,
             padding: "2px 10px",
             fontSize: 12,
             fontWeight: 700,

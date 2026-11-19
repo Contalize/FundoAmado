@@ -291,7 +291,7 @@ export default async function ProjetoPage({
     .map((m) => m.profiles?.display_name?.trim())
     .filter((n): n is string => !!n);
 
-  const ehImovel = modelo === "imovel" || /im[oó]vel|casa|apartamento|apto|financiamento/i.test(projeto.nome);
+  const ehImovel = modelo === "imovel" || /im[oó]vel|\bcasa\b|apartamento|apto|financiamento/i.test(projeto.nome);
   const ehViagem = modelo === "viagem" || /viagem|f[ée]rias|exterior|lua\s*de\s*mel|euro|trip/i.test(projeto.nome);
   const ehCasamento = modelo === "casamento" || /casamento|noivado|festa|matrim[oô]nio/i.test(projeto.nome) || convidados.grupos.length > 0;
 
@@ -524,11 +524,11 @@ export default async function ProjetoPage({
               <input
                 id="ed-orcamento"
                 name="orcamento"
-                type="number"
-                min={0}
-                step="0.01"
+                type="text"
                 inputMode="decimal"
-                defaultValue={projeto.orcamento_total.toFixed(2)}
+                autoComplete="off"
+                placeholder="0,00"
+                defaultValue={projeto.orcamento_total.toFixed(2).replace(".", ",")}
                 className="form-control"
               />
             </div>
@@ -670,7 +670,7 @@ export default async function ProjetoPage({
             ))
           )}
 
-          <details className="card">
+          <details className="card" open={etapas.length === 0}>
             <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Nova etapa</summary>
             <ActionForm action={criarEtapa.bind(null, id)} resetOnSuccess style={{ marginTop: 14 }}>
               <div className="form-group">
@@ -686,11 +686,10 @@ export default async function ProjetoPage({
                 <input
                   id="et-orcado"
                   name="orcado"
-                  type="number"
-                  min={0}
-                  step="0.01"
+                  type="text"
                   inputMode="decimal"
-                  defaultValue={0}
+                  autoComplete="off"
+                  placeholder="0,00"
                   className="form-control"
                 />
               </div>
@@ -806,7 +805,7 @@ export default async function ProjetoPage({
             })
           )}
 
-          <details className="card">
+          <details className="card" open={fornecedores.length === 0}>
             <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Nova cotação</summary>
             <ActionForm action={criarFornecedor.bind(null, id)} resetOnSuccess style={{ marginTop: 14 }}>
               <div className="form-group">
@@ -835,10 +834,10 @@ export default async function ProjetoPage({
                 <input
                   id="fo-valor"
                   name="valor"
-                  type="number"
-                  min={0.01}
-                  step="0.01"
+                  type="text"
                   inputMode="decimal"
+                  autoComplete="off"
+                  placeholder="0,00"
                   required
                   className="form-control"
                 />

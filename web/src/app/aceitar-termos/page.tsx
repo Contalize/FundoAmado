@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { aceitouTermosVigentes } from "@/lib/termos";
 import { AceitarTermosForm } from "./AceitarTermosForm";
 
-export const metadata: Metadata = { title: "Termos de Uso" };
+export const metadata: Metadata = { title: "Aceitar os termos" };
 
 export default async function AceitarTermosPage() {
   const supabase = await createClient();

@@ -7,7 +7,7 @@ import { PageHead } from "@/components/PageHead";
 import { EscolherModulos } from "./EscolherModulos";
 import { PrimeiroAcesso } from "./PrimeiroAcesso";
 
-export const metadata: Metadata = { title: "Módulos" };
+export const metadata: Metadata = { title: "Escolher módulos" };
 
 export default async function ModulosPage({ searchParams }: { searchParams: Promise<{ voltar?: string }> }) {
   // Sem família ainda, o onboarding vem antes (ele volta para cá pelo proxy depois de criar a família).

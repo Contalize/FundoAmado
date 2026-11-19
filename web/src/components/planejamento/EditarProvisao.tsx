@@ -36,12 +36,12 @@ export function EditarProvisao({ p, categorias }: Props) {
           <input
             id={`${id}-valor`}
             name="valor"
-            type="number"
-            min={0.01}
-            step="0.01"
+            type="text"
             inputMode="decimal"
+            autoComplete="off"
+            placeholder="0,00"
             required
-            defaultValue={p.valor.toFixed(2)}
+            defaultValue={p.valor.toFixed(2).replace(".", ",")}
             className="form-control"
           />
         </div>

@@ -34,7 +34,7 @@ export function ActionButton({ action, label, ariaLabel, confirmMsg, okMsg, clas
 
   if (confirmMsg) {
     return (
-      <ConfirmButton message={confirmMsg} onConfirm={run} className={className} disabled={isPending}>
+      <ConfirmButton message={confirmMsg} onConfirm={run} className={className} disabled={isPending} label={ariaLabel}>
         {label}
       </ConfirmButton>
     );

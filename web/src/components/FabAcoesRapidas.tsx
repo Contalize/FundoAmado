@@ -12,7 +12,9 @@ import { BarcodeScannerModal } from "@/components/compras/BarcodeScannerModal";
 import { BotaoMicrofone } from "@/components/BotaoMicrofone";
 import { avisar } from "@/lib/avisos";
 import { chamarAction } from "@/lib/chamar-action";
+import { moedaParaNumero } from "@/lib/form";
 import { fmtBRL } from "@/lib/format";
+import { normalizarDescricao } from "@/lib/lancamentos";
 
 // "Casal / Só eu" só existe com mais de uma pessoa na família: sozinho, todo lançamento é de quem lançou (a action
 // garante). A promessa vem do layout sem segurar o menu; só este trecho espera por ela.
@@ -45,6 +47,7 @@ export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) 
   const [pending, startTransition] = useTransition();
   const [scannerAberto, setScannerAberto] = useState(false);
   const [valorTexto, setValorTexto] = useState("");
+  const valorDoBotao = moedaParaNumero(valorTexto) || 0;
   const [gastoTexto, setGastoTexto] = useState("");
   const [itemTexto, setItemTexto] = useState("");
   const [cupomTexto, setCupomTexto] = useState("");
@@ -96,7 +99,13 @@ export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) 
         const desc = "descricao" in r ? r.descricao : undefined;
         const val = "valor" in r ? r.valor : undefined;
         const categoria = "categoria" in r ? r.categoria : undefined;
-        avisar(`${desc ?? "Gasto"} · ${val ? fmtBRL(val) : ""}${categoria ? ` em ${categoria}` : ""} ${modo === "receita" ? "recebido" : "lançado"}`, {
+        // "Lançado: Padaria · R$ 45,90 · em Mercado." Sem as partes que faltam e sem repetir a categoria igual à descrição.
+        const partes = [
+          desc ?? (modo === "receita" ? "Receita" : "Gasto"),
+          val ? fmtBRL(val) : null,
+          categoria && normalizarDescricao(categoria) !== normalizarDescricao(desc ?? "") ? `em ${categoria}` : null,
+        ].filter(Boolean);
+        avisar(`${modo === "receita" ? "Recebido" : "Lançado"}: ${partes.join(" · ")}.`, {
           rotulo: "Desfazer",
           aoTocar: () => {
             if (!idCriado) return;
@@ -264,7 +273,7 @@ export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) 
             </Suspense>
           )}
           <button type="submit" className="btn-submit" disabled={pending} style={{ minHeight: 52, fontSize: 17 }}>
-            {pending ? "Lançando…" : `${modo === "receita" ? "Registrar" : "Lançar"}${valorTexto.trim() ? ` R$ ${valorTexto.trim()}` : ""}`}
+            {pending ? "Lançando…" : `${modo === "receita" ? "Registrar" : "Lançar"}${valorDoBotao > 0 ? ` ${fmtBRL(valorDoBotao)}` : ""}`}
           </button>
         </form>
         )}

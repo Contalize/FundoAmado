@@ -4,6 +4,7 @@ import { useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { X } from "lucide-react";
 import { escolherCotacao } from "@/app/(app)/projetos/actions";
 import { chamarAction } from "@/lib/chamar-action";
+import { moedaParaNumero } from "@/lib/form";
 import { fmtBRL } from "@/lib/format";
 import { planoDePagamento, resumoDoPlano } from "@/lib/projetos";
 import type { Categoria, FormaPagamento, ProjetoEtapa, ProjetoFornecedor } from "@/lib/supabase/types";
@@ -31,7 +32,7 @@ export function EscolherCotacao({ cotacao, categorias, formas, etapas, categoria
   const [erro, setErro] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  const valorDoSinal = Number(sinal || 0);
+  const valorDoSinal = moedaParaNumero(sinal) || 0;
   const plano = planoDePagamento({
     total: cotacao.valor,
     sinal: valorDoSinal,
@@ -83,10 +84,9 @@ export function EscolherCotacao({ cotacao, categorias, formas, etapas, categoria
               <input
                 id={`${titulo}-sinal`}
                 name="sinal"
-                type="number"
-                min="0"
-                step="0.01"
+                type="text"
                 inputMode="decimal"
+                autoComplete="off"
                 className="form-control"
                 value={sinal}
                 onChange={(e) => setSinal(e.target.value)}

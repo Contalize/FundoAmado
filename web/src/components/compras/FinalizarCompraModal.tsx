@@ -9,6 +9,7 @@ import { chamarAction } from "@/lib/chamar-action";
 import { fmtBRL } from "@/lib/format";
 import { normalizar } from "@/lib/compras";
 import { digitosParaValor, formatarCentavosBRL } from "@/lib/moeda";
+import { ChipsPagador } from "@/components/lancamentos/ChipsPagador";
 import type { Categoria, FormaPagamento, HouseholdMember, ResponsavelTipo } from "@/lib/supabase/types";
 
 interface Props {
@@ -147,7 +148,7 @@ export function FinalizarCompraModal({
           }}
         >
           <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6, display: "flex", alignItems: "center", gap: 6 }}>
-            <QrCode size={14} aria-hidden /> Tem o Cupom Fiscal (NFC-e)? Fazemos tudo sozinho:
+            <QrCode size={14} aria-hidden /> Tem o cupom fiscal (NFC-e)? O app faz o resto:
           </div>
           <div style={{ display: "flex", gap: 6 }}>
             <input
@@ -157,14 +158,13 @@ export function FinalizarCompraModal({
               onChange={(e) => setCupomTexto(e.target.value)}
               placeholder="Cole a URL do QR Code ou 44 dígitos"
               aria-label="URL ou chave da NFC-e"
-              style={{ minHeight: 38, fontSize: 13 }}
             />
             <button
               type="button"
               className="row-action-btn pago"
               disabled={pending || !cupomTexto.trim()}
               onClick={lancarViaCupomAutomatico}
-              style={{ minHeight: 38, padding: "0 12px", whiteSpace: "nowrap" }}
+              style={{ padding: "0 12px", whiteSpace: "nowrap" }}
             >
               <Zap size={14} aria-hidden /> Automático
             </button>
@@ -197,41 +197,11 @@ export function FinalizarCompraModal({
           {members.length > 1 && (
             <div className="form-group">
               <span className="form-label">Quem pagou (1 toque para trocar)</span>
-              <div className="chips" role="group" aria-label="Quem pagou">
-                {members.map((m) => {
-                  const nome = m.profiles?.display_name ?? "Parceiro";
-                  const inicial = nome.charAt(0).toUpperCase();
-                  const ativo = pagoPor === m.id;
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      className="chip"
-                      aria-pressed={ativo}
-                      onClick={() => setPagoPor(m.id)}
-                      style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
-                    >
-                      <span
-                        style={{
-                          width: 20,
-                          height: 20,
-                          borderRadius: "50%",
-                          background: ativo ? "var(--teal-dk)" : "var(--card-bd)",
-                          color: ativo ? "#fff" : "var(--ink)",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          fontSize: 11,
-                          fontWeight: 800,
-                        }}
-                      >
-                        {inicial}
-                      </span>
-                      {nome}
-                    </button>
-                  );
-                })}
-              </div>
+              <ChipsPagador
+                opcoes={members.map((m) => ({ id: m.id, nome: m.profiles?.display_name ?? "Parceiro" }))}
+                valor={pagoPor}
+                onChange={setPagoPor}
+              />
             </div>
           )}
 

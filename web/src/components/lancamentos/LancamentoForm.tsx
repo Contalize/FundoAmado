@@ -31,6 +31,7 @@ import {
 import type { ActionResult } from "@/lib/actions";
 import { faturasPossiveis, vencimentosDasParcelas } from "@/lib/cartoes";
 import { CategoriaPicker } from "./CategoriaPicker";
+import { ChipsPagador } from "./ChipsPagador";
 import { Chips } from "./Chips";
 
 export type ProjetoOpcao = Pick<Projeto, "id" | "nome" | "icone" | "resp_type" | "status">;
@@ -54,6 +55,7 @@ interface Props {
   modelo?: Lancamento;
   inicial?: { descricao: string; categoriaId?: string; valor?: string };
   tipoInicial?: TipoLancamento;
+  statusInicial?: StatusPagamento;
   submitLabel: string;
   titulo: string;
 }
@@ -95,6 +97,7 @@ export function LancamentoForm({
   modelo,
   inicial,
   tipoInicial,
+  statusInicial,
   submitLabel,
   titulo,
 }: Props) {
@@ -133,7 +136,7 @@ export function LancamentoForm({
     ? formaBruta
     : (formasDoTipo.find((f) => f.nome.toLowerCase().includes("pix")) ?? formasDoTipo[0])?.id ?? "";
   const [statusPagamento, setStatusPagamento] = useState<StatusPagamento>(
-    lancamento?.status_pagamento ?? "Pago",
+    lancamento?.status_pagamento ?? statusInicial ?? "Pago",
   );
 
   const valorInicialNum = base ? base.valor : inicial?.valor ? Number(inicial.valor) : 0;
@@ -166,6 +169,7 @@ export function LancamentoForm({
   const [projetoEscolhido, setProjetoEscolhido] = useState(base?.projeto_id ?? "");
   const [contaEscolhida, setContaEscolhida] = useState(base?.conta_id ?? "");
   const [pagoPor, setPagoPor] = useState(lancamento ? (lancamento.pago_por ?? "") : meuMembroId);
+  const [semValor, setSemValor] = useState(false);
   const [semCategoria, setSemCategoria] = useState(false);
   const [semForma, setSemForma] = useState(false);
   const [cartaoEscolhido, setCartaoEscolhido] = useState(lancamento?.cartao_id ?? "");
@@ -233,7 +237,6 @@ export function LancamentoForm({
   const opcoesPagador = members.map((m) => ({
     id: m.id,
     nome: m.profiles?.display_name ?? "—",
-    inicial: (m.profiles?.display_name ?? "M").trim().charAt(0).toUpperCase(),
   }));
   const mostrarVence = !vencimentosNoCartao && !parcelado && statusPagamento === "A Pagar";
   const quemComoVisivel = quemComoAberto || noCredito || semForma || semCartao;
@@ -245,7 +248,9 @@ export function LancamentoForm({
   ]
     .filter(Boolean)
     .join(" · ");
-  const erro = semCategoria
+  const erro = semValor
+    ? "O valor precisa ser maior que zero."
+    : semCategoria
     ? "Selecione uma categoria."
     : semForma
       ? "Selecione a forma de pagamento."
@@ -263,6 +268,7 @@ export function LancamentoForm({
     setValor(num > 0 ? num.toFixed(2) : "");
     setValorTocado(num > 0);
     setValorDoUltimo(0);
+    setSemValor(false);
   }
 
   function escolherTipo(novo: TipoLancamento) {
@@ -312,6 +318,12 @@ export function LancamentoForm({
       className="form-estreito"
       onSubmit={(ev) => {
         ev.preventDefault();
+        // "0" esvazia o campo da máscara: a mensagem do app diz o motivo, no lugar do aviso genérico do navegador.
+        if (!(Number(valor) > 0)) {
+          setSemValor(true);
+          document.getElementById("valor-display")?.focus();
+          return;
+        }
         if (!categoriaId) {
           setSemCategoria(true);
           return;
@@ -340,10 +352,11 @@ export function LancamentoForm({
         </h1>
 
         <div className="form-group">
-          <div className="tipo-grid">
+          <div className="tipo-grid" role="group" aria-label="Tipo do lançamento">
             <button
               type="button"
               className={`tipo-btn ${tipo === "Despesa" ? "active-despesa" : ""}`}
+              aria-pressed={tipo === "Despesa"}
               onClick={() => escolherTipo("Despesa")}
             >
               <TrendingDown size={18} aria-hidden /> Despesa
@@ -351,6 +364,7 @@ export function LancamentoForm({
             <button
               type="button"
               className={`tipo-btn ${tipo === "Receita" ? "active-receita" : ""}`}
+              aria-pressed={tipo === "Receita"}
               onClick={() => escolherTipo("Receita")}
             >
               <TrendingUp size={18} aria-hidden /> Receita
@@ -372,7 +386,7 @@ export function LancamentoForm({
             value={valorDisplay}
             onChange={(ev) => atualizarValorMoeda(ev.target.value)}
             autoFocus={!lancamento}
-            required
+            aria-invalid={semValor || undefined}
           />
           <input type="hidden" name="valor" value={valor} />
           {valorDoUltimo > 0 && !valorTocado && (
@@ -385,6 +399,7 @@ export function LancamentoForm({
                 setValorDisplay(formatarCentavosBRL(valorDoUltimo));
                 setValorTocado(true);
                 setValorDoUltimo(0);
+                setSemValor(false);
               }}
             >
               Usar {fmtBRL(valorDoUltimo)} (último desta descrição)
@@ -534,13 +549,14 @@ export function LancamentoForm({
           {/* Sozinho não há com quem dividir: a pergunta some (o valor segue no envio, como "só meu"). */}
           {members.length > 1 && (
             <>
-              <label className="form-label">
+              <span className="form-label" id="lancamento-de-quem">
                 {tipo === "Receita" ? "De quem é esta receita?" : "De quem é este gasto?"}
-              </label>
-              <div className="resp-grid">
+              </span>
+              <div className="resp-grid" role="group" aria-labelledby="lancamento-de-quem">
                 <button
                   type="button"
                   className={`resp-btn ${respType === "member" ? "active-afonso" : ""}`}
+                  aria-pressed={respType === "member"}
                   onClick={() => setRespType("member")}
                 >
                   <User size={18} aria-hidden /> {eu?.profiles?.display_name ?? "Eu"}
@@ -548,6 +564,7 @@ export function LancamentoForm({
                 <button
                   type="button"
                   className={`resp-btn ${respType === "casal" ? "active-casal" : ""}`}
+                  aria-pressed={respType === "casal"}
                   onClick={() => setRespType("casal")}
                 >
                   <Users size={18} aria-hidden /> {familia}
@@ -563,37 +580,7 @@ export function LancamentoForm({
         {perguntaPagador && (
           <div className="form-group">
             <label className="form-label">Quem pagou?</label>
-            <div className="chips" role="group" aria-label="Quem pagou">
-              {opcoesPagador.map((o) => (
-                <button
-                  key={o.id}
-                  type="button"
-                  className="chip"
-                  aria-pressed={o.id === pagoPor}
-                  onClick={() => setPagoPor(o.id)}
-                  style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
-                >
-                  <span
-                    aria-hidden
-                    style={{
-                      width: 20,
-                      height: 20,
-                      borderRadius: "50%",
-                      background: o.id === pagoPor ? "var(--brand, #0d9488)" : "var(--line, #cbd5e1)",
-                      color: o.id === pagoPor ? "#fff" : "var(--ink, #0f172a)",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      fontSize: 11,
-                      fontWeight: 800,
-                    }}
-                  >
-                    {o.inicial}
-                  </span>
-                  {o.nome}
-                </button>
-              ))}
-            </div>
+            <ChipsPagador opcoes={opcoesPagador} valor={pagoPor} onChange={setPagoPor} />
             <input type="hidden" name="pago_por" value={pagoPor} />
           </div>
         )}
@@ -651,7 +638,9 @@ export function LancamentoForm({
                     ? `Pelo fechamento (dia ${cartao.dia_fechamento}), é esta. Troque se o banco lançou em outra.`
                     : "Escolhida por você."}
                   {parcelado &&
-                    ` As outras ${parcelas - 1} parcelas vão nas faturas seguintes, até ${fmtDataBR(vencimentosNoCartao[vencimentosNoCartao.length - 1])}.`}
+                    (parcelas === 2
+                      ? ` A outra parcela vai na fatura seguinte, em ${fmtDataBR(vencimentosNoCartao[1])}.`
+                      : ` As outras ${parcelas - 1} parcelas vão nas faturas seguintes, até ${fmtDataBR(vencimentosNoCartao[vencimentosNoCartao.length - 1])}.`)}
                 </p>
               </>
             )}
@@ -687,7 +676,7 @@ export function LancamentoForm({
           <div className="form-group">
             <label className="form-label">Em quantas vezes?</label>
             <Chips
-              rotulo="Número de Parcelas"
+              rotulo="Número de parcelas"
               opcoes={PARCELAS_RAPIDAS.map((n) => ({
                 id: String(n),
                 nome: n === 1 ? "À vista" : `${n}x`,

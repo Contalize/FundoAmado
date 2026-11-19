@@ -253,6 +253,7 @@ async function AbaOrcamento({ ctx, mes, ano }: { ctx: HouseholdContext } & Perio
                 <span style={{ color: estourou ? "var(--red)" : "var(--ink-3)", fontWeight: 600 }}>
                   {fmtBRL(l.realizado)}
                   {l.orcado > 0 && ` de ${fmtBRL(l.orcado)}`}
+                  {estourou && " · estourou"}
                 </span>
               </div>
               {l.orcado > 0 && (
@@ -269,12 +270,11 @@ async function AbaOrcamento({ ctx, mes, ano }: { ctx: HouseholdContext } & Perio
               <input
                 id={`orc_${l.id}`}
                 name={`orc_${l.id}`}
-                type="number"
-                min={0}
-                step="0.01"
+                type="text"
                 inputMode="decimal"
+                autoComplete="off"
                 placeholder="Orçamento mensal (R$)"
-                defaultValue={l.orcado ? l.orcado.toFixed(2) : ""}
+                defaultValue={l.orcado ? l.orcado.toFixed(2).replace(".", ",") : ""}
                 className="form-control"
                 style={{ marginTop: 6 }}
               />
@@ -398,8 +398,8 @@ async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) 
         <div className="card">
           <ActionButton
             className="btn-submit"
-            label={`Lançar ${pendentes.length} pendente(s) de ${String(mes).padStart(2, "0")}/${ano}`}
-            confirmMsg={`Lançar ${pendentes.length} compromisso(s) fixo(s) neste mês?`}
+            label={`Lançar ${pendentes.length} ${pendentes.length === 1 ? "pendente" : "pendentes"} de ${String(mes).padStart(2, "0")}/${ano}`}
+            confirmMsg={`Lançar ${pendentes.length} ${pendentes.length === 1 ? "compromisso fixo" : "compromissos fixos"} neste mês?`}
             okMsg="Fixas lançadas."
             action={lancarTodosRecorrentes.bind(null, mes, ano)}
           />
@@ -501,10 +501,10 @@ async function AbaFixos({ ctx, mes, ano }: { ctx: HouseholdContext } & Periodo) 
             <input
               id="rec-valor"
               name="valor"
-              type="number"
-              min={0.01}
-              step="0.01"
+              type="text"
               inputMode="decimal"
+              autoComplete="off"
+              placeholder="0,00"
               required
               className="form-control"
             />
@@ -616,7 +616,7 @@ async function AbaProvisoes({ ctx, mes, ano }: { ctx: HouseholdContext } & Perio
         <div className="kpi full amber">
           <div className="kpi-label">Provisionado no mês (pendente)</div>
           <div className="kpi-val">{fmtBRL(totalPendente)}</div>
-          <div className="kpi-sub">{pendentes.length} item(ns)</div>
+          <div className="kpi-sub">{pendentes.length} {pendentes.length === 1 ? "item" : "itens"}</div>
         </div>
       </div>
 
@@ -696,10 +696,10 @@ async function AbaProvisoes({ ctx, mes, ano }: { ctx: HouseholdContext } & Perio
             <input
               id="prov-valor"
               name="valor"
-              type="number"
-              min={0.01}
-              step="0.01"
+              type="text"
               inputMode="decimal"
+              autoComplete="off"
+              placeholder="0,00"
               required
               className="form-control"
             />

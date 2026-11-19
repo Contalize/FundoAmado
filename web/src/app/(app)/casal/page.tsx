@@ -17,7 +17,7 @@ import {
   excluirIdeiaCasal,
 } from "./actions";
 
-export const metadata: Metadata = { title: "Casal" };
+export const metadata: Metadata = { title: "Espaço do casal" };
 
 interface EventoCasal {
   id: string;
@@ -79,21 +79,20 @@ export default async function CasalPage() {
 
   return (
     <>
-      <style>{`.chip:has(input:checked){background:#f3e6e3;border-color:var(--teal-dk);box-shadow:inset 0 0 0 1px var(--teal-dk);color:#6e423d}`}</style>
-      <PageHead titulo="Espaço do Casal" />
+      <PageHead titulo="Espaço do casal" />
 
       <nav className="plan-pill-bar" aria-label="Atalhos do casal">
         <span className="plan-pill active" aria-current="page">
           <Heart size={14} style={{ display: "inline", verticalAlign: "middle", marginRight: 4 }} aria-hidden />
-          Agenda & Ideias
+          Agenda e ideias
         </span>
         <Link href="/lancamentos/divisao" className="plan-pill">
           <Scale size={14} style={{ display: "inline", verticalAlign: "middle", marginRight: 4 }} aria-hidden />
-          Acerto de Contas
+          Acerto de contas
         </Link>
         <Link href="/conta" className="plan-pill">
           <UserRound size={14} style={{ display: "inline", verticalAlign: "middle", marginRight: 4 }} aria-hidden />
-          Conta & Convites
+          Conta e convites
         </Link>
         <Link href="/modulos" className="plan-pill">
           <SlidersHorizontal size={14} style={{ display: "inline", verticalAlign: "middle", marginRight: 4 }} aria-hidden />
@@ -104,7 +103,7 @@ export default async function CasalPage() {
       {/* Linha do tempo e Agenda Compartilhada */}
       <section className="card">
         <div className="card-title">
-          <CalendarHeart size={18} aria-hidden /> Linha do Tempo & Agenda ({eventos.length})
+          <CalendarHeart size={18} aria-hidden /> Linha do tempo e agenda ({eventos.length})
         </div>
         {eventos.length === 0 ? (
           <p className="list-meta">Registrem datas especiais, aniversários, viagens e compromissos do casal.</p>
@@ -147,18 +146,24 @@ export default async function CasalPage() {
           <summary>Adicionar marco ou compromisso</summary>
           <ActionForm action={criarEventoCasal} resetOnSuccess style={{ marginTop: 8 }}>
             <div className="compra-mais-campos">
-              <input
-                name="title"
-                className="form-control"
-                placeholder="Ex.: Aniversário de casamento, Jantar de comemoração"
-                maxLength={100}
-                required
-              />
               <div>
-                <label className="form-label" style={{ fontSize: 12 }}>
+                <label className="form-label" style={{ fontSize: 12 }} htmlFor="evento-titulo">
+                  O que é
+                </label>
+                <input
+                  id="evento-titulo"
+                  name="title"
+                  className="form-control"
+                  placeholder="Ex.: Aniversário de casamento, Jantar de comemoração"
+                  maxLength={100}
+                  required
+                />
+              </div>
+              <div>
+                <label className="form-label" style={{ fontSize: 12 }} htmlFor="evento-data">
                   Data
                 </label>
-                <input name="starts_on" type="date" defaultValue={hoje} className="form-control" required />
+                <input id="evento-data" name="starts_on" type="date" defaultValue={hoje} className="form-control" required />
               </div>
               <div>
                 <span className="form-label" style={{ fontSize: 12 }}>
@@ -186,12 +191,12 @@ export default async function CasalPage() {
                   </label>
                 </div>
               </div>
-              <input
-                name="notes"
-                className="form-control"
-                placeholder="Observação ou lembrança (opcional)"
-                maxLength={500}
-              />
+              <div>
+                <label className="form-label" style={{ fontSize: 12 }} htmlFor="evento-obs">
+                  Observação ou lembrança (opcional)
+                </label>
+                <input id="evento-obs" name="notes" className="form-control" maxLength={500} />
+              </div>
               <button type="submit" className="btn-submit">
                 Salvar data
               </button>
@@ -203,7 +208,7 @@ export default async function CasalPage() {
       {/* Ideias de Date: Restaurantes, Lugares e Viagens Desejadas */}
       <section className="card">
         <div className="card-title">
-          <Compass size={18} aria-hidden /> Lugares, Restaurantes & Viagens Desejadas ({ideias.length})
+          <Compass size={18} aria-hidden /> Lugares, restaurantes e viagens desejadas ({ideias.length})
         </div>
         {ideias.length === 0 ? (
           <p className="list-meta">Guarde restaurantes, passeios e viagens que vocês querem fazer juntos.</p>
@@ -259,13 +264,19 @@ export default async function CasalPage() {
           <summary>Adicionar restaurante, lugar ou viagem desejada</summary>
           <ActionForm action={criarIdeiaCasal} resetOnSuccess style={{ marginTop: 8 }}>
             <div className="compra-mais-campos">
-              <input
-                name="title"
-                className="form-control"
-                placeholder="Ex.: Trattoria do Centro, Viagem para Gramado"
-                maxLength={100}
-                required
-              />
+              <div>
+                <label className="form-label" style={{ fontSize: 12 }} htmlFor="ideia-titulo">
+                  Nome
+                </label>
+                <input
+                  id="ideia-titulo"
+                  name="title"
+                  className="form-control"
+                  placeholder="Ex.: Trattoria do Centro, Viagem para Gramado"
+                  maxLength={100}
+                  required
+                />
+              </div>
               <div>
                 <span className="form-label" style={{ fontSize: 12 }}>
                   Categoria
@@ -301,13 +312,12 @@ export default async function CasalPage() {
                   </label>
                 </div>
               </div>
-              <input
-                name="url"
-                type="url"
-                className="form-control"
-                placeholder="Link do Instagram / Google Maps (https://...)"
-                maxLength={500}
-              />
+              <div>
+                <label className="form-label" style={{ fontSize: 12 }} htmlFor="ideia-link">
+                  Link do Instagram ou Google Maps (opcional)
+                </label>
+                <input id="ideia-link" name="url" type="url" className="form-control" placeholder="https://..." maxLength={500} />
+              </div>
               <button type="submit" className="btn-submit">
                 Salvar na lista do casal
               </button>

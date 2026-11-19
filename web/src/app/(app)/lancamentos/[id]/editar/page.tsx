@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
 import { ehUuid } from "@/lib/form";
+import { unwrap } from "@/lib/consulta";
 import { caminhoDeVolta } from "@/lib/navegacao";
 import { sugestoesDeCategoria, sugestoesDeTexto, ultimosValoresPorDescricao } from "@/lib/lancamentos";
 import { LancamentoForm, type CartaoOpcao, type ContaOpcao, type ProjetoOpcao } from "@/components/lancamentos/LancamentoForm";
@@ -27,8 +28,8 @@ export default async function EditarLancamentoPage({
   const supabase = await createClient();
   const [
     { data: lancamento },
-    { data: categorias },
-    { data: formasPagamento },
+    resCategorias,
+    resFormas,
     { data: projetos },
     { data: contas },
     { data: recentes },
@@ -86,11 +87,14 @@ export default async function EditarLancamentoPage({
   ]);
 
   if (!lancamento) notFound();
+  // Sem categorias ou formas o formulário não salva: erro de leitura vai para a tela de erro, não abre vazio.
+  const categorias = unwrap(resCategorias);
+  const formasPagamento = unwrap(resFormas);
 
   return (
     <LancamentoForm
-      categorias={categorias ?? []}
-      formasPagamento={formasPagamento ?? []}
+      categorias={categorias}
+      formasPagamento={formasPagamento}
       projetos={projetos ?? []}
       contas={contas ?? []}
       cartoes={cartoes ?? []}

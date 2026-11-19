@@ -41,12 +41,12 @@ export function EditarRecorrente({ r, categorias, formas, members }: Props) {
           <input
             id={`${p}-valor`}
             name="valor"
-            type="number"
-            min={0.01}
-            step="0.01"
+            type="text"
             inputMode="decimal"
+            autoComplete="off"
+            placeholder="0,00"
             required
-            defaultValue={r.valor.toFixed(2)}
+            defaultValue={r.valor.toFixed(2).replace(".", ",")}
             className="form-control"
           />
         </div>

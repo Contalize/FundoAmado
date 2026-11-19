@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ChevronDown, ShoppingCart, Wallet } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
-import { ausenteNoBanco, listasDaFamilia, unwrap } from "@/lib/consulta";
+import { ausenteNoBanco, unwrap } from "@/lib/consulta";
 import {
   agruparPorSecao,
   categoriaDoMercado,
@@ -131,7 +131,7 @@ function LinhaDoMercado({ mercado, estimado, mes }: { mercado: Mercado; estimado
   );
 }
 
-export const metadata: Metadata = { title: "Lista de compras" };
+export const metadata: Metadata = { title: "Mercado" };
 
 // Etiqueta de quem vê uma lista que não é da família inteira (null = família: sem etiqueta). O criador vê sempre, mesmo
 // fora de `compartilhada_com`; quem recebe a lista vê o nome de quem a criou.
@@ -148,12 +148,21 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const supabase = await createClient();
 
-  const resListas = await supabase
-    .from("listas_compras")
-    .select("*")
-    .eq("household_id", ctx.householdId)
-    .order("created_at")
-    .returns<ListaCompras[]>();
+  // Duas idas ao banco: as listas (com as categorias, que não dependem delas) e, depois, o lote da lista aberta.
+  const [resListas, resCategorias] = await Promise.all([
+    supabase
+      .from("listas_compras")
+      .select("*")
+      .eq("household_id", ctx.householdId)
+      .order("created_at")
+      .returns<ListaCompras[]>(),
+    supabase
+      .from("categorias")
+      .select("id, nome, nivel1")
+      .eq("household_id", ctx.householdId)
+      .order("nome")
+      .returns<Pick<Categoria, "id" | "nome" | "nivel1">[]>(),
+  ]);
 
   // Antes da 0012 as tabelas não existem: avisa em vez de quebrar a tela.
   if (ausenteNoBanco(resListas.error)) {
@@ -196,8 +205,15 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
   }
 
   const hoje = periodoAtual();
-  const listasFamilia = await listasDaFamilia(supabase, ctx.householdId);
-  const [resItens, resHistorico, resArquivados, resCategorias, resFormas, resDespensa] = await Promise.all([
+  // Preço e nome do histórico só das listas da família inteira (as restritas da 0030 ficam de fora).
+  const listasFamilia = listas.filter((l) => l.compartilhada_com === null).map((l) => l.id);
+  const categoriasDespesa = (resCategorias.data ?? []).filter((c) => categoriaServeTipo(c.nivel1, "Despesa"));
+  // Orçamento e gasto do mês na categoria do mercado (o que a família vê: o RLS já tira o individual do outro).
+  // É um card auxiliar: se qualquer leitura dele falhar, ele some (nunca um número errado) e a lista segue.
+  const categoriaMercado = resCategorias.error ? undefined : categoriaDoMercado(categoriasDespesa);
+  const { inicio, fimExclusivo } = rangeDoMes(hoje.mes, hoje.ano);
+  const nada = { data: null, error: null };
+  const [resItens, resHistorico, resArquivados, resFormas, resDespensa, resOrcamento, resGasto] = await Promise.all([
     supabase
       .from("itens_compra")
       .select("*")
@@ -225,12 +241,6 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
       .limit(200)
       .returns<{ id: string; arquivado_em: string | null }[]>(),
     supabase
-      .from("categorias")
-      .select("id, nome, nivel1")
-      .eq("household_id", ctx.householdId)
-      .order("nome")
-      .returns<Pick<Categoria, "id" | "nome" | "nivel1">[]>(),
-    supabase
       .from("formas_pagamento")
       .select("id, nome")
       .eq("household_id", ctx.householdId)
@@ -242,6 +252,25 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
       .eq("household_id", ctx.householdId)
       .order("name")
       .returns<ItemDespensa[]>(),
+    categoriaMercado
+      ? supabase
+          .from("orcamentos")
+          .select("valor")
+          .eq("household_id", ctx.householdId)
+          .eq("categoria_id", categoriaMercado)
+          .maybeSingle<{ valor: number }>()
+      : nada,
+    categoriaMercado
+      ? supabase
+          .from("lancamentos")
+          .select("valor")
+          .eq("household_id", ctx.householdId)
+          .eq("tipo", "Despesa")
+          .eq("categoria_id", categoriaMercado)
+          .gte("data", inicio)
+          .lt("data", fimExclusivo)
+          .returns<{ valor: number }[]>()
+      : nada,
   ]);
   const itens = unwrap(resItens);
   const pendentes = itens.filter((i) => !i.comprado_em);
@@ -256,39 +285,14 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
   const comprando = noCarrinho.length > 0 && pendentes.length > 0;
   const ultima = ultimaCompra(unwrap(resArquivados));
 
-  const categoriasDespesa = (resCategorias.data ?? []).filter((c) => categoriaServeTipo(c.nivel1, "Despesa"));
   const formasPagamento = resFormas.data ?? [];
-
-  // Orçamento e gasto do mês na categoria do mercado (o que a família vê: o RLS já tira o individual do outro).
-  // É um card auxiliar: se qualquer leitura dele falhar, ele some (nunca um número errado) e a lista segue.
-  const categoriaMercado = resCategorias.error ? undefined : categoriaDoMercado(categoriasDespesa);
-  let mercado: Mercado | null = null;
-  if (categoriaMercado) {
-    const { inicio, fimExclusivo } = rangeDoMes(hoje.mes, hoje.ano);
-    const [resOrcamento, resGasto] = await Promise.all([
-      supabase
-        .from("orcamentos")
-        .select("valor")
-        .eq("household_id", ctx.householdId)
-        .eq("categoria_id", categoriaMercado)
-        .maybeSingle<{ valor: number }>(),
-      supabase
-        .from("lancamentos")
-        .select("valor")
-        .eq("household_id", ctx.householdId)
-        .eq("tipo", "Despesa")
-        .eq("categoria_id", categoriaMercado)
-        .gte("data", inicio)
-        .lt("data", fimExclusivo)
-        .returns<{ valor: number }[]>(),
-    ]);
-    if (!resOrcamento.error && !resGasto.error) {
-      mercado = {
-        orcado: resOrcamento.data?.valor ?? 0,
-        gasto: Math.round((resGasto.data ?? []).reduce((soma, l) => soma + l.valor, 0) * 100) / 100,
-      };
-    }
-  }
+  const mercado: Mercado | null =
+    categoriaMercado && !resOrcamento.error && !resGasto.error
+      ? {
+          orcado: resOrcamento.data?.valor ?? 0,
+          gasto: Math.round((resGasto.data ?? []).reduce((soma, l) => soma + l.valor, 0) * 100) / 100,
+        }
+      : null;
   // Subtotal considera quantidade * preço unitário de cada item.
   const comPreco = itens.filter((i) => i.preco != null).length;
   const totalEstimado = subtotalItens(itens);
@@ -297,7 +301,6 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <style>{`.chip:has(input:checked){background:#f3e6e3;border-color:var(--teal-dk);box-shadow:inset 0 0 0 1px var(--teal-dk);color:#6e423d}`}</style>
       <PageHead titulo="Mercado" />
       <AtualizarSozinha householdId={ctx.householdId} />
       <TelaAcesa ativa={comprando} />
@@ -353,7 +356,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
           {comPreco > 0 && (
             <p className="list-meta" style={{ margin: 0 }}>
               Total estimado da lista: <strong>{fmtBRL(totalEstimado)}</strong>
-              {comPreco < itens.length && ` (${comPreco} de ${itens.length} itens com preço)`}
+              {comPreco < itens.length && ` (${comPreco} de ${itens.length} ${itens.length === 1 ? "item" : "itens"} com preço)`}
             </p>
           )}
         </div>

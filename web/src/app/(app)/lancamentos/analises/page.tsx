@@ -128,7 +128,7 @@ export default async function AnalisesPage({
 
   return (
     <>
-      <PageHead titulo="Extrato">
+      <PageHead titulo="Análises">
         <MonthSelector mes={mes} ano={ano} />
       </PageHead>
       <AbasExtrato atual="analises" mes={mes} ano={ano} comDivisao={ctx.members.length > 1} />
@@ -151,11 +151,6 @@ export default async function AnalisesPage({
                 href={href}
                 className="chip"
                 aria-current={ativo ? "page" : undefined}
-                style={
-                  ativo
-                    ? { background: "var(--teal-dk)", color: "#fff", borderColor: "var(--teal-dk)", fontWeight: 700 }
-                    : undefined
-                }
               >
                 {op.rotulo}
               </Link>
@@ -216,8 +211,8 @@ export default async function AnalisesPage({
                 {r.variacaoDespesaPct > 0 ? <TrendingUp size={16} aria-hidden /> : <TrendingDown size={16} aria-hidden />}
                 {Math.abs(Math.round(r.variacaoDespesaPct))}%{" "}
                 {r.variacaoDespesaPct > 0 ? "a mais" : "a menos"} que em {nomeMesAnterior}
-                {r.comparavel.ateDia ? ` no mesmo período (até o dia ${r.comparavel.ateDia})` : ""} (
-                {fmtBRL(r.comparavel.anterior)})
+                {r.comparavel.ateDia ? ` no mesmo período (até o dia ${r.comparavel.ateDia})` : ""}:{" "}
+                {fmtBRL(r.comparavel.atual)} contra {fmtBRL(r.comparavel.anterior)}
               </div>
             )}
             {r.atual.receita > 0 && (
@@ -279,25 +274,25 @@ export default async function AnalisesPage({
 
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 10, marginBottom: 14 }}>
               <div style={{ padding: 10, borderRadius: 8, background: "var(--bg-card)", border: "1px solid var(--border-subtle)" }}>
-                <div style={{ fontSize: 11, color: "var(--ink-3)", fontWeight: 600 }}>1. Fixos ({baldeMesAtual?.pctFixos ?? 0}%)</div>
+                <div style={{ fontSize: 12, color: "var(--ink-3)", fontWeight: 600 }}>1. Fixos ({baldeMesAtual?.pctFixos ?? 0}%)</div>
                 <div style={{ fontSize: 16, fontWeight: 800, marginTop: 2, color: "var(--ink-1)" }}>
                   {fmtBRL(baldeMesAtual?.fixos ?? 0)}
                 </div>
               </div>
               <div style={{ padding: 10, borderRadius: 8, background: "var(--bg-card)", border: "1px solid var(--border-subtle)" }}>
-                <div style={{ fontSize: 11, color: "var(--ink-3)", fontWeight: 600 }}>2. Futuro &amp; Projetos ({baldeMesAtual?.pctFuturo ?? 0}%)</div>
+                <div style={{ fontSize: 12, color: "var(--ink-3)", fontWeight: 600 }}>2. Futuro &amp; projetos ({baldeMesAtual?.pctFuturo ?? 0}%)</div>
                 <div style={{ fontSize: 16, fontWeight: 800, marginTop: 2, color: "var(--teal-dk)" }}>
                   {fmtBRL(baldeMesAtual?.futuro ?? 0)}
                 </div>
               </div>
               <div style={{ padding: 10, borderRadius: 8, background: "var(--bg-card)", border: "1px solid var(--border-subtle)" }}>
-                <div style={{ fontSize: 11, color: "var(--ink-3)", fontWeight: 600 }}>3. Flexível ({baldeMesAtual?.pctFlex ?? 0}%)</div>
+                <div style={{ fontSize: 12, color: "var(--ink-3)", fontWeight: 600 }}>3. Flexível ({baldeMesAtual?.pctFlex ?? 0}%)</div>
                 <div style={{ fontSize: 16, fontWeight: 800, marginTop: 2, color: "var(--amber)" }}>
                   {fmtBRL(baldeMesAtual?.flex ?? 0)}
                 </div>
               </div>
               <div style={{ padding: 10, borderRadius: 8, background: "var(--bg-card)", border: "1px solid var(--border-subtle)" }}>
-                <div style={{ fontSize: 11, color: "var(--ink-3)", fontWeight: 600 }}>Taxa de Poupança</div>
+                <div style={{ fontSize: 12, color: "var(--ink-3)", fontWeight: 600 }}>Taxa de poupança</div>
                 {/* Sem receita no mês não há taxa: "0%" em verde passaria por resultado. */}
                 {baldeMesAtual && baldeMesAtual.receita > 0 ? (
                   <div style={{ fontSize: 16, fontWeight: 800, marginTop: 2, color: baldeMesAtual.taxaPoupancaPct >= 0 ? "var(--casal)" : "var(--amber)" }}>
@@ -312,7 +307,7 @@ export default async function AnalisesPage({
             <div style={{ fontSize: 12, color: "var(--ink-3)", borderTop: "1px solid var(--border-subtle)", paddingTop: 10 }}>
               {baldesHistorico.totalReceitaAno > 0 ? (
                 <>
-                  Acumulado em 12 meses: Receitas <strong>{fmtBRL(baldesHistorico.totalReceitaAno)}</strong> · Despesas <strong>{fmtBRL(baldesHistorico.totalDespesasAno)}</strong> · Poupança Líquida: <strong style={{ color: baldesHistorico.totalPoupadoAno >= 0 ? "var(--casal)" : "var(--amber)" }}>{fmtBRL(baldesHistorico.totalPoupadoAno)}</strong> (Média {baldesHistorico.mediaTaxaPoupanca}%/mês)
+                  Acumulado em 12 meses: receitas <strong>{fmtBRL(baldesHistorico.totalReceitaAno)}</strong> · Despesas <strong>{fmtBRL(baldesHistorico.totalDespesasAno)}</strong> · Poupança Líquida: <strong style={{ color: baldesHistorico.totalPoupadoAno >= 0 ? "var(--casal)" : "var(--amber)" }}>{fmtBRL(baldesHistorico.totalPoupadoAno)}</strong> (Média {baldesHistorico.mediaTaxaPoupanca}%/mês)
                 </>
               ) : (
                 // Sem receita lançada, "poupança = −despesas" seria um prejuízo que não existe.
@@ -367,7 +362,7 @@ export default async function AnalisesPage({
                 })}
                 {resto.length > 0 && (
                   <p className="list-meta">
-                    e mais {resto.length} categoria(s): {fmtBRL(restoValor)}
+                    e mais {resto.length} {resto.length === 1 ? "categoria" : "categorias"}: {fmtBRL(restoValor)}
                   </p>
                 )}
               </>

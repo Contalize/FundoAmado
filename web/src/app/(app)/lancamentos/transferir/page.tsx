@@ -72,10 +72,9 @@ export default async function TransferirPage() {
               <input
                 id="tr-valor"
                 name="valor"
-                type="number"
-                min="0.01"
-                step="0.01"
+                type="text"
                 inputMode="decimal"
+                autoComplete="off"
                 className="form-control input-value"
                 placeholder="0,00"
                 autoFocus

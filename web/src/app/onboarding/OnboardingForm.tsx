@@ -20,7 +20,7 @@ export function OnboardingForm({ nomeSugerido }: { nomeSugerido: string }) {
   return (
     <div className="login-screen">
       <div className="card login-card">
-        <h1 className="login-title">Bem-vindo(a)!</h1>
+        <h1 className="login-title">Boas-vindas!</h1>
         <div className="login-subtitle">
           {modo === null
             ? "Como você quer começar?"
@@ -125,6 +125,10 @@ export function OnboardingForm({ nomeSugerido }: { nomeSugerido: string }) {
                 placeholder="Ex: A1B2C3D4E5F6"
                 required
                 maxLength={20}
+                autoComplete="off"
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
                 style={{ textTransform: "uppercase" }}
               />
             </div>

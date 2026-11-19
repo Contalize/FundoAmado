@@ -50,6 +50,9 @@ export default async function ContaPage() {
         <Link href="/privacidade" className="link-linha">
           Privacidade e seus dados <ChevronRight size={18} aria-hidden />
         </Link>
+        <Link href="/termos" className="link-linha">
+          Termos de uso <ChevronRight size={18} aria-hidden />
+        </Link>
       </div>
 
       <div className="card">

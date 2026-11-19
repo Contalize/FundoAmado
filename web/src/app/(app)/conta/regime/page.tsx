@@ -6,7 +6,7 @@ import { exigirHousehold } from "@/lib/household";
 import { PainelRegimeBens } from "./PainelRegimeBens";
 
 export const metadata: Metadata = {
-  title: "Regime de Bens & Modelo Familiar",
+  title: "Regime de bens e divisão familiar",
 };
 
 export default async function RegimeBensPage() {
@@ -37,7 +37,7 @@ export default async function RegimeBensPage() {
         </Link>
       </div>
 
-      <TituloDaPagina>Regime de Bens &amp; Divisão Familiar</TituloDaPagina>
+      <TituloDaPagina>Regime de bens e divisão familiar</TituloDaPagina>
 
       <PainelRegimeBens membros={membros} />
     </>

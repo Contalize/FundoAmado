@@ -25,11 +25,11 @@ function CamposChequeEspecial({ prefixo, conta }: { prefixo: string; conta?: Con
         <input
           id={`cheque-${prefixo}`}
           name="limiteCheque"
-          type="number"
-          step="0.01"
-          min="0.01"
+          type="text"
           inputMode="decimal"
-          defaultValue={conta?.limite_cheque_especial ?? ""}
+          autoComplete="off"
+          placeholder="0,00"
+          defaultValue={conta?.limite_cheque_especial != null ? Number(conta.limite_cheque_especial).toFixed(2).replace(".", ",") : ""}
           className="form-control"
         />
       </div>
@@ -135,9 +135,10 @@ export default async function ContasPage() {
                 <input
                   id="conta-saldo"
                   name="saldo"
-                  type="number"
-                  step="0.01"
+                  type="text"
                   inputMode="decimal"
+                  autoComplete="off"
+                  placeholder="0,00"
                   defaultValue="0"
                   className="form-control"
                 />
@@ -171,7 +172,7 @@ export default async function ContasPage() {
                 <p className="list-meta" style={{ marginTop: 4 }}>
                   {c.saldo < 0 ? `No cheque especial: usando ${fmtBRL(-c.saldo)}` : "Cheque especial"}
                   {c.limite_cheque_especial ? ` · limite ${fmtBRL(Number(c.limite_cheque_especial))}` : ""}
-                  {c.dias_sem_juros != null ? ` · ${c.dias_sem_juros} dias sem juros por mês` : ""}
+                  {c.dias_sem_juros != null ? ` · ${c.dias_sem_juros} ${c.dias_sem_juros === 1 ? "dia" : "dias"} sem juros por mês` : ""}
                 </p>
               )}
               <details>
@@ -190,14 +191,15 @@ export default async function ContasPage() {
                     <input
                       id={`saldo-${c.id}`}
                       name="saldo"
-                      type="number"
-                      step="0.01"
+                      type="text"
                       inputMode="decimal"
-                      defaultValue={c.saldo.toFixed(2)}
+                      autoComplete="off"
+                      placeholder="0,00"
+                      defaultValue={c.saldo.toFixed(2).replace(".", ",")}
                       className="form-control"
                     />
                     {/* O que a tela mostrava: só um valor diferente deste acerta o saldo. */}
-                    <input type="hidden" name="saldoOriginal" value={c.saldo.toFixed(2)} />
+                    <input type="hidden" name="saldoOriginal" value={c.saldo.toFixed(2).replace(".", ",")} />
                     <p className="form-hint">
                       Só mude se o banco mostrar outro valor: o app acerta o saldo inicial por baixo.
                     </p>

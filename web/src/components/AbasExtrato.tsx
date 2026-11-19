@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 
 const ABAS = [
   { id: "lancamentos", label: "Lançamentos", href: "/lancamentos" },
@@ -23,8 +26,19 @@ export function AbasExtrato({
   ano: number;
   comDivisao?: boolean;
 }) {
+  // Seis pílulas não cabem em 390 px: a faixa rola até a aba atual ficar no meio (só a faixa, não a página).
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const faixa = ref.current;
+    const ativa = faixa?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!faixa || !ativa) return;
+    const f = faixa.getBoundingClientRect();
+    const a = ativa.getBoundingClientRect();
+    faixa.scrollLeft += a.left - f.left - (f.width - a.width) / 2;
+  }, [atual]);
+
   return (
-    <nav className="plan-pill-bar" aria-label="Visões do Extrato">
+    <nav ref={ref} className="plan-pill-bar" aria-label="Visões do Extrato">
       {ABAS.filter((a) => comDivisao || a.id !== "divisao").map((a) => (
         <Link
           key={a.id}

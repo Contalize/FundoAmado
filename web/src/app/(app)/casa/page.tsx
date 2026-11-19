@@ -19,7 +19,7 @@ import {
   excluirRotinaDomestica,
 } from "./actions";
 
-export const metadata: Metadata = { title: "Nossa Casa" };
+export const metadata: Metadata = { title: "Nossa casa" };
 
 interface HomeItem {
   id: string;
@@ -110,34 +110,33 @@ export default async function NossaCasaPage() {
 
   return (
     <>
-      <style>{`.chip:has(input:checked){background:#f3e6e3;border-color:var(--teal-dk);box-shadow:inset 0 0 0 1px var(--teal-dk);color:#6e423d}`}</style>
-      <PageHead titulo="Nossa Casa" />
+      <PageHead titulo="Nossa casa" />
 
       <nav className="plan-pill-bar" aria-label="Atalhos da casa">
         <span className="plan-pill active" aria-current="page">
-          Inventário & Rotina
+          Inventário e rotina
         </span>
         <Link href="/projetos" className="plan-pill">
           <FolderKanban size={15} style={{ display: "inline", verticalAlign: "middle", marginRight: 4 }} aria-hidden />
-          Projetos & Reforma
+          Projetos e reforma
         </Link>
         <Link href="/tarefas" className="plan-pill">
           <CheckSquare size={15} style={{ display: "inline", verticalAlign: "middle", marginRight: 4 }} aria-hidden />
-          Tarefas & Pendências
+          Tarefas e pendências
         </Link>
       </nav>
 
       {/* Resumo Financeiro do Enxoval/Casa e Alerta de Garantias */}
       <div className="kpi-grid">
         <div className="kpi amber">
-          <div className="kpi-label">Total Desejado (a comprar)</div>
+          <div className="kpi-label">Total desejado (a comprar)</div>
           <div className="kpi-val">{fmtBRL(totalDesejado)}</div>
           <div className="kpi-sub">
             {itensDesejados.length} {itensDesejados.length === 1 ? "item pendente" : "itens pendentes"}
           </div>
         </div>
         <div className="kpi receita">
-          <div className="kpi-label">Total Já Comprado/Instalado</div>
+          <div className="kpi-label">Total já comprado ou instalado</div>
           <div className="kpi-val">{fmtBRL(totalCompradoInstalado)}</div>
           <div className="kpi-sub">
             {itensAdquiridos.length} {itensAdquiridos.length === 1 ? "item adquirido" : "itens adquiridos"}
@@ -178,6 +177,7 @@ export default async function NossaCasaPage() {
                     <div style={{ fontWeight: 600, fontSize: 15 }}>{r.title}</div>
                     <div className="list-meta" style={{ color: vencida ? "var(--red)" : undefined }}>
                       A cada {r.every_days}d · {resp} · Próxima: {fmtDataBR(r.next_due_on)}
+                      {r.next_due_on < hoje ? " · atrasada" : r.next_due_on === hoje ? " · hoje" : ""}
                     </div>
                   </div>
                   <ActionButton
@@ -218,18 +218,25 @@ export default async function NossaCasaPage() {
           <summary>Nova rotina doméstica</summary>
           <ActionForm action={criarRotinaDomestica} resetOnSuccess style={{ marginTop: 8 }}>
             <div className="compra-mais-campos">
-              <input
-                name="title"
-                className="form-control"
-                placeholder="Ex.: Limpar filtro do ar-condicionado"
-                maxLength={80}
-                required
-              />
               <div>
-                <label className="form-label" style={{ fontSize: 12 }}>
+                <label className="form-label" style={{ fontSize: 12 }} htmlFor="rotina-titulo">
+                  Rotina
+                </label>
+                <input
+                  id="rotina-titulo"
+                  name="title"
+                  className="form-control"
+                  placeholder="Ex.: Limpar filtro do ar-condicionado"
+                  maxLength={80}
+                  required
+                />
+              </div>
+              <div>
+                <label className="form-label" style={{ fontSize: 12 }} htmlFor="rotina-dias">
                   Frequência (a cada N dias)
                 </label>
                 <input
+                  id="rotina-dias"
                   name="every_days"
                   type="number"
                   min="1"
@@ -237,7 +244,6 @@ export default async function NossaCasaPage() {
                   defaultValue="7"
                   className="form-control"
                   placeholder="A cada N dias"
-                  aria-label="Frequência em dias"
                   required
                 />
               </div>
@@ -280,7 +286,7 @@ export default async function NossaCasaPage() {
       {/* Inventário, Enxoval e Eletrodomésticos por Cômodo */}
       <section className="card">
         <div className="card-title">
-          <Home size={18} aria-hidden /> Enxoval, Eletrodomésticos & Garantias ({inventario.length})
+          <Home size={18} aria-hidden /> Enxoval, eletrodomésticos e garantias ({inventario.length})
         </div>
 
         {comodos.length === 0 ? (
@@ -346,21 +352,33 @@ export default async function NossaCasaPage() {
           <summary>Cadastrar item / eletrodoméstico no cômodo</summary>
           <ActionForm action={adicionarItemCasa} resetOnSuccess style={{ marginTop: 8 }}>
             <div className="compra-mais-campos">
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                <input
-                  name="room"
-                  className="form-control"
-                  placeholder="Cômodo (ex.: Cozinha, Sala)"
-                  maxLength={40}
-                  required
-                />
-                <input
-                  name="name"
-                  className="form-control"
-                  placeholder="Item (ex.: Geladeira Inverter)"
-                  maxLength={80}
-                  required
-                />
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: 8 }}>
+                <div>
+                  <label className="form-label" style={{ fontSize: 12 }} htmlFor="item-comodo">
+                    Cômodo
+                  </label>
+                  <input
+                    id="item-comodo"
+                    name="room"
+                    className="form-control"
+                    placeholder="Ex.: Cozinha, Sala"
+                    maxLength={40}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="form-label" style={{ fontSize: 12 }} htmlFor="item-nome">
+                    Item
+                  </label>
+                  <input
+                    id="item-nome"
+                    name="name"
+                    className="form-control"
+                    placeholder="Ex.: Geladeira inverter"
+                    maxLength={80}
+                    required
+                  />
+                </div>
               </div>
               <div>
                 <span className="form-label" style={{ fontSize: 12 }}>
@@ -442,31 +460,31 @@ export default async function NossaCasaPage() {
                 </div>
               </div>
               <div>
-                <label className="form-label" style={{ fontSize: 12 }}>
+                <label className="form-label" style={{ fontSize: 12 }} htmlFor="item-valor">
                   Valor estimado ou pago (R$)
                 </label>
                 <input
+                  id="item-valor"
                   name="price"
-                  type="number"
-                  min="0"
-                  step="0.01"
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
                   className="form-control"
-                  placeholder="Valor R$"
-                  aria-label="Valor em R$"
+                  placeholder="0,00"
                 />
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: 8 }}>
                 <div>
-                  <label className="form-label" style={{ fontSize: 12 }}>
+                  <label className="form-label" style={{ fontSize: 12 }} htmlFor="item-garantia">
                     Garantia até (opcional)
                   </label>
-                  <input name="warranty_until" type="date" className="form-control" />
+                  <input id="item-garantia" name="warranty_until" type="date" className="form-control" />
                 </div>
                 <div>
-                  <label className="form-label" style={{ fontSize: 12 }}>
+                  <label className="form-label" style={{ fontSize: 12 }} htmlFor="item-manutencao">
                     Próxima manutenção (opcional)
                   </label>
-                  <input name="next_maintenance_on" type="date" className="form-control" />
+                  <input id="item-manutencao" name="next_maintenance_on" type="date" className="form-control" />
                 </div>
               </div>
               <button type="submit" className="btn-submit">

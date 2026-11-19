@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Scale, Shield, BookOpen, Percent } from "lucide-react";
+import { moedaParaNumero } from "@/lib/form";
 import { fmtBRL } from "@/lib/format";
 import {
   regrasDoRegime,
@@ -61,37 +62,24 @@ export function PainelRegimeBens({ membros }: Props) {
       <div className="card">
         <div className="card-title">
           <Scale size={18} aria-hidden />
-          Escolha o Modelo de Relacionamento ou Regime de Bens
+          Escolha o modelo de relacionamento ou regime de bens
         </div>
         <p className="list-meta" style={{ marginTop: -4, marginBottom: 14 }}>
           Entenda como as leis civis brasileiras e a psicologia financeira orientam a divisão de despesas e a proteção patrimonial do casal ou grupo.
         </p>
 
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 16 }}>
-          {REGIMES.map((tipo) => {
-            const r = regrasDoRegime(tipo);
-            const ativo = regimeSelecionado === tipo;
-            return (
-              <button
-                key={tipo}
-                type="button"
-                onClick={() => setRegimeSelecionado(tipo)}
-                style={{
-                  padding: "8px 14px",
-                  borderRadius: 20,
-                  fontSize: 13,
-                  fontWeight: 600,
-                  cursor: "pointer",
-                  border: ativo ? "2px solid var(--teal)" : "1px solid var(--border-subtle)",
-                  background: ativo ? "rgba(13, 148, 136, 0.1)" : "var(--bg-card)",
-                  color: ativo ? "var(--teal-dk)" : "var(--ink-2)",
-                  transition: "all 0.15s ease",
-                }}
-              >
-                {r.nome.split("(")[0].trim()}
-              </button>
-            );
-          })}
+        <div className="chips" role="group" aria-label="Regime" style={{ marginBottom: 16 }}>
+          {REGIMES.map((tipo) => (
+            <button
+              key={tipo}
+              type="button"
+              className="chip"
+              aria-pressed={regimeSelecionado === tipo}
+              onClick={() => setRegimeSelecionado(tipo)}
+            >
+              {regrasDoRegime(tipo).nome.split("(")[0].trim()}
+            </button>
+          ))}
         </div>
 
         {/* Detalhes do Regime Ativo */}
@@ -117,24 +105,24 @@ export function PainelRegimeBens({ membros }: Props) {
               gap: 8,
               fontSize: 12,
               color: "var(--teal-dk)",
-              background: "rgba(13, 148, 136, 0.08)",
+              background: "var(--teal-lt)",
               padding: "10px 12px",
               borderRadius: 6,
             }}
           >
             <BookOpen size={16} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden />
             <div>
-              <strong>Base Jurídica &amp; Doutrina:</strong> {info.baseJuridica}
+              <strong>Base jurídica e doutrina:</strong> {info.baseJuridica}
             </div>
           </div>
         </div>
       </div>
 
-      {/* Regras Práticas de Rateio para o Dia a Dia */}
+      {/* Regras práticas de rateio para o Dia a Dia */}
       <div className="card" style={{ marginTop: 14 }}>
         <div className="card-title">
           <Shield size={18} aria-hidden />
-          Como Categorizar no FundoAmado sob este Regime
+          Como categorizar no FundoAmado sob este regime
         </div>
         <p className="list-meta" style={{ marginTop: -4, marginBottom: 14 }}>
           Recomendação de visibilidade e rateio para manter transparência e evitar atritos:
@@ -142,34 +130,34 @@ export function PainelRegimeBens({ membros }: Props) {
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
           <div style={{ padding: 12, borderRadius: 8, background: "var(--bg-card)", border: "1px solid var(--border-subtle)" }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: "var(--ink-1)" }}>Moradia &amp; Mercado</div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: "var(--ink-1)" }}>Moradia e mercado</div>
             <div style={{ fontSize: 12, color: "var(--ink-2)", marginTop: 4 }}>
               Aluguel, condomínio, luz, internet e alimentação comum.
             </div>
             <div style={{ marginTop: 8, fontSize: 12, fontWeight: 600, color: "var(--casal)" }}>
-              Rateio Casal ({sugerirRateioItem(regimeSelecionado, "moradia") === "casal" ? "Compartilhado" : "Individual"})
+              Rateio do casal ({sugerirRateioItem(regimeSelecionado, "moradia") === "casal" ? "Compartilhado" : "Individual"})
             </div>
           </div>
 
           <div style={{ padding: 12, borderRadius: 8, background: "var(--bg-card)", border: "1px solid var(--border-subtle)" }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: "var(--ink-1)" }}>Lazer Pessoal &amp; Hobbies</div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: "var(--ink-1)" }}>Lazer pessoal e hobbies</div>
             <div style={{ fontSize: 12, color: "var(--ink-2)", marginTop: 4 }}>
               Roupas, salão, eletrônicos particulares e jantares individuais.
             </div>
             <div style={{ marginTop: 8, fontSize: 12, fontWeight: 600, color: "var(--ink-3)" }}>
-              Privado / Individual ({sugerirRateioItem(regimeSelecionado, "pessoal") === "casal" ? "Compartilhado" : "Privado"})
+              Privado ou individual ({sugerirRateioItem(regimeSelecionado, "pessoal") === "casal" ? "Compartilhado" : "Privado"})
             </div>
           </div>
 
           <div style={{ padding: 12, borderRadius: 8, background: "var(--bg-card)", border: "1px solid var(--border-subtle)" }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: "var(--ink-1)" }}>Patrimônio &amp; Investimentos</div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: "var(--ink-1)" }}>Patrimônio e investimentos</div>
             <div style={{ fontSize: 12, color: "var(--ink-2)", marginTop: 4 }}>
               Imóveis, veículos, reformas e investimentos de longo prazo.
             </div>
             <div style={{ marginTop: 8, fontSize: 12, fontWeight: 600, color: "var(--teal-dk)" }}>
               {sugerirRateioItem(regimeSelecionado, "patrimonio") === "casal"
-                ? "Patrimônio Comum (50/50)"
-                : "Patrimônio Exclusivo"}
+                ? "Patrimônio comum (50/50)"
+                : "Patrimônio exclusivo"}
             </div>
           </div>
         </div>
@@ -179,7 +167,7 @@ export function PainelRegimeBens({ membros }: Props) {
       <div className="card" style={{ marginTop: 14 }}>
         <div className="card-title">
           <Percent size={18} aria-hidden />
-          Simulador de Divisão Proporcional por Renda
+          Simulador de divisão proporcional por renda
         </div>
         <p className="list-meta" style={{ marginTop: -4, marginBottom: 14 }}>
           Informe a renda líquida de cada pessoa para calcular a proporção salarial equitativa das contas da casa (soma preservada em exatos 100,00%).
@@ -204,16 +192,17 @@ export function PainelRegimeBens({ membros }: Props) {
                 </div>
                 <div className="form-group" style={{ marginBottom: 10 }}>
                   <label className="form-label" htmlFor={`renda-${m.id}`}>
-                    Renda Líquida Mensal (R$)
+                    Renda líquida mensal (R$)
                   </label>
                   <input
                     id={`renda-${m.id}`}
-                    type="number"
-                    min={0}
-                    step={100}
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder="0,00"
                     className="form-control"
-                    value={renda || ""}
-                    onChange={(e) => atualizarRenda(m.id, Number(e.target.value))}
+                    defaultValue={renda || ""}
+                    onChange={(e) => atualizarRenda(m.id, moedaParaNumero(e.target.value) || 0)}
                   />
                 </div>
                 <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: 8 }}>
@@ -232,8 +221,8 @@ export function PainelRegimeBens({ membros }: Props) {
             marginTop: 16,
             padding: 12,
             borderRadius: 8,
-            background: "rgba(13, 148, 136, 0.06)",
-            border: "1px solid rgba(13, 148, 136, 0.2)",
+            background: "var(--teal-lt)",
+            border: "1px solid var(--card-bd)",
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
@@ -243,7 +232,7 @@ export function PainelRegimeBens({ membros }: Props) {
             Soma das proporções: {divisao.somaPartes}% (equidade garantida)
           </div>
           <div style={{ fontSize: 12, color: "var(--ink-3)" }}>
-            Renda Familiar Total: {fmtBRL(Object.values(rendas).reduce((a, b) => a + b, 0))}
+            Renda familiar total: {fmtBRL(Object.values(rendas).reduce((a, b) => a + b, 0))}
           </div>
         </div>
       </div>

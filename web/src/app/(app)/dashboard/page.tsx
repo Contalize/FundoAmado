@@ -120,6 +120,9 @@ export default async function DashboardPage({
   const inicioDaSerie = rangeDoMes(primeiroDaSerie.mes, primeiroDaSerie.ano).inicio;
 
   const supabase = await createClient();
+  // Módulo oculto pela pessoa (Mais → Escolher módulos): o card dele some do Início e a consulta dele nem sai.
+  const ver = (m: ModuloId) => ctx.modulos.includes(m);
+  const semConsulta = { data: [] as never[], error: null, count: 0 };
   const [
     lista,
     resCategorias,
@@ -188,26 +191,30 @@ export default async function DashboardPage({
       .returns<Projeto[]>(),
     // Gasto do projeto = soma das despesas ligadas, sempre (não só do mês navegado) — mesmo
     // cálculo de src/app/(app)/projetos/page.tsx.
-    todasAsLinhas<Pick<Lancamento, "projeto_id" | "valor">>((de, ate) =>
-      supabase
-        .from("lancamentos")
-        .select("projeto_id, valor")
-        .eq("household_id", ctx.householdId)
-        .eq("tipo", "Despesa")
-        .not("projeto_id", "is", null)
-        .order("id")
-        .range(de, ate)
-        .returns<Pick<Lancamento, "projeto_id" | "valor">[]>(),
-    ),
-    supabase
-      .from("tarefas")
-      .select("id, titulo, prazo")
-      .eq("household_id", ctx.householdId)
-      .neq("status", "Concluída")
-      .lte("prazo", em7Dias)
-      .order("prazo")
-      .limit(TAREFAS_NO_INICIO)
-      .returns<TarefaResumo[]>(),
+    ver("projetos")
+      ? todasAsLinhas<Pick<Lancamento, "projeto_id" | "valor">>((de, ate) =>
+          supabase
+            .from("lancamentos")
+            .select("projeto_id, valor")
+            .eq("household_id", ctx.householdId)
+            .eq("tipo", "Despesa")
+            .not("projeto_id", "is", null)
+            .order("id")
+            .range(de, ate)
+            .returns<Pick<Lancamento, "projeto_id" | "valor">[]>(),
+        )
+      : [],
+    ver("tarefas")
+      ? supabase
+          .from("tarefas")
+          .select("id, titulo, prazo")
+          .eq("household_id", ctx.householdId)
+          .neq("status", "Concluída")
+          .lte("prazo", em7Dias)
+          .order("prazo")
+          .limit(TAREFAS_NO_INICIO)
+          .returns<TarefaResumo[]>()
+      : semConsulta,
     supabase
       .from("household_invites")
       .select("expires_at, used_at")
@@ -222,12 +229,14 @@ export default async function DashboardPage({
       .returns<
         Pick<Recorrente, "id" | "descricao" | "valor" | "dia_vencimento" | "categoria_id" | "resp_type" | "resp_member_id">[]
       >(),
-    supabase
-      .from("metas")
-      .select("*")
-      .eq("household_id", ctx.householdId)
-      .order("data_alvo", { nullsFirst: false })
-      .returns<Meta[]>(),
+    ver("planejar")
+      ? supabase
+          .from("metas")
+          .select("*")
+          .eq("household_id", ctx.householdId)
+          .order("data_alvo", { nullsFirst: false })
+          .returns<Meta[]>()
+      : semConsulta,
     // Antes da 0008 volta { disponivel: false } e o cartão de saldos simplesmente não aparece.
     carregarContas(supabase, ctx.householdId),
     // Motor de projeção (MOTOR_E_PSICOLOGIA R4 e R6): provisões pendentes do mês e dos 3 seguintes...
@@ -268,23 +277,26 @@ export default async function DashboardPage({
       .eq("competencia", inicio)
       .returns<{ recorrente_id: string }[]>(),
     // Itens ainda a comprar nas listas de compras (0012): só a contagem. Antes dela a consulta falha e o card some.
-    supabase
-      .from("itens_compra")
-      .select("id", { count: "exact", head: true })
-      .eq("household_id", ctx.householdId)
-      .is("comprado_em", null)
-      .is("arquivado_em", null),
+    ver("mercado")
+      ? supabase
+          .from("itens_compra")
+          .select("id", { count: "exact", head: true })
+          .eq("household_id", ctx.householdId)
+          .is("comprado_em", null)
+          .is("arquivado_em", null)
+      : semConsulta,
     // Cuidados dos pets (0029) atrasados ou para os próximos 7 dias: só a contagem. Antes dela o card some.
-    supabase
-      .from("pet_cuidados")
-      .select("id", { count: "exact", head: true })
-      .eq("household_id", ctx.householdId)
-      .lte("proximo_em", em7Dias),
-    // Total de pets cadastrados (0029): permite exibir o cartão de Pets mesmo sem cuidado próximo ou antes de religar o módulo.
-    supabase
-      .from("pets")
-      .select("id", { count: "exact", head: true })
-      .eq("household_id", ctx.householdId),
+    ver("pets")
+      ? supabase
+          .from("pet_cuidados")
+          .select("id", { count: "exact", head: true })
+          .eq("household_id", ctx.householdId)
+          .lte("proximo_em", em7Dias)
+      : semConsulta,
+    // Total de pets cadastrados (0029): o cartão de Pets aparece mesmo sem cuidado próximo.
+    ver("pets")
+      ? supabase.from("pets").select("id", { count: "exact", head: true }).eq("household_id", ctx.householdId)
+      : semConsulta,
     // Receitas e despesas dos 6 meses que terminam no mês visto (o gráfico "Últimos 6 meses"). Em páginas, porque
     // seis meses podem passar do limite de 1000 linhas do banco. É um card auxiliar: qualquer falha o esconde.
     todasAsLinhas<{ data: string; valor: number; tipo: string }>((de, ate) =>
@@ -350,7 +362,6 @@ export default async function DashboardPage({
   const recentes = unwrap(resRecentes);
 
   // Módulo oculto pela pessoa (Mais → Escolher módulos): o card dele some do Início; os dados continuam.
-  const ver = (m: ModuloId) => ctx.modulos.includes(m);
   const tarefasSemana = ver("tarefas") ? unwrap(resTarefasSemana) : [];
   // Uma tabela auxiliar nunca derruba o Início: qualquer falha na leitura (ex.: antes da 0012) esconde o card.
   const itensAComprar = !ver("mercado") || resCompras.error ? 0 : (resCompras.count ?? 0);
@@ -381,9 +392,15 @@ export default async function DashboardPage({
   // O de débito automático entra já "Pago" e nunca passa pelos vencimentos (só "A Pagar"): vem do mês, à parte.
   // Uma consulta para os dois, só quando há fixo novo; se falhar, só o aviso some.
   const fixosNovosPagos = lista.filter((l) => l.status_pagamento === "Pago" && ehFixoNovo(l));
-  const historicoNovos =
-    (await historicoDosFixos(supabase, ctx.householdId, [...vencimentos.filter(ehFixoNovo), ...fixosNovosPagos])).data ??
-    [];
+  const contasAtivas = resContas.contas.filter((c) => !c.arquivada);
+  // Cheque especial (0028): conta corrente no vermelho vira aviso, com os dias sem juros que sobram no mês.
+  const noVermelho = contasAtivas.filter((c) => c.tipo === "corrente" && c.saldo < 0);
+  // As duas consultas que dependem do lote saem juntas, não uma depois da outra.
+  const [{ data: historicoDosNovos }, diasNoVermelho] = await Promise.all([
+    historicoDosFixos(supabase, ctx.householdId, [...vencimentos.filter(ehFixoNovo), ...fixosNovosPagos]),
+    diasNoVermelhoPorConta(supabase, ctx.householdId, noVermelho, hoje),
+  ]);
+  const historicoNovos = historicoDosNovos ?? [];
   const pagosAConferir = fixosNovosPagos.filter((l) => pedeConferencia(l, historicoNovos));
   // Fixos ativos que são do usuário (o individual do parceiro nem deveria chegar aqui; é a segunda trava).
   const fixosAtivos = unwrap(resRecorrentes).filter((r) => fixoEhDoUsuario(r, ctx.memberId));
@@ -456,9 +473,10 @@ export default async function DashboardPage({
           />
           {fixoNovo && (
             <ActionButton
-              label="Desfazer"
+              label="Pular este mês"
+              ariaLabel={`Pular ${l.descricao} neste mês`}
               confirmMsg={`Não vou pagar “${l.descricao}” neste mês? Ele sai da lista e volta no mês que vem.`}
-              okMsg="Fixo desfeito neste mês."
+              okMsg="Fixo pulado neste mês."
               action={desfazerFixoDoMes.bind(null, l.id)}
             />
           )}
@@ -502,10 +520,6 @@ export default async function DashboardPage({
       categoriaPorId.get(l.categoria_id)?.nome,
       l.projeto_id ? projetoPorId.get(l.projeto_id)?.nome : undefined,
     ].filter(Boolean);
-  const contasAtivas = resContas.contas.filter((c) => !c.arquivada);
-  // Cheque especial (0028): conta corrente no vermelho vira aviso, com os dias sem juros que sobram no mês.
-  const noVermelho = contasAtivas.filter((c) => c.tipo === "corrente" && c.saldo < 0);
-  const diasNoVermelho = await diasNoVermelhoPorConta(supabase, ctx.householdId, noVermelho, hoje);
   const avisosCheque = noVermelho.map((c) => ({
     conta: c,
     dias: diasNoVermelho.get(c.id),
@@ -791,7 +805,7 @@ export default async function DashboardPage({
                     )}
                   </div>
                 ))}
-                {fixasPendentes.length > 4 && <p className="list-meta">e mais {fixasPendentes.length - 4} fixa(s)</p>}
+                {fixasPendentes.length > 4 && <p className="list-meta">e mais {fixasPendentes.length - 4} {fixasPendentes.length - 4 === 1 ? "fixa" : "fixas"}</p>}
                 {autoAtivo && (
                   <p className="list-meta">
                     Entram sozinhas até 7 dias antes do vencimento (débito automático, no dia). Já passou do
@@ -804,7 +818,7 @@ export default async function DashboardPage({
                     <ActionButton
                       className="row-action-btn inicio-botao"
                       label={`Lançar ${fixasParaLancar.length === 1 ? "a 1 fixa" : `as ${fixasParaLancar.length} fixas`} de ${nomeMes}`}
-                      confirmMsg={`Lançar ${fixasParaLancar.length} conta(s) fixa(s), ${fmtBRL(fixasTotal)}, neste mês?`}
+                      confirmMsg={`Lançar ${fixasParaLancar.length} ${fixasParaLancar.length === 1 ? "conta fixa" : "contas fixas"}, ${fmtBRL(fixasTotal)}, neste mês?`}
                       okMsg="Fixas lançadas."
                       action={lancarTodosRecorrentes.bind(null, mes, ano)}
                     />

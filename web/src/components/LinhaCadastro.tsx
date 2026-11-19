@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Check, Pencil, Trash2 } from "lucide-react";
 import { ActionForm } from "@/components/ActionForm";
 import { ConfirmButton } from "@/components/ConfirmButton";
+import { chamarAction } from "@/lib/chamar-action";
 
 interface Props {
   nome: string;
@@ -77,7 +78,7 @@ export function LinhaCadastro({ nome, detalhe, renomear, excluir, protegida }: P
             message={`Excluir “${nome}”?`}
             onConfirm={() =>
               startTransition(async () => {
-                const resultado = await excluir();
+                const resultado = await chamarAction(excluir);
                 setErro(resultado.error);
               })
             }

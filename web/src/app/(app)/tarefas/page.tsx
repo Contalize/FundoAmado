@@ -209,7 +209,7 @@ export default async function TarefasPage() {
         </div>
       )}
 
-      <details className="card">
+      <details className="card" open={totalTarefas === 0}>
         <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Nova tarefa</summary>
         <ActionForm action={criarTarefa} resetOnSuccess style={{ marginTop: 14 }}>
           <TarefaCampos
