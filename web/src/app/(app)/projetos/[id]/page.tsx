@@ -670,7 +670,7 @@ export default async function ProjetoPage({
             ))
           )}
 
-          <details className="card">
+          <details className="card" open={etapas.length === 0}>
             <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Nova etapa</summary>
             <ActionForm action={criarEtapa.bind(null, id)} resetOnSuccess style={{ marginTop: 14 }}>
               <div className="form-group">
@@ -805,7 +805,7 @@ export default async function ProjetoPage({
             })
           )}
 
-          <details className="card">
+          <details className="card" open={fornecedores.length === 0}>
             <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Nova cotação</summary>
             <ActionForm action={criarFornecedor.bind(null, id)} resetOnSuccess style={{ marginTop: 14 }}>
               <div className="form-group">

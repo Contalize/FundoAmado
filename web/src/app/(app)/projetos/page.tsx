@@ -157,7 +157,7 @@ export default async function ProjetosPage() {
         </>
       )}
 
-      <details className="card">
+      <details className="card" open={lista.length === 0}>
         <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Novo projeto</summary>
         <FormNovoProjeto familia={ctx.householdName} />
       </details>
