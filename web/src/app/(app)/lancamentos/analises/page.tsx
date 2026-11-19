@@ -211,8 +211,8 @@ export default async function AnalisesPage({
                 {r.variacaoDespesaPct > 0 ? <TrendingUp size={16} aria-hidden /> : <TrendingDown size={16} aria-hidden />}
                 {Math.abs(Math.round(r.variacaoDespesaPct))}%{" "}
                 {r.variacaoDespesaPct > 0 ? "a mais" : "a menos"} que em {nomeMesAnterior}
-                {r.comparavel.ateDia ? ` no mesmo período (até o dia ${r.comparavel.ateDia})` : ""} (
-                {fmtBRL(r.comparavel.anterior)})
+                {r.comparavel.ateDia ? ` no mesmo período (até o dia ${r.comparavel.ateDia})` : ""}:{" "}
+                {fmtBRL(r.comparavel.atual)} contra {fmtBRL(r.comparavel.anterior)}
               </div>
             )}
             {r.atual.receita > 0 && (
