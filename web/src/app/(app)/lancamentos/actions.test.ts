@@ -302,6 +302,9 @@ describe("criarLancamento e editarLancamento: quem pagou", () => {
     const rProj = await editarLancamento(ID, undefined, { error: null }, form({ projetoId: "nao-e-uuid" }));
     expect(rProj.error).toBe("Projeto inválido.");
     expect(estado.gravados).toEqual([]);
+    // Criar também confere (antes ia ao banco e o erro de sintaxe virava mensagem genérica).
+    expect((await criarLancamento({ error: null }, form({ projetoId: "nao-e-uuid" }))).error).toBe("Projeto inválido.");
+    expect(estado.gravados).toEqual([]);
 
     const CARTAO = "44444444-4444-4444-8444-444444444444";
     const CONTA = "55555555-5555-4555-8555-555555555555";

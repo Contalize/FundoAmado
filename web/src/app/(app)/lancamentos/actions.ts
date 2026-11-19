@@ -131,6 +131,7 @@ export async function criarLancamento(
     });
     if (!pagador.ok) return falha(pagador.erro);
     const projetoId = opcional(formData, "projetoId");
+    if (projetoId && !ehUuid(projetoId)) return falha("Projeto inválido.");
     const contaId = opcional(formData, "contaId");
     if (contaId && !ehUuid(contaId)) return falha("Conta inválida.");
 
