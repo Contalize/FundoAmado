@@ -28,7 +28,7 @@ export interface ItemDespensa {
 export function PainelDespensa({ listaId, itens }: { listaId: string; itens: ItemDespensa[] }) {
   const [pending, startTransition] = useTransition();
   const [repostosIds, setRepostosIds] = useState<string[]>([]);
-  const touchX = useRef<number | null>(null);
+  const toqueInicio = useRef<{ x: number; y: number } | null>(null);
   const alertas = itens.filter((i) => i.min_quantity > 0 && i.quantity <= i.min_quantity && !repostosIds.includes(i.id));
 
   function acabouRepor(item: ItemDespensa) {
@@ -126,14 +126,17 @@ export function PainelDespensa({ listaId, itens }: { listaId: string; itens: Ite
                 className="compra-item"
                 style={{ padding: "8px 0", gap: 8 }}
                 onTouchStart={(e) => {
-                  touchX.current = e.touches[0]?.clientX ?? null;
+                  const t = e.touches[0];
+                  toqueInicio.current = t ? { x: t.clientX, y: t.clientY } : null;
                 }}
                 onTouchEnd={(e) => {
-                  const fimX = e.changedTouches[0]?.clientX ?? null;
-                  if (touchX.current !== null && fimX !== null && fimX - touchX.current > 65) {
+                  const inicio = toqueInicio.current;
+                  const fim = e.changedTouches[0];
+                  // Só o arrasto para a direita e quase na horizontal: rolar a lista na diagonal não zera o estoque.
+                  if (inicio && fim && fim.clientX - inicio.x > 65 && Math.abs(fim.clientY - inicio.y) < 30) {
                     acabouRepor(i);
                   }
-                  touchX.current = null;
+                  toqueInicio.current = null;
                 }}
               >
                 <span style={{ flex: 1, fontSize: 14, fontWeight: 600 }}>
