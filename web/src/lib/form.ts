@@ -19,6 +19,9 @@ export function numeroBR(bruto: string): number {
 
 export const numero = (formData: FormData, campo: string): number => numeroBR(String(formData.get(campo) ?? "").trim());
 
+// O mesmo parser para texto já lido (campos do cliente: sinal da cotação, renda do Regime, simuladores, o "+").
+export const moedaParaNumero = (formatado: string): number => numeroBR(formatado.trim());
+
 // Máscara automática de moeda da direita para a esquerda (estilo app de banco): "4590" → "45,90".
 export function formatarMoedaInput(digitosOuTexto: string): string {
   const digitos = digitosOuTexto.replace(/\D/g, "");

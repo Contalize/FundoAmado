@@ -104,6 +104,7 @@ describe("registrarAcerto", () => {
 
   it.each([
     ["1.500,00", 1500],
+    ["1.250,90", 1250.9],
     ["1.500", 1500],
     ["R$ 25.000", 25000],
   ])("valor com milhar no padrão brasileiro: %s vira %d (NAV-01)", async (valor, esperado) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ehUuid, numero, numeroBR, opcional, porcentagem, texto } from "./form";
+import { ehUuid, moedaParaNumero, numero, numeroBR, opcional, porcentagem, texto } from "./form";
 
 function formDataCom(campos: Record<string, string>): FormData {
   const fd = new FormData();
@@ -48,6 +48,12 @@ describe("numero", () => {
     ["-50", -50],
   ])("número escrito em português: %s → %d", (valor, esperado) => {
     expect(numero(formDataCom({ valor }), "valor")).toBe(esperado);
+  });
+
+  it("moedaParaNumero (cliente) usa a mesma regra", () => {
+    expect(moedaParaNumero("5.000")).toBe(5000);
+    expect(moedaParaNumero(" R$ 1.250,90 ")).toBe(1250.9);
+    expect(moedaParaNumero("")).toBe(0);
   });
 
   it("o que não é número vira NaN (quem chama recusa)", () => {
