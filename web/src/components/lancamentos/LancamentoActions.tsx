@@ -13,7 +13,6 @@ import {
 import { chamarAction } from "@/lib/chamar-action";
 import { avisarExclusao } from "@/lib/exclusao-cliente";
 import { avisarPagamento } from "@/lib/pagamento-cliente";
-import { descartarEnvio, enviarComprovante } from "@/lib/comprovante-cliente";
 
 interface Props {
   id: string;
@@ -74,6 +73,8 @@ export function LancamentoActions({ id, statusPagamento, receita, householdId, t
   function aoEscolher(arquivo: File | undefined) {
     if (!arquivo) return;
     startTransition(async () => {
+      // O envio usa o supabase-js inteiro (Storage): só baixa quando alguém anexa, não com o Extrato.
+      const { descartarEnvio, enviarComprovante } = await import("@/lib/comprovante-cliente");
       const envio = await enviarComprovante(arquivo, householdId, id);
       if ("erro" in envio) {
         setErro(envio.erro);
