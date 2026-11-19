@@ -249,7 +249,11 @@ describe("Motor de Stress — 3 Baldes (Fixos / Futuro / Flex)", () => {
 });
 
 describe("Motor de Stress — Resiliência de Entradas e Proteção contra ReDoS", () => {
-  it("Stress: parser de texto livre suporta strings caóticas sem estourar tempo (< 10ms)", () => {
+  const formas = [{ id: "f1", nome: "Pix" }, { id: "f2", nome: "Débito" }];
+  const categorias = [{ id: "c1", nome: "Alimentação", nivel1: "Despesa Variável" }];
+  const interpretar = (p: string) => interpretarTextoLivre(p, { formas, categorias, porDescricao: {}, tipo: "Despesa" });
+
+  it("Stress: parser de texto livre aceita strings caóticas sem lançar erro", () => {
     const payloads = [
       "222.333.444,55 mercado pix",
       "R$ 0,01 bala",
@@ -263,22 +267,25 @@ describe("Motor de Stress — Resiliência de Entradas e Proteção contra ReDoS
       ",,,... 12,00 ...,,,",
     ];
 
-    const formas = [{ id: "f1", nome: "Pix" }, { id: "f2", nome: "Débito" }];
-    const categorias = [{ id: "c1", nome: "Alimentação", nivel1: "Despesa Variável" }];
+    for (const p of payloads) expect(typeof interpretar(p).descricao).toBe("string");
+  });
 
-    for (const p of payloads) {
-      const inicio = performance.now();
-      const res = interpretarTextoLivre(p, {
-        formas,
-        categorias,
-        porDescricao: {},
-        tipo: "Despesa",
-      });
-      const duracao = performance.now() - inicio;
+  // Defesa contra ReDoS. Um regex com retrocesso exponencial (ou quadrático) leva segundos com 20 mil caracteres; o
+  // limite de 1 s, somando todas as entradas, é folgado o bastante para não falhar numa máquina lenta.
+  it("Stress: parser de texto livre interpreta entradas patológicas de 20 mil caracteres em menos de 1 s no total", () => {
+    const patologicas = [
+      "1" + ".234".repeat(5000) + ",5x", // milhar sem fim
+      "9".repeat(20000),
+      "1,1 ".repeat(5000), // milhares de candidatos a valor
+      "R$ ".repeat(6000) + "x",
+      ".;".repeat(10000) + "a", // pontuação que o corte das pontas varre
+      " ".repeat(20000) + "café 45,90",
+      "pix ".repeat(5000),
+    ];
 
-      expect(duracao).toBeLessThan(25); // Defesa contra ReDoS (< 25ms)
-      expect(typeof res.descricao).toBe("string");
-    }
+    const inicio = performance.now();
+    for (const p of patologicas) expect(typeof interpretar(p).descricao).toBe("string");
+    expect(performance.now() - inicio).toBeLessThan(1000);
   });
 
   it("Stress: parser da lista de compras extrai quantidade, unidade e preço em formatos caóticos", () => {

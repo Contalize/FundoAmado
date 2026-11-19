@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { anoDaUrl, extratoDoMes, hojeSP, mesDaUrl, periodoAtual, rangeDoMes, somarDias } from "./periodo";
 
 describe("rangeDoMes", () => {
@@ -15,16 +15,31 @@ describe("rangeDoMes", () => {
   });
 });
 
-describe("hojeSP", () => {
-  it("formato YYYY-MM-DD", () => {
-    expect(hojeSP()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+// Relógio fixo: o servidor roda em UTC, e das 21h à meia-noite em Brasília (UTC-3) o UTC já está no dia seguinte.
+describe("hojeSP e periodoAtual", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
   });
-});
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
-describe("periodoAtual", () => {
-  it("mes/ano batem com hojeSP", () => {
-    const [anoEsperado, mesEsperado] = hojeSP().split("-").map(Number);
-    expect(periodoAtual()).toEqual({ mes: mesEsperado, ano: anoEsperado });
+  it("23h30 de 30/11 em Brasília (já 01/12 em UTC) ainda é novembro", () => {
+    vi.setSystemTime(new Date("2026-12-01T02:30:00Z"));
+    expect(hojeSP()).toBe("2026-11-30");
+    expect(periodoAtual()).toEqual({ mes: 11, ano: 2026 });
+  });
+
+  it("23h59 de 31/12 em Brasília (já 01/01 em UTC) ainda é o ano velho", () => {
+    vi.setSystemTime(new Date("2027-01-01T02:59:00Z"));
+    expect(hojeSP()).toBe("2026-12-31");
+    expect(periodoAtual()).toEqual({ mes: 12, ano: 2026 });
+  });
+
+  it("meia-noite em Brasília já é o dia seguinte", () => {
+    vi.setSystemTime(new Date("2027-01-01T03:00:00Z"));
+    expect(hojeSP()).toBe("2027-01-01");
+    expect(periodoAtual()).toEqual({ mes: 1, ano: 2027 });
   });
 });
 
