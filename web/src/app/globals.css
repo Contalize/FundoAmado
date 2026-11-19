@@ -2455,45 +2455,25 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
 .card.lista {
   overflow: visible;
 }
-.menu-mais {
-  position: relative;
-}
-.menu-mais > summary {
-  list-style: none;
-  cursor: pointer;
-}
-.menu-mais > summary::-webkit-details-marker {
-  display: none;
-}
+/* Popover (camada de cima): a posição (embaixo do ⋯, ou em cima se não couber antes da barra) vem do
+   LancamentoActions ao abrir. Fechado, o popover some sozinho; o display só vale aberto. */
 .menu-mais-painel {
-  display: flex;
+  position: fixed;
+  inset: auto;
+  margin: 0;
   flex-direction: column;
   gap: 4px;
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 40;
   min-width: 230px;
+  max-width: calc(100vw - 16px);
   padding: 6px;
   border: 1px solid var(--card-bd);
   border-radius: var(--radius-sm);
   background: #fff;
+  color: var(--ink);
   box-shadow: 0 12px 32px rgba(34, 33, 31, 0.22);
 }
-/* Celular: as ações ficam à esquerda da linha, então o painel ancorado à direita do ⋯ sairia da tela (~100px nas
-   linhas pagas). Ancora na linha de ações inteira e ocupa a largura dela. */
-@media (max-width: 1023px) {
-  .row-actions {
-    position: relative;
-  }
-  .row-actions > .menu-mais {
-    position: static;
-  }
-  .row-actions > .menu-mais > .menu-mais-painel {
-    left: 0;
-    right: auto;
-    max-width: 100%;
-  }
+.menu-mais-painel:popover-open {
+  display: flex;
 }
 .menu-item {
   display: flex;

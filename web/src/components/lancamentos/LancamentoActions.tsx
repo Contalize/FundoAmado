@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, useTransition } from "react";
+import { useId, useRef, useState, useTransition, type ToggleEvent } from "react";
 import { Check, Copy, FileText, MoreHorizontal, Paperclip, Pencil, Trash2, X } from "lucide-react";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { excluirLancamento, marcarComoPago } from "@/app/(app)/lancamentos/actions";
@@ -33,12 +33,26 @@ export function LancamentoActions({ id, statusPagamento, receita, householdId, t
   const [isPending, startTransition] = useTransition();
   const [erro, setErro] = useState<string | null>(null);
   const [linkPronto, setLinkPronto] = useState<string | null>(null);
-  const menuRef = useRef<HTMLDetailsElement>(null);
+  const menuId = useId();
+  const menuRef = useRef<HTMLDivElement>(null);
+  const botaoMenuRef = useRef<HTMLButtonElement>(null);
   const arquivoRef = useRef<HTMLInputElement>(null);
 
-  const fecharMenu = () => {
-    if (menuRef.current) menuRef.current.open = false;
-  };
+  const fecharMenu = () => menuRef.current?.hidePopover();
+
+  // O menu é um popover (camada de cima: não fica atrás da barra inferior, fecha ao tocar fora e com Esc, e abrir
+  // outro fecha este). Abre embaixo do botão; sem espaço até a barra inferior, abre para cima.
+  function posicionarMenu(ev: ToggleEvent<HTMLDivElement>) {
+    if (ev.newState !== "open" || !botaoMenuRef.current) return;
+    const botao = botaoMenuRef.current.getBoundingClientRect();
+    const barra = document.querySelector(".tab-bar")?.getBoundingClientRect();
+    const limite = barra && barra.top > window.innerHeight / 2 ? barra.top : window.innerHeight;
+    const painel = ev.currentTarget.style;
+    const abreParaCima = limite - botao.bottom < 240 && botao.top > limite - botao.bottom;
+    painel.top = abreParaCima ? "auto" : `${botao.bottom + 6}px`;
+    painel.bottom = abreParaCima ? `${window.innerHeight - botao.top + 6}px` : "auto";
+    painel.left = `${Math.max(8, Math.min(botao.right - 230, window.innerWidth - 238))}px`;
+  }
 
   function handleMarcarPago() {
     setErro(null);
@@ -118,54 +132,59 @@ export function LancamentoActions({ id, statusPagamento, receita, householdId, t
         </button>
       )}
 
-      <details className="menu-mais" ref={menuRef}>
-        <summary className="row-action-btn" aria-label="Mais ações" title="Mais ações">
-          <MoreHorizontal size={16} aria-hidden />
-        </summary>
-        <div className="menu-mais-painel">
-          <Link href={`/lancamentos/novo?copiar=${id}`} className="menu-item">
-            <Copy size={16} aria-hidden /> Repetir lançamento
-          </Link>
-          {temAnexo ? (
-            <>
-              <button type="button" className="menu-item" onClick={ver} disabled={isPending}>
-                <FileText size={16} aria-hidden /> Ver comprovante
-              </button>
-              <button type="button" className="menu-item" onClick={escolherArquivo} disabled={isPending}>
-                <Paperclip size={16} aria-hidden /> Trocar comprovante
-              </button>
-              <ConfirmButton
-                message="Remover o comprovante deste lançamento?"
-                onConfirm={remover}
-                className="menu-item"
-                disabled={isPending}
-              >
-                <X size={16} aria-hidden /> Remover comprovante
-              </ConfirmButton>
-            </>
-          ) : (
-            <button type="button" className="menu-item" onClick={escolherArquivo} disabled={isPending}>
-              <Paperclip size={16} aria-hidden /> Anexar comprovante
+      <button
+        ref={botaoMenuRef}
+        type="button"
+        className="row-action-btn"
+        popoverTarget={menuId}
+        aria-label="Mais ações"
+        title="Mais ações"
+      >
+        <MoreHorizontal size={16} aria-hidden />
+      </button>
+      <div id={menuId} ref={menuRef} popover="auto" className="menu-mais-painel" onBeforeToggle={posicionarMenu}>
+        <Link href={`/lancamentos/novo?copiar=${id}`} className="menu-item">
+          <Copy size={16} aria-hidden /> Repetir lançamento
+        </Link>
+        {temAnexo ? (
+          <>
+            <button type="button" className="menu-item" onClick={ver} disabled={isPending}>
+              <FileText size={16} aria-hidden /> Ver comprovante
             </button>
-          )}
-          <ConfirmButton
-            message={`Excluir "${descricao}", ${valor}, de ${data}?`}
-            onConfirm={() =>
-              startTransition(async () => {
-                const resultado = await chamarAction(() => excluirLancamento(id));
-                setErro(resultado.error);
-                if (!resultado.error && "auditoriaId" in resultado && resultado.auditoriaId) {
-                  avisarExclusao(resultado.auditoriaId, temAnexo);
-                }
-              })
-            }
-            className="menu-item excluir"
-            disabled={isPending}
-          >
-            <Trash2 size={16} aria-hidden /> Excluir lançamento
-          </ConfirmButton>
-        </div>
-      </details>
+            <button type="button" className="menu-item" onClick={escolherArquivo} disabled={isPending}>
+              <Paperclip size={16} aria-hidden /> Trocar comprovante
+            </button>
+            <ConfirmButton
+              message="Remover o comprovante deste lançamento?"
+              onConfirm={remover}
+              className="menu-item"
+              disabled={isPending}
+            >
+              <X size={16} aria-hidden /> Remover comprovante
+            </ConfirmButton>
+          </>
+        ) : (
+          <button type="button" className="menu-item" onClick={escolherArquivo} disabled={isPending}>
+            <Paperclip size={16} aria-hidden /> Anexar comprovante
+          </button>
+        )}
+        <ConfirmButton
+          message={`Excluir "${descricao}", ${valor}, de ${data}?`}
+          onConfirm={() =>
+            startTransition(async () => {
+              const resultado = await chamarAction(() => excluirLancamento(id));
+              setErro(resultado.error);
+              if (!resultado.error && "auditoriaId" in resultado && resultado.auditoriaId) {
+                avisarExclusao(resultado.auditoriaId, temAnexo);
+              }
+            })
+          }
+          className="menu-item excluir"
+          disabled={isPending}
+        >
+          <Trash2 size={16} aria-hidden /> Excluir lançamento
+        </ConfirmButton>
+      </div>
 
       {/* Foto ou PDF: no celular o sistema oferece câmera, galeria ou arquivos. */}
       <input
