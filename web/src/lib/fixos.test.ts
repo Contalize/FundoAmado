@@ -11,6 +11,7 @@ import {
   valorDoProximo,
   valoresAnteriores,
   vencimentoDoFixo,
+  vencimentoNaJanela,
 } from "./fixos";
 
 describe("vencimentoDoFixo", () => {
@@ -122,22 +123,67 @@ describe("escolherFixosParaLancar", () => {
     f("h", 15, "Boleto", "member", "m1"), // individual do usuário
   ];
 
+  const nenhum = () => new Set<string>();
+
   it("exclui lançados, pulados, fora da janela e individual de outra pessoa", () => {
     const r = escolherFixosParaLancar({
       fixos,
-      jaLancados: new Set(["a"]),
-      pulados: new Set(["b"]),
+      jaLancados: () => new Set(["a"]),
+      pulados: () => new Set(["b"]),
       hoje: "2026-10-13",
       memberId: "m1",
     });
     // c: janela aberta · d: cedo · e: débito automático já vencido · f: venceu ontem · g: de outra pessoa · h: do usuário
-    expect(r.map((x) => x.id)).toEqual(["c", "e", "h"]);
+    expect(r.map((x) => x.fixo.id)).toEqual(["c", "e", "h"]);
+    expect(r.map((x) => x.vencimento)).toEqual(["2026-10-15", "2026-10-10", "2026-10-15"]);
   });
 
   it("nada a fazer sem fixos", () => {
-    expect(
-      escolherFixosParaLancar({ fixos: [], jaLancados: new Set(), pulados: new Set(), hoje: "2026-10-13", memberId: "m1" }),
-    ).toEqual([]);
+    expect(escolherFixosParaLancar({ fixos: [], jaLancados: nenhum, pulados: nenhum, hoje: "2026-10-13", memberId: "m1" })).toEqual(
+      [],
+    );
+  });
+
+  // LOG-04: a janela de 7 dias atravessa a virada do mês; antes só o vencimento do mês corrente era olhado.
+  const lanca = (dia: number, hoje: string) =>
+    escolherFixosParaLancar({ fixos: [f("x", dia, "Boleto")], jaLancados: nenhum, pulados: nenhum, hoje, memberId: "m1" });
+
+  it("fixo do dia 1 entra no fim do mês anterior, já com o vencimento do mês seguinte", () => {
+    expect(lanca(1, "2026-10-24")).toEqual([]);
+    expect(lanca(1, "2026-10-25")).toEqual([{ fixo: expect.objectContaining({ id: "x" }), vencimento: "2026-11-01" }]);
+    expect(lanca(1, "2026-11-25").map((x) => x.vencimento)).toEqual(["2026-12-01"]);
+    expect(lanca(1, "2026-12-01").map((x) => x.vencimento)).toEqual(["2026-12-01"]);
+  });
+
+  it("fixo do dia 3 entra em 27/11 (vencimento 03/12), e não antes de 26/11", () => {
+    expect(lanca(3, "2026-11-25")).toEqual([]);
+    expect(lanca(3, "2026-11-27").map((x) => x.vencimento)).toEqual(["2026-12-03"]);
+    expect(lanca(3, "2026-12-03").map((x) => x.vencimento)).toEqual(["2026-12-03"]);
+    expect(lanca(3, "2026-12-31").map((x) => x.vencimento)).toEqual(["2027-01-03"]);
+  });
+
+  it("cobertos e pulados valem para o mês do vencimento escolhido, não para o mês de hoje", () => {
+    const pedidos: string[] = [];
+    const r = escolherFixosParaLancar({
+      fixos: [f("x", 3, "Boleto"), f("y", 3, "Boleto")],
+      jaLancados: (m) => (pedidos.push(m), new Set(m === "2026-12" ? ["x"] : [])),
+      pulados: (m) => new Set(m === "2026-11" ? ["y"] : []),
+      hoje: "2026-11-27",
+      memberId: "m1",
+    });
+    expect(pedidos).toEqual(["2026-12", "2026-12"]);
+    expect(r.map((x) => x.fixo.id)).toEqual(["y"]);
+  });
+});
+
+describe("vencimentoNaJanela", () => {
+  it("o vencimento deste mês ou o do seguinte, nunca os dois", () => {
+    expect(vencimentoNaJanela(15, "Boleto", "2026-11-10")).toBe("2026-11-15");
+    expect(vencimentoNaJanela(2, "Boleto", "2026-11-26")).toBe("2026-12-02");
+    expect(vencimentoNaJanela(20, "Boleto", "2026-11-10")).toBeNull();
+    // débito automático: só depois do vencimento, então nunca o do mês seguinte
+    expect(vencimentoNaJanela(1, "Débito Automático", "2026-11-28")).toBe("2026-11-01");
+    expect(vencimentoNaJanela(31, "Boleto", "2027-02-25")).toBe("2027-02-28");
   });
 });
 

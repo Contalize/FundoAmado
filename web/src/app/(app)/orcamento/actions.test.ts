@@ -101,6 +101,7 @@ import {
   excluirProvisao,
   excluirRecorrente,
   guardarNaMeta,
+  lancarFixosEReceitasSozinhos,
   lancarFixosSozinhos,
   lancarTodosRecorrentes,
 } from "./actions";
@@ -131,11 +132,18 @@ const fixo = (
   ...extra,
 });
 
-const despesa = (recorrente_id: string | null, descricao: string, categoria_id: string, valor: number) => ({
+const despesa = (
+  recorrente_id: string | null,
+  descricao: string,
+  categoria_id: string,
+  valor: number,
+  data = "2026-10-05",
+) => ({
   recorrente_id,
   descricao,
   categoria_id,
   valor,
+  data,
 });
 
 beforeEach(() => {
@@ -172,6 +180,7 @@ describe("lancarFixosSozinhos", () => {
     estado.tabelas.recorrentes = {
       data: [fixo("a", 15, "Boleto"), fixo("b", 28, "Boleto"), fixo("c", 10, "Débito Automático"), fixo("d", 12, "Pix")],
     };
+    estado.updateDados = [[]]; // nenhum débito automático antigo esperando virar "Pago"
     const r = await lancarFixosSozinhos();
     expect(r).toEqual({ lancados: 2, ativo: true, erro: false });
     const porId = Object.fromEntries(estado.inserts.map((i) => [i.linha.recorrente_id as string, i.linha]));
@@ -182,7 +191,7 @@ describe("lancarFixosSozinhos", () => {
 
   it("respeita o que foi pulado e o que já foi lançado no mês", async () => {
     estado.tabelas.recorrentes = { data: [fixo("a", 15, "Boleto"), fixo("e", 16, "Boleto"), fixo("g", 17, "Boleto")] };
-    estado.tabelas.recorrentes_pulados = { data: [{ recorrente_id: "a" }] };
+    estado.tabelas.recorrentes_pulados = { data: [{ recorrente_id: "a", competencia: "2026-10-01" }] };
     estado.tabelas.lancamentos = { data: [despesa("e", "Fixo e", "cat-e", 116)] };
     const r = await lancarFixosSozinhos();
     expect(r.lancados).toBe(1);
@@ -266,10 +275,59 @@ describe("lancarFixosSozinhos", () => {
     expect(estado.inserts).toEqual([]);
   });
 
+  it("a janela atravessa o mês: em 27/10 entra o fixo do dia 2 de novembro, conferido contra novembro (LOG-04)", async () => {
+    vi.setSystemTime(new Date("2026-10-27T15:00:00Z"));
+    estado.tabelas.recorrentes = { data: [fixo("a", 2, "Boleto"), fixo("e", 3, "Boleto"), fixo("g", 3, "Boleto")] };
+    estado.tabelas.recorrentes_pulados = { data: [{ recorrente_id: "e", competencia: "2026-11-01" }] };
+    // "g" lançado à mão em outubro não cobre o de novembro; "Fixo a" lançado à mão em novembro cobre.
+    estado.tabelas.lancamentos = { data: [despesa(null, "Fixo g", "x", 1), despesa(null, "Fixo a", "x", 1, "2026-11-01")] };
+    const r = await lancarFixosSozinhos();
+    expect(estado.inserts.map((i) => [i.linha.recorrente_id, i.linha.data])).toEqual([["g", "2026-11-03"]]);
+    expect(r).toEqual({ lancados: 1, ativo: true, erro: false });
+  });
+
+  it("débito automático lançado antes do vencimento vira Pago quando vence (LOG-08)", async () => {
+    estado.tabelas.recorrentes = { data: [fixo("c", 20, "Débito Automático", { forma_pagamento_id: "f-deb" }), fixo("a", 25, "Boleto")] };
+    estado.updateDados = [[{ id: "l1" }]];
+    const r = await lancarFixosSozinhos();
+    expect(estado.updates).toEqual([{ tabela: "lancamentos", linha: { status_pagamento: "Pago" } }]);
+    expect(r).toEqual({ lancados: 1, ativo: true, erro: false });
+  });
+
   it("falha ao ler os fixos devolve erro, sem lançar nada", async () => {
     estado.tabelas.recorrentes = { data: null, error: { code: "57014", message: "timeout" } };
     expect(await lancarFixosSozinhos()).toEqual({ lancados: 0, ativo: true, erro: true });
     expect(estado.inserts).toEqual([]);
+  });
+});
+
+describe("lancarFixosEReceitasSozinhos (uma chamada só ao abrir o app)", () => {
+  it("soma o que entrou dos fixos e das receitas fixas; erro de uma não apaga o resultado da outra", async () => {
+    estado.tabelas.recorrentes = { data: [fixo("a", 15, "Boleto")] };
+    estado.tabelas.receitas_fixas = { data: null, error: { code: "57014", message: "timeout" } };
+    estado.updateDados = [[]];
+    expect(await lancarFixosEReceitasSozinhos()).toEqual({ lancados: 1, ativo: true, erro: true });
+  });
+});
+
+describe("criarRecorrente: janela já aberta (NAV-09)", () => {
+  it("o fixo novo entra na hora, sem esperar a rotina do dia seguinte", async () => {
+    estado.tabelas.categorias = { data: { id: "11111111-1111-4111-8111-111111111111" } };
+    estado.tabelas.formas_pagamento = { data: { id: "22222222-2222-4222-8222-222222222222" } };
+    estado.tabelas.recorrentes = { data: [fixo("novo", 15, "Boleto")] }; // o que a rotina lê depois do cadastro
+    estado.updateDados = [[]];
+    const fd = new FormData();
+    for (const [k, v] of Object.entries({
+      descricao: "Internet",
+      valor: "100",
+      dia: "15",
+      categoriaId: "11111111-1111-4111-8111-111111111111",
+      formaPagamentoId: "22222222-2222-4222-8222-222222222222",
+    }))
+      fd.set(k, v);
+    expect((await criarRecorrente(fd)).error).toBeNull();
+    expect(estado.inserts.map((i) => i.tabela)).toEqual(["recorrentes", "lancamentos"]);
+    expect(estado.inserts[1].linha).toMatchObject({ recorrente_id: "novo", data: "2026-10-15" });
   });
 });
 

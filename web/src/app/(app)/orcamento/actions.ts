@@ -13,13 +13,16 @@ import {
   fixosJaCobertos,
   valorDoProximo,
   valoresAnteriores,
+  vencimentoDoFixo,
   type LancamentoDeFixo,
 } from "@/lib/fixos";
 import { hojeSP, rangeDoMes } from "@/lib/periodo";
-import { dataNaFaixa, statusDaFixa } from "@/lib/lancamentos";
+import { somarMeses } from "@/lib/projecao";
+import { dataNaFaixa, ehDebitoAutomatico, statusDaFixa } from "@/lib/lancamentos";
 import { resolverPagador } from "@/lib/pagador";
 import type { Recorrente } from "@/lib/supabase/types";
 import { excluirLancamento } from "../lancamentos/actions";
+import { lancarReceitasFixasSozinhas } from "./receitas-fixas-actions";
 
 type RecorrenteComForma = Recorrente & { formas_pagamento: { nome: string } | null };
 
@@ -144,6 +147,9 @@ export async function criarRecorrente(formData: FormData): Promise<ActionResult>
       pago_por: pagador.valor ?? null,
     });
     if (error) return falha(msgErro(error, "Não foi possível criar o fixo."));
+    // A janela deste mês pode já ter começado, e o lançamento automático do dia já rodou: entra agora, não amanhã.
+    // Falhar aqui não desfaz o cadastro (a próxima abertura do app tenta de novo).
+    await lancarFixosSozinhos();
     revalidarPlanejamento();
     return OK;
   });
@@ -258,15 +264,8 @@ async function conferirReferenciasDoFixo(
 
 // `historico`: os últimos lançamentos dos fixos (historicoDosFixos). Fixo de valor que varia (água, luz) entra com o
 // valor do último mês; o resto, com o do cadastro (valorDoProximo).
-function linhaLancamento(
-  ctx: HouseholdContext,
-  rec: RecorrenteComForma,
-  mes: number,
-  ano: number,
-  historico: LancamentoDeFixo[],
-) {
-  const dia = Math.min(rec.dia_vencimento, new Date(ano, mes, 0).getDate());
-  const data = `${ano}-${String(mes).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
+// `data`: o vencimento do fixo no mês em que ele entra (vencimentoDoFixo).
+function linhaLancamento(ctx: HouseholdContext, rec: RecorrenteComForma, data: string, historico: LancamentoDeFixo[]) {
   return {
     household_id: ctx.householdId,
     data,
@@ -353,7 +352,7 @@ async function lancarNoMes(
       paraLancar.map((r) => ({ recorrente_id: r.id, data: inicio })),
     );
     if (erroHist) return falha(msgErro(erroHist, "Não foi possível ver os últimos valores dos fixos."));
-    const rows = paraLancar.map((r) => linhaLancamento(ctx, r, mes, ano, historico ?? []));
+    const rows = paraLancar.map((r) => linhaLancamento(ctx, r, vencimentoDoFixo(r.dia_vencimento, mes, ano), historico ?? []));
     // Um insert por fixo (em paralelo), não um insert só: 23505 = já existe lançamento desse recorrente nesta
     // data, que pode ser um individual do parceiro (o RLS esconde da consulta acima). Pula esse. Outro erro não
     // derruba o lote: os demais seguem.
@@ -381,7 +380,10 @@ export async function lancarTodosRecorrentes(mes: number, ano: number) {
 // Chamada pelo próprio app ao abrir (no máximo uma vez por dia por aparelho), nunca por formulário.
 // Idempotente: o índice (recorrente_id, data) impede duplicar, e 23505 de uma corrida entre dois
 // aparelhos é só "já existe". Só liga se existir a tabela de pulados (0011): sem ela o "Desfazer" não
-// teria como lembrar, e o fixo voltaria a ser lançado. A janela e as exclusões estão em src/lib/fixos.ts.
+// teria como lembrar, e o fixo voltaria a ser lançado. A janela e as exclusões estão em src/lib/fixos.ts; ela
+// atravessa a virada do mês, então olha este mês e o seguinte.
+// O débito automático lançado antes do vencimento (pelo "Lançar" manual) entrou "A Pagar": vencido, vira "Pago" aqui,
+// porque o banco debitou sozinho. Conta em `lancados` (a tela precisa atualizar).
 export async function lancarFixosSozinhos(): Promise<{ lancados: number; ativo: boolean; erro: boolean }> {
   const ctx = await getHouseholdContext();
   if (!ctx) return { lancados: 0, ativo: false, erro: false };
@@ -389,7 +391,9 @@ export async function lancarFixosSozinhos(): Promise<{ lancados: number; ativo: 
 
   const hoje = hojeSP();
   const [ano, mes] = hoje.split("-").map(Number);
-  const { inicio, fimExclusivo } = rangeDoMes(mes, ano);
+  const seguinte = somarMeses({ mes, ano }, 1);
+  const { inicio } = rangeDoMes(mes, ano);
+  const { inicio: inicioSeguinte, fimExclusivo } = rangeDoMes(seguinte.mes, seguinte.ano);
 
   const [resFixos, resPulados, resDoMes] = await Promise.all([
     supabase
@@ -400,28 +404,29 @@ export async function lancarFixosSozinhos(): Promise<{ lancados: number; ativo: 
       .returns<RecorrenteComForma[]>(),
     supabase
       .from("recorrentes_pulados")
-      .select("recorrente_id")
+      .select("recorrente_id, competencia")
       .eq("household_id", ctx.householdId)
-      .eq("competencia", inicio)
-      .returns<{ recorrente_id: string }[]>(),
-    // Todas as despesas do mês, não só as de fixos: o que foi lançado à mão também cobre o fixo.
+      .in("competencia", [inicio, inicioSeguinte])
+      .returns<{ recorrente_id: string; competencia: string }[]>(),
+    // Todas as despesas dos dois meses, não só as de fixos: o que foi lançado à mão também cobre o fixo.
     supabase
       .from("lancamentos")
-      .select("recorrente_id, descricao, categoria_id, valor")
+      .select("recorrente_id, descricao, categoria_id, valor, data")
       .eq("household_id", ctx.householdId)
       .eq("tipo", "Despesa")
       .gte("data", inicio)
       .lt("data", fimExclusivo)
-      .returns<{ recorrente_id: string | null; descricao: string; categoria_id: string; valor: number }[]>(),
+      .returns<{ recorrente_id: string | null; descricao: string; categoria_id: string; valor: number; data: string }[]>(),
   ]);
   if (ausenteNoBanco(resPulados.error)) return { lancados: 0, ativo: false, erro: false };
   if (resFixos.error || resPulados.error || resDoMes.error) return { lancados: 0, ativo: true, erro: true };
 
   const fixos = (resFixos.data ?? []).filter((f) => fixoEhDoUsuario(f, ctx.memberId));
+  const doMes = (m: string) => (resDoMes.data ?? []).filter((l) => l.data.startsWith(m));
   const paraLancar = escolherFixosParaLancar({
     fixos,
-    jaLancados: fixosJaCobertos(fixos, resDoMes.data ?? []),
-    pulados: new Set((resPulados.data ?? []).map((l) => l.recorrente_id)),
+    jaLancados: (m) => fixosJaCobertos(fixos, doMes(m)),
+    pulados: (m) => new Set((resPulados.data ?? []).filter((p) => p.competencia.startsWith(m)).map((p) => p.recorrente_id)),
     hoje,
     memberId: ctx.memberId,
   });
@@ -430,24 +435,50 @@ export async function lancarFixosSozinhos(): Promise<{ lancados: number; ativo: 
   const resHist = await historicoDosFixos(
     supabase,
     ctx.householdId,
-    paraLancar.map((f) => ({ recorrente_id: f.id, data: inicio })),
+    paraLancar.map(({ fixo, vencimento }) => ({ recorrente_id: fixo.id, data: `${vencimento.slice(0, 7)}-01` })),
   );
   if (resHist.error) return { lancados: 0, ativo: true, erro: true };
 
+  const debito = fixos.filter((f) => ehDebitoAutomatico(f.formas_pagamento?.nome));
   // Um fixo que falhe não pode travar os outros todo dia: segue o lote e devolve o erro no fim.
   let lancados = 0;
   let erro = false;
-  const resultados = await Promise.all(
-    paraLancar.map((fixo) =>
-      supabase.from("lancamentos").insert(linhaLancamento(ctx, fixo, mes, ano, resHist.data ?? [])),
+  const [resultados, resDebitados] = await Promise.all([
+    Promise.all(
+      paraLancar.map(({ fixo, vencimento }) =>
+        supabase.from("lancamentos").insert(linhaLancamento(ctx, fixo, vencimento, resHist.data ?? [])),
+      ),
     ),
-  );
+    debito.length
+      ? supabase
+          .from("lancamentos")
+          .update({ status_pagamento: "Pago" })
+          .eq("household_id", ctx.householdId)
+          .in("recorrente_id", debito.map((f) => f.id))
+          .in("forma_pagamento_id", [...new Set(debito.map((f) => f.forma_pagamento_id))])
+          .eq("status_pagamento", "A Pagar")
+          .is("cartao_id", null)
+          .lte("data_pagamento", hoje)
+          .select("id")
+      : null,
+  ]);
   for (const { error } of resultados) {
     if (!error) lancados += 1;
     else if (error.code !== "23505") erro = true;
   }
+  if (resDebitados?.error) erro = true;
+  lancados += resDebitados?.data?.length ?? 0;
   if (lancados > 0) revalidarPlanejamento();
   return { lancados, ativo: true, erro };
+}
+
+// Fixos de despesa e receitas fixas (salário) juntos, numa ida só ao servidor: a pessoa abre o app e tudo do mês já
+// está no lugar. Uma que falhe não descarta o resultado da outra: conta como erro.
+export async function lancarFixosEReceitasSozinhos(): Promise<{ lancados: number; ativo: boolean; erro: boolean }> {
+  const [despesas, receitas] = await Promise.allSettled([lancarFixosSozinhos(), lancarReceitasFixasSozinhas()]);
+  const d = despesas.status === "fulfilled" ? despesas.value : { lancados: 0, ativo: false, erro: true };
+  const r = receitas.status === "fulfilled" ? receitas.value : { lancados: 0, erro: true };
+  return { lancados: d.lancados + r.lancados, ativo: d.ativo, erro: d.erro || r.erro };
 }
 
 // "Não vou pagar este fixo neste mês" (botão do Início). Quem lembra o pulo é a própria exclusão
