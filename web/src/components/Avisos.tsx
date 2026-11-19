@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { EVENTO_AVISO, type Aviso } from "@/lib/avisos";
 
@@ -10,25 +10,39 @@ const DURACAO_MS = 7000;
 // texto muda. Um aviso novo substitui o anterior em vez de empilhar.
 export function Avisos() {
   const [aviso, setAviso] = useState<Aviso | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // O tempo para enquanto o dedo, o mouse ou o foco está no aviso (dá tempo de ler e de tocar no Desfazer) e
+  // recomeça do zero quando sai.
+  const parar = useCallback(() => clearTimeout(timer.current), []);
+  const contar = useCallback(() => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setAviso(null), DURACAO_MS);
+  }, []);
 
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const aoAvisar = (e: Event) => {
-      clearTimeout(timer);
       setAviso((e as CustomEvent<Aviso>).detail);
-      timer = setTimeout(() => setAviso(null), DURACAO_MS);
+      contar();
     };
     window.addEventListener(EVENTO_AVISO, aoAvisar);
     return () => {
       window.removeEventListener(EVENTO_AVISO, aoAvisar);
-      clearTimeout(timer);
+      parar();
     };
-  }, []);
+  }, [contar, parar]);
 
   return (
     <div className="aviso-area" role="alert">
       {aviso && (
-        <div className="aviso">
+        <div
+          className="aviso"
+          onPointerEnter={parar}
+          onPointerLeave={contar}
+          onFocus={parar}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget)) contar();
+          }}
+        >
           <span>{aviso.mensagem}</span>
           {aviso.acao && (
             <button
