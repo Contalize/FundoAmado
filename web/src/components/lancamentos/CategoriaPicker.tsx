@@ -4,6 +4,7 @@ import { useMemo, useRef, useState, useTransition } from "react";
 import { Plus, Search, X } from "lucide-react";
 import type { Categoria, TipoLancamento } from "@/lib/supabase/types";
 import { grupoDaNova, nomeCurto, porCategoria } from "@/lib/cadastros";
+import { normalizarDescricao } from "@/lib/lancamentos";
 import { criarCategoria } from "@/app/(app)/conta/cadastros-actions";
 import { chamarAction } from "@/lib/chamar-action";
 import { avisar } from "@/lib/avisos";
@@ -38,15 +39,19 @@ export function CategoriaPicker({ id, categorias, frequentes, selecionada, onSel
   }, [categorias, frequentes, selecionada]);
 
   const termo = busca.trim();
-  const grupos = useMemo(() => {
-    const t = termo.toLowerCase();
-    return porCategoria(
-      t ? categorias.filter((c) => c.nome.toLowerCase().includes(t) || c.nivel2.toLowerCase().includes(t)) : categorias,
-    );
-  }, [categorias, termo]);
+  // Sem acento e sem maiúscula: "farmacia" acha "Farmácia" e não oferece criar outra igual.
+  const t = normalizarDescricao(termo);
+  const grupos = useMemo(
+    () =>
+      porCategoria(
+        t
+          ? categorias.filter((c) => normalizarDescricao(c.nome).includes(t) || normalizarDescricao(c.nivel2).includes(t))
+          : categorias,
+      ),
+    [categorias, t],
+  );
   const maes = useMemo(() => porCategoria(categorias).map((g) => g.categoria), [categorias]);
-  const jaExiste =
-    !!termo && categorias.some((c) => [c.nome, nomeCurto(c.nome), c.nivel2].some((n) => n.toLowerCase() === termo.toLowerCase()));
+  const jaExiste = !!t && categorias.some((c) => [c.nome, nomeCurto(c.nome), c.nivel2].some((n) => normalizarDescricao(n) === t));
 
   function abrir() {
     setBusca("");
