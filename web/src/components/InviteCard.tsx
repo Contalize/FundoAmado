@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { UserPlus } from "lucide-react";
 import { gerarConvite } from "@/app/(app)/convite-actions";
 import { avisar } from "@/lib/avisos";
+import { chamarAction } from "@/lib/chamar-action";
 
 export function InviteCard() {
   const [code, setCode] = useState<string | null>(null);
@@ -13,9 +14,13 @@ export function InviteCard() {
   function handleGerar() {
     setError(null);
     startTransition(async () => {
-      const res = await gerarConvite();
+      // Sem conexão vira aviso em vez de derrubar a página.
+      const res = await chamarAction(async () => {
+        const r = await gerarConvite();
+        return { error: r.error ?? null, code: r.code };
+      });
       if (res.error) setError(res.error);
-      else setCode(res.code ?? null);
+      else setCode(("code" in res && res.code) || null);
     });
   }
 
