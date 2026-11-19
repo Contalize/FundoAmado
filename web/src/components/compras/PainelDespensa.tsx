@@ -144,6 +144,7 @@ export function PainelDespensa({ listaId, itens }: { listaId: string; itens: Ite
                   <span className="compra-qtd" style={{ color: baixo ? "var(--red)" : undefined }}>
                     {" "}
                     · {repostosIds.includes(i.id) ? "0" : i.quantity} {i.unit ?? "un"}
+                    {baixo && " · repor"}
                   </span>
                 </span>
                 <button

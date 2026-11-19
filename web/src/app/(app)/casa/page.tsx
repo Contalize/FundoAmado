@@ -177,6 +177,7 @@ export default async function NossaCasaPage() {
                     <div style={{ fontWeight: 600, fontSize: 15 }}>{r.title}</div>
                     <div className="list-meta" style={{ color: vencida ? "var(--red)" : undefined }}>
                       A cada {r.every_days}d · {resp} · Próxima: {fmtDataBR(r.next_due_on)}
+                      {r.next_due_on < hoje ? " · atrasada" : r.next_due_on === hoje ? " · hoje" : ""}
                     </div>
                   </div>
                   <ActionButton

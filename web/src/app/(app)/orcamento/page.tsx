@@ -253,6 +253,7 @@ async function AbaOrcamento({ ctx, mes, ano }: { ctx: HouseholdContext } & Perio
                 <span style={{ color: estourou ? "var(--red)" : "var(--ink-3)", fontWeight: 600 }}>
                   {fmtBRL(l.realizado)}
                   {l.orcado > 0 && ` de ${fmtBRL(l.orcado)}`}
+                  {estourou && " · estourou"}
                 </span>
               </div>
               {l.orcado > 0 && (
