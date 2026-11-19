@@ -267,7 +267,7 @@ describe("importarLancamentos", () => {
 
   it("sem sessão não mexe em nada", async () => {
     estado.ctx = null;
-    expect((await importarLancamentos(entrada([linha(1)]))).error).toBe("Sessão inválida.");
+    expect((await importarLancamentos(entrada([linha(1)]))).error).toBe("Sua sessão expirou. Entre de novo.");
     expect(estado.chamadas).toHaveLength(0);
   });
 });

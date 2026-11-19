@@ -329,7 +329,8 @@ export async function excluirLancamento(
   opcoes?: { soAPagar?: boolean },
 ): Promise<ActionResult & { auditoriaId?: number }> {
   const ctx = await getHouseholdContext();
-  if (!ctx || !ehUuid(id)) return falha("Sessão inválida.");
+  if (!ctx) return falha("Sua sessão expirou. Entre de novo.");
+  if (!ehUuid(id)) return falha("Lançamento inválido.");
   const supabase = await createClient();
 
   // Lê antes: lançamento que veio de um fixo precisa LEMBRAR o pulo do mês, senão o app o lança de novo na
@@ -405,7 +406,7 @@ export async function excluirLancamento(
 // apagado antes). Só o autor restaura: o banco exige que quem grava seja o autor (0017).
 export async function restaurarLancamento(auditoriaId: number): Promise<ActionResult> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return falha("Sessão inválida.");
+  if (!ctx) return falha("Sua sessão expirou. Entre de novo.");
   if (!Number.isSafeInteger(auditoriaId) || auditoriaId <= 0) return falha("Exclusão inválida.");
   const supabase = await createClient();
   const { data: registro, error: erroLeitura } = await supabase
@@ -499,7 +500,7 @@ async function gravarPagamento(supabase: Awaited<ReturnType<typeof createClient>
 // família E está "A Pagar": um id inventado no POST, ou já pago, simplesmente não faz nada.
 export async function marcarVariosComoPagos(ids: string[]): Promise<ActionResult & { anteriores?: PagamentoAnterior[] }> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return falha("Sessão inválida.");
+  if (!ctx) return falha("Sua sessão expirou. Entre de novo.");
   // Um POST forjado pode mandar qualquer coisa no lugar da lista. E acima do teto avisa, em vez de pagar uma parte
   // e dizer que deu certo.
   if (!Array.isArray(ids)) return falha("Lançamentos inválidos.");
@@ -525,7 +526,7 @@ export async function marcarVariosComoPagos(ids: string[]): Promise<ActionResult
 // cliente é conferido por lerAnteriores.
 export async function desfazerPagamentos(anteriores: PagamentoAnterior[]): Promise<ActionResult> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return falha("Sessão inválida.");
+  if (!ctx) return falha("Sua sessão expirou. Entre de novo.");
   const lista = lerAnteriores(anteriores, ctx.members.map((m) => m.id));
   if (!lista) return falha("Pagamentos inválidos.");
   const supabase = await createClient();
@@ -566,7 +567,7 @@ export async function desfazerPagamentos(anteriores: PagamentoAnterior[]): Promi
 
 export async function marcarComoPago(id: string): Promise<ActionResult & { anteriores?: PagamentoAnterior[] }> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return falha("Sessão inválida.");
+  if (!ctx) return falha("Sua sessão expirou. Entre de novo.");
   if (!ehUuid(id)) return falha("Lançamento inválido.");
   const supabase = await createClient();
   // Só o que está "A Pagar": um segundo toque (ou o parceiro) não regrava a data de um pagamento já feito.

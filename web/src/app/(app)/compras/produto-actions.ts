@@ -30,7 +30,7 @@ async function sugerirPeloOpenFoodFacts(ean: string): Promise<Produto | null> {
 // últimos preços pagos (os itens já comprados), o histórico do produto.
 export async function buscarProduto(codigo: string): Promise<BuscaProdutoResultado> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return { erro: "Sessão inválida." };
+  if (!ctx) return { erro: "Sua sessão expirou. Entre de novo." };
   const ean = normalizarEan(codigo);
   if (!ean) return { erro: "Código de barras inválido." };
 

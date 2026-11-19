@@ -116,7 +116,7 @@ describe("sem sessão", () => {
   it("nenhuma action mexe no banco", async () => {
     estado.ctx = null;
     const r = await adicionarItem(LISTA, form({ nome: "Leite" }));
-    expect(r.error).toBe("Sessão inválida.");
+    expect(r.error).toBe("Sua sessão expirou. Entre de novo.");
     expect(estado.chamadas).toHaveLength(0);
   });
 });
@@ -873,7 +873,7 @@ describe("processarCupomAutomatico", () => {
 
   it("sem sessão: nada no banco", async () => {
     estado.ctx = null;
-    expect((await processarCupomAutomatico(V1, LISTA)).error).toBe("Sessão inválida.");
+    expect((await processarCupomAutomatico(V1, LISTA)).error).toBe("Sua sessão expirou. Entre de novo.");
     expect(estado.chamadas).toHaveLength(0);
   });
 });

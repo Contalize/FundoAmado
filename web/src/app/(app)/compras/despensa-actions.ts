@@ -63,22 +63,24 @@ export async function reporDaDespensaParaLista(
   nome: string,
   quantidadePadrao: string,
 ): Promise<ActionResult & { itemCompraIds?: string[] }> {
-  const ctx = await (await import("@/lib/household")).getHouseholdContext();
-  if (!ctx || !ehUuid(pantryId) || !ehUuid(listaId)) return falha("Item inválido.");
-  const supabase = await (await import("@/lib/supabase/server")).createClient();
+  return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(pantryId) || !ehUuid(listaId) || typeof nome !== "string" || typeof quantidadePadrao !== "string") {
+      return falha("Item inválido.");
+    }
 
-  // A lista primeiro: se o item não entrar (lista invisível, apagada ou já com ele), a despensa não é zerada à toa.
-  const entrada = quantidadePadrao ? `${quantidadePadrao} ${nome}` : nome;
-  const r = await adicionarItemNatural(listaId, entrada);
-  if (!r.error) {
-    await supabase
-      .from("pantry_items")
-      .update({ quantity: 0, updated_at: new Date().toISOString() })
-      .eq("id", pantryId)
-      .eq("household_id", ctx.householdId);
-  }
-  revalidar();
-  return { error: r.error, itemCompraIds: r.ids };
+    // A lista primeiro: se o item não entrar (lista invisível, apagada ou já com ele), a despensa não é zerada à toa.
+    const entrada = quantidadePadrao ? `${quantidadePadrao} ${nome}` : nome;
+    const r = await adicionarItemNatural(listaId, entrada);
+    if (!r.error) {
+      await supabase
+        .from("pantry_items")
+        .update({ quantity: 0, updated_at: new Date().toISOString() })
+        .eq("id", pantryId)
+        .eq("household_id", ctx.householdId);
+    }
+    revalidar();
+    return { error: r.error, itemCompraIds: r.ids };
+  });
 }
 
 export async function excluirItemDespensa(id: string): Promise<ActionResult> {
@@ -99,30 +101,29 @@ export async function excluirItemDespensa(id: string): Promise<ActionResult> {
 export async function adicionarRapidoNaPrimeiraLista(
   formData: FormData,
 ): Promise<ActionResult & { ids?: string[]; nomes?: string[] }> {
-  const ctx = await (await import("@/lib/household")).getHouseholdContext();
-  if (!ctx) return falha("Sessão inválida.");
-  const supabase = await (await import("@/lib/supabase/server")).createClient();
+  return comContexto(async (ctx, supabase) => {
 
-  const { data: listas, error: erroBusca } = await supabase
-    .from("listas_compras")
-    .select("id")
-    .eq("household_id", ctx.householdId)
-    .is("compartilhada_com", null) // o atalho é sempre da família: uma lista só de algumas pessoas não recebe item escondido
-    .order("created_at")
-    .limit(1)
-    .returns<{ id: string }[]>();
-  if (erroBusca) return falha(msgErro(erroBusca, "Não foi possível acessar a lista de compras."));
-
-  let listaId = listas?.[0]?.id;
-  if (!listaId) {
-    const { data: criada, error: erroCriar } = await supabase
+    const { data: listas, error: erroBusca } = await supabase
       .from("listas_compras")
-      .insert({ household_id: ctx.householdId, nome: "Mercado", created_by: ctx.userId })
       .select("id")
-      .single<{ id: string }>();
-    if (erroCriar || !criada) return falha("Não foi possível criar a lista de compras.");
-    listaId = criada.id;
-  }
+      .eq("household_id", ctx.householdId)
+      .is("compartilhada_com", null) // o atalho é sempre da família: uma lista só de algumas pessoas não recebe item escondido
+      .order("created_at")
+      .limit(1)
+      .returns<{ id: string }[]>();
+    if (erroBusca) return falha(msgErro(erroBusca, "Não foi possível acessar a lista de compras."));
 
-  return adicionarItemNatural(listaId, texto(formData, "nome"), texto(formData, "ean") || undefined);
+    let listaId = listas?.[0]?.id;
+    if (!listaId) {
+      const { data: criada, error: erroCriar } = await supabase
+        .from("listas_compras")
+        .insert({ household_id: ctx.householdId, nome: "Mercado", created_by: ctx.userId })
+        .select("id")
+        .single<{ id: string }>();
+      if (erroCriar || !criada) return falha("Não foi possível criar a lista de compras.");
+      listaId = criada.id;
+    }
+
+    return adicionarItemNatural(listaId, texto(formData, "nome"), texto(formData, "ean") || undefined);
+  });
 }

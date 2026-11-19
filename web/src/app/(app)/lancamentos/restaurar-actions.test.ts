@@ -84,7 +84,7 @@ beforeEach(() => {
 describe("restaurarLancamento", () => {
   it("sem sessão: recusa e não consulta o banco", async () => {
     estado.ctx = null;
-    expect(await restaurarLancamento(1)).toEqual({ error: "Sessão inválida." });
+    expect(await restaurarLancamento(1)).toEqual({ error: "Sua sessão expirou. Entre de novo." });
     expect(estado.consultas).toEqual([]);
   });
 

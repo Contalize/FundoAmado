@@ -73,7 +73,8 @@ export async function removerComprovante(lancamentoId: string): Promise<ActionRe
 // Link que vale 2 minutos (o bucket é privado): feito na hora do toque, nunca guardado.
 export async function urlDoComprovante(lancamentoId: string): Promise<{ url: string | null; error: string | null }> {
   const ctx = await getHouseholdContext();
-  if (!ctx || !ehUuid(lancamentoId)) return { url: null, error: "Sessão inválida." };
+  if (!ctx) return { url: null, error: "Sua sessão expirou. Entre de novo." };
+  if (!ehUuid(lancamentoId)) return { url: null, error: "Lançamento inválido." };
   const supabase = await createClient();
   const { data: atual } = await supabase
     .from("lancamentos")

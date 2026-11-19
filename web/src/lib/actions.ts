@@ -9,7 +9,7 @@ export interface ActionResult {
 
 export const OK: ActionResult = { error: null };
 export const falha = (error: string): ActionResult => ({ error });
-export const SEM_SESSAO: ActionResult = falha("Sessão inválida.");
+export const SEM_SESSAO: ActionResult = falha("Sua sessão expirou. Entre de novo.");
 
 // Pega household + client uma vez só; devolve SEM_SESSAO se não tiver sessão/família.
 // `fn` roda com os dois já garantidos.

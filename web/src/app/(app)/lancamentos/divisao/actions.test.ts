@@ -80,9 +80,9 @@ beforeEach(() => {
 describe("sem sessão", () => {
   it("nenhuma action vai ao banco", async () => {
     estado.ctx = null;
-    expect((await registrarAcerto(acerto())).error).toBe("Sessão inválida.");
-    expect((await excluirAcerto(ACERTO)).error).toBe("Sessão inválida.");
-    expect((await salvarPartes(form({ [`parte_${A}`]: "50", [`parte_${B}`]: "50" }))).error).toBe("Sessão inválida.");
+    expect((await registrarAcerto(acerto())).error).toBe("Sua sessão expirou. Entre de novo.");
+    expect((await excluirAcerto(ACERTO)).error).toBe("Sua sessão expirou. Entre de novo.");
+    expect((await salvarPartes(form({ [`parte_${A}`]: "50", [`parte_${B}`]: "50" }))).error).toBe("Sua sessão expirou. Entre de novo.");
     expect(estado.chamadas).toHaveLength(0);
     expect(estado.rpcs).toHaveLength(0);
   });

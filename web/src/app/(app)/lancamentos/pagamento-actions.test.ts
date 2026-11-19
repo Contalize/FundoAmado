@@ -84,7 +84,7 @@ beforeEach(() => {
 describe("marcarComoPago", () => {
   it("sem sessão: recusa e não consulta o banco", async () => {
     estado.ctx = null;
-    expect(await marcarComoPago(ID)).toEqual({ error: "Sessão inválida." });
+    expect(await marcarComoPago(ID)).toEqual({ error: "Sua sessão expirou. Entre de novo." });
     expect(estado.consultas).toBe(0);
   });
 
@@ -152,7 +152,7 @@ describe("marcarComoPago", () => {
 describe("marcarVariosComoPagos", () => {
   it("sem sessão: recusa", async () => {
     estado.ctx = null;
-    expect(await marcarVariosComoPagos([ID])).toEqual({ error: "Sessão inválida." });
+    expect(await marcarVariosComoPagos([ID])).toEqual({ error: "Sua sessão expirou. Entre de novo." });
     expect(estado.consultas).toBe(0);
   });
 
@@ -216,7 +216,7 @@ describe("desfazerPagamentos", () => {
 
   it("sem sessão: recusa e não consulta o banco", async () => {
     estado.ctx = null;
-    expect(await desfazerPagamentos([anterior(ID)])).toEqual({ error: "Sessão inválida." });
+    expect(await desfazerPagamentos([anterior(ID)])).toEqual({ error: "Sua sessão expirou. Entre de novo." });
     expect(estado.consultas).toBe(0);
   });
 

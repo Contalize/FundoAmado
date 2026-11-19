@@ -8,7 +8,7 @@ import { ehUuid } from "@/lib/form";
 
 export async function gerarConvite(): Promise<{ code?: string; error?: string }> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return { error: "Sessão inválida." };
+  if (!ctx) return { error: "Sua sessão expirou. Entre de novo." };
 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("create_invite", {
@@ -23,7 +23,7 @@ export async function gerarConvite(): Promise<{ code?: string; error?: string }>
 // Também serve para remover convite expirado; a RPC só apaga convite não usado.
 export async function revogarConvite(inviteId: string): Promise<{ error: string | null }> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return { error: "Sessão inválida." };
+  if (!ctx) return { error: "Sua sessão expirou. Entre de novo." };
   if (!ehUuid(inviteId)) return { error: "Convite inválido." };
 
   const supabase = await createClient();

@@ -178,9 +178,9 @@ describe("excluirLancamento", () => {
 
   it("sem sessão ou id inválido", async () => {
     estado.ctx = null;
-    expect((await excluirLancamento(ID)).error).toMatch(/sessão/i);
+    expect((await excluirLancamento(ID)).error).toBe("Sua sessão expirou. Entre de novo.");
     estado.ctx = ctx;
-    expect((await excluirLancamento("nao-e-uuid")).error).toMatch(/sessão/i);
+    expect((await excluirLancamento("nao-e-uuid")).error).toBe("Lançamento inválido.");
   });
 });
 

@@ -112,9 +112,9 @@ beforeEach(() => {
 describe("sem sessão", () => {
   it("nenhuma action vai ao banco", async () => {
     estado.ctx = null;
-    expect((await concluirProjeto(PROJETO)).error).toBe("Sessão inválida.");
-    expect((await prorrogarPrazo(PROJETO, novaData("2099-12-31"))).error).toBe("Sessão inválida.");
-    expect((await excluirProjeto(PROJETO)).error).toBe("Sessão inválida.");
+    expect((await concluirProjeto(PROJETO)).error).toBe("Sua sessão expirou. Entre de novo.");
+    expect((await prorrogarPrazo(PROJETO, novaData("2099-12-31"))).error).toBe("Sua sessão expirou. Entre de novo.");
+    expect((await excluirProjeto(PROJETO)).error).toBe("Sua sessão expirou. Entre de novo.");
     expect(estado.chamadas).toHaveLength(0);
   });
 });
@@ -244,8 +244,8 @@ describe("escolherCotacao", () => {
 
   it("sem sessão nada vai ao banco", async () => {
     estado.ctx = null;
-    expect((await escolherCotacao(COTACAO, escolha())).error).toBe("Sessão inválida.");
-    expect((await desfazerEscolha(COTACAO)).error).toBe("Sessão inválida.");
+    expect((await escolherCotacao(COTACAO, escolha())).error).toBe("Sua sessão expirou. Entre de novo.");
+    expect((await desfazerEscolha(COTACAO)).error).toBe("Sua sessão expirou. Entre de novo.");
     expect(estado.chamadas).toHaveLength(0);
     expect(estado.rpcs).toHaveLength(0);
   });
@@ -402,9 +402,9 @@ describe("modelo de projeto (Fase 2)", () => {
 
   it("sem sessão nada vai ao banco", async () => {
     estado.ctx = null;
-    expect((await criarProjeto(novo())).error).toBe("Sessão inválida.");
-    expect((await aplicarModelo(PROJETO, form({ modelo: "casamento" }))).error).toBe("Sessão inválida.");
-    expect((await desfazerModelo(PROJETO)).error).toBe("Sessão inválida.");
+    expect((await criarProjeto(novo())).error).toBe("Sua sessão expirou. Entre de novo.");
+    expect((await aplicarModelo(PROJETO, form({ modelo: "casamento" }))).error).toBe("Sua sessão expirou. Entre de novo.");
+    expect((await desfazerModelo(PROJETO)).error).toBe("Sua sessão expirou. Entre de novo.");
     expect(estado.chamadas).toHaveLength(0);
     expect(estado.rpcs).toHaveLength(0);
   });
