@@ -45,21 +45,25 @@ export async function registrarComprovante(lancamentoId: string, caminho: string
 export async function removerComprovante(lancamentoId: string): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
     if (!ehUuid(lancamentoId)) return falha("Lançamento inválido.");
-    const { data: atual } = await supabase
+    const { data: atual, error: erroLeitura } = await supabase
       .from("lancamentos")
       .select("anexo_path")
       .eq("id", lancamentoId)
       .eq("household_id", ctx.householdId)
       .maybeSingle<{ anexo_path: string | null }>();
+    // Falha de leitura não é "não tinha comprovante".
+    if (erroLeitura) return falha(msgErro(erroLeitura, "Não foi possível remover o comprovante."));
     if (!atual?.anexo_path) return OK;
 
     // Primeiro solta o vínculo; se apagar o arquivo falhar, sobra um arquivo solto, nunca um link quebrado.
-    const { error } = await supabase
+    const { data: soltos, error } = await supabase
       .from("lancamentos")
       .update({ anexo_path: null })
       .eq("id", lancamentoId)
-      .eq("household_id", ctx.householdId);
+      .eq("household_id", ctx.householdId)
+      .select("id");
     if (error) return falha(msgErro(error, "Não foi possível remover o comprovante."));
+    if (!soltos?.length) return falha("Lançamento não encontrado. Recarregue a página.");
     await supabase.storage.from(BUCKET_COMPROVANTES).remove([atual.anexo_path]);
     revalidatePath("/lancamentos");
     return OK;

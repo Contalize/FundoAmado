@@ -26,6 +26,10 @@ import { lancarReceitasFixasSozinhas } from "./receitas-fixas-actions";
 
 type RecorrenteComForma = Recorrente & { formas_pagamento: { nome: string } | null };
 
+// Update/delete que não achou a linha (outra família, ou já apagada por outra pessoa) não é "salvo".
+const FIXO_SUMIU = "Fixo não encontrado. Recarregue a página.";
+const PROVISAO_SUMIU = "Provisão não encontrada. Recarregue a página.";
+
 function revalidarPlanejamento() {
   revalidatePath("/orcamento");
   revalidatePath("/dashboard");
@@ -187,7 +191,7 @@ export async function editarRecorrente(id: string, formData: FormData): Promise<
     const refErro = await conferirReferenciasDoFixo(supabase, ctx.householdId, categoriaId, formaPagamentoId);
     if (refErro) return falha(refErro);
 
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("recorrentes")
       .update({
         descricao,
@@ -200,8 +204,10 @@ export async function editarRecorrente(id: string, formData: FormData): Promise<
         ...(pagador.valor !== undefined ? { pago_por: pagador.valor } : {}),
       })
       .eq("id", id)
-      .eq("household_id", ctx.householdId);
+      .eq("household_id", ctx.householdId)
+      .select("id");
     if (error) return falha(msgErro(error, "Não foi possível salvar o fixo."));
+    if (!data?.length) return falha(FIXO_SUMIU);
     revalidarPlanejamento();
     return OK;
   });
@@ -210,12 +216,14 @@ export async function editarRecorrente(id: string, formData: FormData): Promise<
 export async function excluirRecorrente(id: string): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
     if (!ehUuid(id)) return falha("Fixo inválido.");
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("recorrentes")
       .delete()
       .eq("id", id)
-      .eq("household_id", ctx.householdId);
+      .eq("household_id", ctx.householdId)
+      .select("id");
     if (error) return falha(msgErro(error, "Não foi possível excluir o fixo."));
+    if (!data?.length) return falha(FIXO_SUMIU);
     revalidarPlanejamento();
     return OK;
   });
@@ -223,13 +231,15 @@ export async function excluirRecorrente(id: string): Promise<ActionResult> {
 
 export async function alternarRecorrente(id: string, ativo: boolean): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
-    if (!ehUuid(id)) return falha("Fixo inválido.");
-    const { error } = await supabase
+    if (!ehUuid(id) || typeof ativo !== "boolean") return falha("Fixo inválido.");
+    const { data, error } = await supabase
       .from("recorrentes")
       .update({ ativo })
       .eq("id", id)
-      .eq("household_id", ctx.householdId);
+      .eq("household_id", ctx.householdId)
+      .select("id");
     if (error) return falha(msgErro(error, "Não foi possível atualizar o fixo."));
+    if (!data?.length) return falha(FIXO_SUMIU);
     revalidarPlanejamento();
     return OK;
   });
@@ -519,6 +529,7 @@ export async function criarProvisao(formData: FormData): Promise<ActionResult> {
     if (!descricao || !dataPrevista) return falha("Preencha todos os campos.");
     if (!dataNaFaixa(dataPrevista)) return falha("Informe uma data entre os anos 2000 e 2100.");
     if (!(valor > 0)) return falha("Valor inválido.");
+    if (valor >= VALOR_MAXIMO) return falha("Valor acima do limite.");
     if (descricao.length > 200) return falha("A descrição pode ter até 200 caracteres.");
     const categoriaId = opcional(formData, "categoriaId");
     const obs = opcional(formData, "obs");
@@ -552,6 +563,7 @@ export async function editarProvisao(id: string, formData: FormData): Promise<Ac
     if (!descricao || !dataPrevista) return falha("Preencha todos os campos.");
     if (!dataNaFaixa(dataPrevista)) return falha("Informe uma data entre os anos 2000 e 2100.");
     if (!(valor > 0)) return falha("Valor inválido.");
+    if (valor >= VALOR_MAXIMO) return falha("Valor acima do limite.");
     if (descricao.length > 200) return falha("A descrição pode ter até 200 caracteres.");
     const categoriaId = opcional(formData, "categoriaId");
     const obs = opcional(formData, "obs");
@@ -559,7 +571,7 @@ export async function editarProvisao(id: string, formData: FormData): Promise<Ac
     const categoriaErro = await categoriaOpcionalDaFamilia(supabase, ctx.householdId, categoriaId);
     if (categoriaErro) return falha(categoriaErro);
 
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("provisoes")
       .update({
         descricao,
@@ -570,8 +582,10 @@ export async function editarProvisao(id: string, formData: FormData): Promise<Ac
         ...split,
       })
       .eq("id", id)
-      .eq("household_id", ctx.householdId);
+      .eq("household_id", ctx.householdId)
+      .select("id");
     if (error) return falha(msgErro(error, "Não foi possível salvar a provisão."));
+    if (!data?.length) return falha(PROVISAO_SUMIU);
     revalidarPlanejamento();
     return OK;
   });
@@ -580,12 +594,14 @@ export async function editarProvisao(id: string, formData: FormData): Promise<Ac
 export async function marcarProvisaoPaga(id: string): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
     if (!ehUuid(id)) return falha("Provisão inválida.");
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("provisoes")
       .update({ status: "Pago" })
       .eq("id", id)
-      .eq("household_id", ctx.householdId);
+      .eq("household_id", ctx.householdId)
+      .select("id");
     if (error) return falha(msgErro(error, "Não foi possível marcar a provisão como paga."));
+    if (!data?.length) return falha(PROVISAO_SUMIU);
     revalidarPlanejamento();
     return OK;
   });
@@ -594,12 +610,14 @@ export async function marcarProvisaoPaga(id: string): Promise<ActionResult> {
 export async function excluirProvisao(id: string): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
     if (!ehUuid(id)) return falha("Provisão inválida.");
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("provisoes")
       .delete()
       .eq("id", id)
-      .eq("household_id", ctx.householdId);
+      .eq("household_id", ctx.householdId)
+      .select("id");
     if (error) return falha(msgErro(error, "Não foi possível excluir a provisão."));
+    if (!data?.length) return falha(PROVISAO_SUMIU);
     revalidarPlanejamento();
     return OK;
   });

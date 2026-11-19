@@ -11,6 +11,7 @@ const estado = vi.hoisted(() => ({
   updateErros: [] as (Erro | null)[], // um por update, na ordem
   updateDados: [] as unknown[], // o `data` de cada update (padrão: uma linha atualizada)
   deleteErro: null as Erro | null,
+  deleteDados: [{ id: "x" }] as unknown, // o `data` do delete com .select("id")
   deletes: [] as string[], // tabela de cada delete
   inserts: [] as { tabela: string; linha: Record<string, unknown> }[],
   updates: [] as { tabela: string; linha: Record<string, unknown> }[],
@@ -53,7 +54,7 @@ vi.mock("@/lib/supabase/server", () => ({
               }
               if (ehDelete) {
                 estado.deletes.push(tabela);
-                return Promise.resolve({ data: null, error: estado.deleteErro }).then(ok, ko);
+                return Promise.resolve({ data: estado.deleteDados, error: estado.deleteErro }).then(ok, ko);
               }
               const resposta = estado.tabelas[`${tabela}:${colunas}`] ?? estado.tabelas[tabela] ?? {};
               return Promise.resolve({ error: null, data: [], ...resposta }).then(ok, ko);
@@ -94,6 +95,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import {
+  alternarRecorrente,
   criarProvisao,
   criarRecorrente,
   desfazerFixoDoMes,
@@ -104,6 +106,7 @@ import {
   lancarFixosEReceitasSozinhos,
   lancarFixosSozinhos,
   lancarTodosRecorrentes,
+  marcarProvisaoPaga,
 } from "./actions";
 
 const ctx = { userId: "u1", householdId: "h1", memberId: "m1", members: [{ id: "m1" }, { id: "m2" }] };
@@ -156,6 +159,7 @@ beforeEach(() => {
   estado.updateErros = [];
   estado.updateDados = [];
   estado.deleteErro = null;
+  estado.deleteDados = [{ id: "x" }];
   estado.deletes = [];
   estado.inserts = [];
   estado.updates = [];
@@ -298,6 +302,26 @@ describe("lancarFixosSozinhos", () => {
     estado.tabelas.recorrentes = { data: null, error: { code: "57014", message: "timeout" } };
     expect(await lancarFixosSozinhos()).toEqual({ lancados: 0, ativo: true, erro: true });
     expect(estado.inserts).toEqual([]);
+  });
+});
+
+describe("update ou delete que não acha a linha não diz que salvou (LOG-24)", () => {
+  const ID = "11111111-1111-4111-8111-111111111111";
+  it("excluir fixo ou provisão que sumiu", async () => {
+    estado.deleteDados = [];
+    expect((await excluirRecorrente(ID)).error).toBe("Fixo não encontrado. Recarregue a página.");
+    expect((await excluirProvisao(ID)).error).toBe("Provisão não encontrada. Recarregue a página.");
+  });
+
+  it("pausar fixo que sumiu, ou com valor que não é booleano", async () => {
+    estado.updateDados = [[]];
+    expect((await alternarRecorrente(ID, false)).error).toBe("Fixo não encontrado. Recarregue a página.");
+    expect((await alternarRecorrente(ID, "false" as unknown as boolean)).error).toBe("Fixo inválido.");
+  });
+
+  it("marcar provisão paga que sumiu", async () => {
+    estado.updateDados = [[]];
+    expect((await marcarProvisaoPaga(ID)).error).toBe("Provisão não encontrada. Recarregue a página.");
   });
 });
 

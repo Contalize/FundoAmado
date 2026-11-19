@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Erro = { code: string; message: string };
 
@@ -7,6 +7,7 @@ const estado = vi.hoisted(() => ({
   erro: null as Erro | null, // resultado de qualquer consulta ou escrita
   leitura: null as unknown, // data de um select
   erroRpc: null as Erro | null,
+  escritos: [{ id: "x" }] as unknown, // data de update/delete com .select("id")
   chamadas: [] as { tabela: string; op: string; arg: unknown; filtros: [string, unknown][] }[],
   rpcs: [] as { nome: string; args: unknown }[],
 }));
@@ -32,7 +33,7 @@ vi.mock("@/lib/supabase/server", () => ({
             return (ok: (v: unknown) => unknown, ko: (e: unknown) => unknown) => {
               estado.chamadas.push(chamada);
               // insert com .select() devolve a linha criada (o id do projeto novo)
-              const data = chamada.op === "select" || chamada.op === "insert" ? estado.leitura : null;
+              const data = chamada.op === "select" || chamada.op === "insert" ? estado.leitura : estado.escritos;
               return Promise.resolve({ data, error: estado.erro }).then(ok, ko);
             };
           }
@@ -59,7 +60,25 @@ vi.mock("@/lib/supabase/server", () => ({
 
 import { gerarCronograma } from "@/lib/modelos";
 import { hojeSP } from "@/lib/periodo";
-import { aplicarModelo, concluirProjeto, criarProjeto, desfazerEscolha, desfazerModelo, editarProjeto, escolherCotacao, excluirFornecedor, excluirProjeto, prorrogarPrazo } from "./actions";
+import {
+  aplicarModelo,
+  atualizarEtapa,
+  atualizarMeta,
+  concluirProjeto,
+  criarEtapa,
+  criarFornecedor,
+  criarMeta,
+  criarProjeto,
+  desfazerEscolha,
+  desfazerModelo,
+  editarProjeto,
+  escolherCotacao,
+  excluirEtapa,
+  excluirFornecedor,
+  excluirMeta,
+  excluirProjeto,
+  prorrogarPrazo,
+} from "./actions";
 
 const PROJETO = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const ctx = { userId: "u1", householdId: "h1", memberId: "m1", members: [{ id: "m1" }] };
@@ -67,6 +86,12 @@ const escopo = [
   ["id", PROJETO],
   ["household_id", "h1"],
 ];
+
+const campos = (valores: Record<string, string>) => {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(valores)) f.set(k, v);
+  return f;
+};
 
 const novaData = (data: string) => {
   const f = new FormData();
@@ -79,6 +104,7 @@ beforeEach(() => {
   estado.erro = null;
   estado.leitura = null;
   estado.erroRpc = null;
+  estado.escritos = [{ id: "x" }];
   estado.chamadas = [];
   estado.rpcs = [];
 });
@@ -104,6 +130,47 @@ describe("concluirProjeto", () => {
   it("id que não é uuid não vai ao banco", async () => {
     expect((await concluirProjeto("1 or 1=1")).error).toBe("Projeto inválido.");
     expect(estado.chamadas).toHaveLength(0);
+  });
+});
+
+describe("update ou delete que não acha a linha não diz que salvou (LOG-24)", () => {
+  it.each([
+    ["concluir", () => concluirProjeto(PROJETO), "Projeto não encontrado. Recarregue a página."],
+    ["prorrogar", () => prorrogarPrazo(PROJETO, novaData("2099-12-31")), "Projeto não encontrado. Recarregue a página."],
+    ["excluir", () => excluirProjeto(PROJETO), "Projeto não encontrado. Recarregue a página."],
+    ["andamento da etapa", () => atualizarEtapa(PROJETO, campos({ pct: "50" })), "Etapa não encontrada. Recarregue a página."],
+    ["excluir etapa", () => excluirEtapa(PROJETO), "Etapa não encontrada. Recarregue a página."],
+    ["meta", () => atualizarMeta(PROJETO, campos({ valorAtual: "10" })), "Meta não encontrada. Recarregue a página."],
+    ["excluir meta", () => excluirMeta(PROJETO), "Meta não encontrada. Recarregue a página."],
+  ])("%s", async (_, acao, msg) => {
+    estado.escritos = [];
+    expect((await acao()).error).toBe(msg);
+  });
+});
+
+describe("ids e textos conferidos antes do banco (SEG-10)", () => {
+  it.each([
+    ["editar projeto", () => editarProjeto("x", campos({ nome: "Casa", orcamento: "0", status: "Ativo" })), "Projeto inválido."],
+    ["etapa nova em projeto inválido", () => criarEtapa("x", campos({ nome: "Obra" })), "Projeto inválido."],
+    ["andamento", () => atualizarEtapa("1 or 1=1", campos({ pct: "10" })), "Etapa inválida."],
+    ["excluir etapa", () => excluirEtapa("x"), "Etapa inválida."],
+    ["cotação em projeto inválido", () => criarFornecedor("x", campos({ item: "a", fornecedor: "b", valor: "1" })), "Projeto inválido."],
+    ["meta com projeto inválido", () => criarMeta(campos({ titulo: "Viagem", valorAlvo: "10", escopo: "eu", projetoId: "x" })), "Projeto inválido."],
+    ["atualizar meta", () => atualizarMeta("x", campos({ valorAtual: "1" })), "Meta inválida."],
+    ["excluir meta", () => excluirMeta("x"), "Meta inválida."],
+    ["nome do projeto longo", () => criarProjeto(campos({ nome: "a".repeat(81), orcamento: "0", escopo: "eu" })), "O nome pode ter até 80 caracteres."],
+    ["ícone longo", () => editarProjeto(PROJETO, campos({ nome: "Casa", icone: "x".repeat(17), orcamento: "0", status: "Ativo" })), "O ícone pode ter até 16 caracteres."],
+    ["fornecedor longo", () => criarFornecedor(PROJETO, campos({ item: "a", fornecedor: "b".repeat(81), valor: "1" })), "O fornecedor pode ter até 80 caracteres."],
+    ["título da meta longo", () => criarMeta(campos({ titulo: "t".repeat(81), valorAlvo: "10", escopo: "eu" })), "O título pode ter até 80 caracteres."],
+  ])("%s", async (_, acao, msg) => {
+    expect((await acao()).error).toBe(msg);
+    expect(estado.chamadas).toHaveLength(0);
+  });
+
+  it("orçamento do projeto com milhar: \"25.000\" grava 25000 (NAV-01)", async () => {
+    estado.leitura = { id: PROJETO };
+    await criarProjeto(campos({ nome: "Reforma", orcamento: "25.000", escopo: "eu" }));
+    expect(estado.chamadas[0].arg).toMatchObject({ orcamento_total: 25000 });
   });
 });
 
@@ -323,8 +390,14 @@ describe("modelo de projeto (Fase 2)", () => {
     return { p_projeto_id: PROJETO, p_household_id: "h1", p_modelo: "casamento", p_etapas: etapas, p_tarefas: tarefas };
   };
 
+  // Relógio fixo: a âncora é uma data futura, e a partir dela os testes quebrariam (QUA-02).
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-19T15:00:00Z"));
     estado.leitura = { id: PROJETO }; // o insert devolve o projeto novo
+  });
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("sem sessão nada vai ao banco", async () => {
