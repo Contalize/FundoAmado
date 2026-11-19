@@ -456,9 +456,10 @@ export default async function DashboardPage({
           />
           {fixoNovo && (
             <ActionButton
-              label="Desfazer"
+              label="Pular este mês"
+              ariaLabel={`Pular ${l.descricao} neste mês`}
               confirmMsg={`Não vou pagar “${l.descricao}” neste mês? Ele sai da lista e volta no mês que vem.`}
-              okMsg="Fixo desfeito neste mês."
+              okMsg="Fixo pulado neste mês."
               action={desfazerFixoDoMes.bind(null, l.id)}
             />
           )}
