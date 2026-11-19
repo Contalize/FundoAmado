@@ -97,10 +97,10 @@ export function fluxoProjetado(
 export const primeiroDiaNegativo = (fluxo: DiaDoFluxo[]): DiaDoFluxo | undefined =>
   fluxo.find((d) => d.saldo !== null && d.saldo < 0);
 
-// Fixos que ainda vão vencer na janela [hoje, ate] e ainda não viraram lançamento (o app só lança 7 dias antes). `ignorar`
-// diz se o fixo já está coberto ou foi pulado naquele mês (competência "YYYY-MM"). Passou do vencimento sem lançamento?
-// Não entra: o app não sabe se foi pago (mesma regra do lançamento automático). `entrada`: são receitas fixas (o valor
-// entra em vez de sair).
+// Fixos do mês de hoje até `ate` que ainda não viraram lançamento (o app só lança 7 dias antes). `ignorar` diz se o fixo
+// já está coberto ou foi pulado naquele mês (competência "YYYY-MM"). O deste mês que já venceu sem lançamento entra
+// também: é dinheiro que ainda vai sair (ou entrar), e fluxoProjetado o põe em "hoje", como a tela diz. `entrada`: são
+// receitas fixas (o valor entra em vez de sair).
 export function fixosPrevistos(
   fixos: { id: string; descricao: string; valor: number; dia_vencimento: number }[],
   ignorar: (fixoId: string, competencia: string) => boolean,
@@ -115,7 +115,7 @@ export function fixosPrevistos(
     const competencia = `${ano}-${String(mes).padStart(2, "0")}`;
     for (const f of fixos) {
       const venc = vencimentoDoFixo(f.dia_vencimento, mes, ano);
-      if (venc < hoje || venc > ate || ignorar(f.id, competencia)) continue;
+      if (venc > ate || ignorar(f.id, competencia)) continue;
       saida.push({ dia: venc, valor: entrada ? f.valor : -f.valor, rotulo: f.descricao, origem: entrada ? "receita" : "fixo" });
     }
     if (++mes > 12) {
