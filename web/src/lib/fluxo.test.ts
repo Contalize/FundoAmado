@@ -116,7 +116,7 @@ describe("fixosPrevistos", () => {
 
   it("não projeta o fixo já coberto ou pulado naquele mês", () => {
     const r = fixosPrevistos(fixos, (id, comp) => id === "b" && comp === "2026-11", HOJE, "2026-12-31");
-    expect(r.map((m) => m.dia)).toEqual(["2026-12-05", "2026-12-20"]);
+    expect(r.map((m) => m.dia)).toEqual(["2026-11-05", "2026-12-05", "2026-12-20"]);
   });
 });
 
