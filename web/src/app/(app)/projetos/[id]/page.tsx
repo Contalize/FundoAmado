@@ -291,7 +291,7 @@ export default async function ProjetoPage({
     .map((m) => m.profiles?.display_name?.trim())
     .filter((n): n is string => !!n);
 
-  const ehImovel = modelo === "imovel" || /im[oó]vel|casa|apartamento|apto|financiamento/i.test(projeto.nome);
+  const ehImovel = modelo === "imovel" || /im[oó]vel|\bcasa\b|apartamento|apto|financiamento/i.test(projeto.nome);
   const ehViagem = modelo === "viagem" || /viagem|f[ée]rias|exterior|lua\s*de\s*mel|euro|trip/i.test(projeto.nome);
   const ehCasamento = modelo === "casamento" || /casamento|noivado|festa|matrim[oô]nio/i.test(projeto.nome) || convidados.grupos.length > 0;
 
