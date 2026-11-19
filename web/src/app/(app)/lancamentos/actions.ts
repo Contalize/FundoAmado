@@ -134,19 +134,21 @@ export async function criarLancamento(
     const contaId = opcional(formData, "contaId");
     if (contaId && !ehUuid(contaId)) return falha("Conta inválida.");
 
-    const refErro = await conferirReferencias(supabase, ctx.householdId, input);
+    // Compra no cartão (0028): o vencimento de cada parcela sai do fechamento e do vencimento do cartão, nunca do
+    // formulário. O cartão vai ao banco no mesmo lote da categoria e da forma.
+    const cartaoId = opcional(formData, "cartaoId");
+    if (cartaoId && !ehUuid(cartaoId)) return falha("Cartão inválido.");
+    const [refErro, conferido] = await Promise.all([
+      conferirReferencias(supabase, ctx.householdId, input),
+      cartaoId ? conferirCartao(supabase, ctx.householdId, cartaoId, input) : null,
+    ]);
     if (refErro) return falha(refErro);
     // Receita não parcela (o form nem mostra o campo); aqui fecha a porta pra quem forjar o POST.
     const parcelas =
       input.tipo === "Receita" ? 1 : Math.max(1, Math.min(48, Math.floor(input.parcelas || 1)));
 
-    // Compra no cartão (0028): o vencimento de cada parcela sai do fechamento e do vencimento do cartão, nunca do
-    // formulário.
-    const cartaoId = opcional(formData, "cartaoId");
     let vencimentos: string[] | null = null;
-    if (cartaoId) {
-      if (!ehUuid(cartaoId)) return falha("Cartão inválido.");
-      const conferido = await conferirCartao(supabase, ctx.householdId, cartaoId, input);
+    if (conferido) {
       if ("erro" in conferido) return falha(conferido.erro);
       const { cartao } = conferido;
       // A pessoa escolhe a fatura entre as três que a tela oferece (a do fechamento no meio); qualquer outro valor
