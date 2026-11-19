@@ -1,7 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import type { HouseholdContext } from "@/lib/household";
 import { ausenteNoBanco } from "@/lib/consulta";
-import { categoriaServeTipo } from "@/lib/lancamentos";
 import { fmtBRL } from "@/lib/format";
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
@@ -38,7 +37,8 @@ export async function ReceitasFixas({ ctx }: { ctx: HouseholdContext }) {
     throw new Error(resFixas.error.message);
   }
 
-  const categorias = (resCategorias.data ?? []).filter((c) => categoriaServeTipo(c.nivel1, "Receita"));
+  // Só as de receita: CDB, FII e Poupança (grupo Investimento) servem ao lançamento de resgate, não ao salário que se repete.
+  const categorias = (resCategorias.data ?? []).filter((c) => c.nivel1 === "Receita");
   // Receita não cai em Crédito.
   const formas = (resFormas.data ?? []).filter((f) => !f.nome.toLowerCase().includes("crédito"));
   const nomeCategoria = new Map((resCategorias.data ?? []).map((c) => [c.id, c.nome]));
