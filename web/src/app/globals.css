@@ -1311,6 +1311,10 @@ body {
 .mes-nav button:active {
   background: #f3e6e3;
 }
+/* Trocando de mês: o rótulo já mostra o mês novo e fica esmaecido até a página chegar. */
+.mes-nav[data-pending] .mes-nav-label {
+  opacity: 0.55;
+}
 .mes-nav-label {
   min-width: 128px;
   text-align: center;
