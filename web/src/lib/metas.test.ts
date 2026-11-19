@@ -3,6 +3,14 @@ import { aporteSugerido, textoAporte } from "./metas";
 
 const HOJE = "2026-10-09";
 
+describe("aporteSugerido em centavos (LOG-17)", () => {
+  it("o arredondamento para cima não soma 1 centavo por erro de ponto flutuante", () => {
+    expect(aporteSugerido(1150.7, 0, "2026-11-30", "2026-11-18")).toEqual({ tipo: "aporte", meses: 1, aporte: 1150.7 });
+    expect(aporteSugerido(10000, 9999.3, "2026-11-30", "2026-11-18")).toEqual({ tipo: "aporte", meses: 1, aporte: 0.7 });
+    expect(aporteSugerido(1000, 999.42, "2026-10-01", "2026-11-18")).toEqual({ tipo: "vencida", falta: 0.58 });
+  });
+});
+
 describe("aporteSugerido", () => {
   it("divide o que falta pelos meses até a data alvo, contando o mês atual e o do prazo", () => {
     // outubro, novembro e dezembro = 3 aportes

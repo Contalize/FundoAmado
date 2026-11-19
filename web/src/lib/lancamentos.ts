@@ -33,6 +33,8 @@ export function gerarParcelas(
 ): ParcelaCalculada[] {
   const n = Math.max(1, Math.min(48, Math.floor(parcelas)));
   const totalC = Math.round(valorTotal * 100);
+  // Menos de 1 centavo por parcela deixaria a última negativa (R$ 0,05 em 10x): não há parcelamento possível.
+  if (totalC < n) return [];
   const baseC = Math.floor(totalC / n);
   const ultimaC = totalC - baseC * (n - 1);
   const dtPagBase =
@@ -186,8 +188,8 @@ export function interpretarTextoLivre(
     tipo: TipoLancamento;
   },
 ): TextoLivreInterpretado {
-  // Vários números ("2 pães 12,50"): vale o que tem R$ ou casas decimais/milhar; sem isso, o ÚLTIMO (o primeiro
-  // costuma ser a quantidade: "3 cafés 15").
+  // Vários números ("2 pães 12,50"): vale o que tem R$ ou casas decimais/milhar. Sem essa pista e com mais de um
+  // número ("Luz 120 dia 5", "3 cafés 15"), não adivinha: o valor fica vazio e a pessoa informa.
   const candidatos = [...entrada.matchAll(/(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)/gi)].filter((m) => {
     const n = numeroBR(m[1]);
     return Number.isFinite(n) && n > 0;
@@ -195,7 +197,7 @@ export function interpretarTextoLivre(
   const escolhido =
     candidatos.find((m) => /^r\$/i.test(m[0])) ??
     candidatos.find((m) => /[.,]\d{1,2}$|\d\.\d{3}/.test(m[1])) ??
-    candidatos[candidatos.length - 1];
+    (candidatos.length === 1 ? candidatos[0] : undefined);
 
   let resto = entrada;
   let valor: number | null = null;

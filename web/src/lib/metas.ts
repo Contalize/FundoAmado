@@ -15,15 +15,16 @@ export function aporteSugerido(
   dataAlvo: string | null,
   hoje: string,
 ): AporteSugerido {
-  const falta = Math.max(valorAlvo - valorAtual, 0);
-  if (falta === 0) return { tipo: "concluida" };
+  // Em centavos inteiros: 1150,70 × 100 dá 115070,00000000001 em ponto flutuante, e o "para cima" somava 1 centavo.
+  const faltaC = Math.max(Math.round(valorAlvo * 100) - Math.round(valorAtual * 100), 0);
+  if (faltaC === 0) return { tipo: "concluida" };
   if (!dataAlvo) return { tipo: "sem_prazo" };
-  if (dataAlvo < hoje) return { tipo: "vencida", falta };
+  if (dataAlvo < hoje) return { tipo: "vencida", falta: faltaC / 100 };
 
   const [anoH, mesH] = hoje.split("-").map(Number);
   const [anoA, mesA] = dataAlvo.split("-").map(Number);
   const meses = (anoA - anoH) * 12 + (mesA - mesH) + 1;
-  return { tipo: "aporte", meses, aporte: Math.ceil((falta / meses) * 100) / 100 };
+  return { tipo: "aporte", meses, aporte: Math.ceil(faltaC / meses) / 100 };
 }
 
 // Frase pronta para a tela.

@@ -64,6 +64,11 @@ describe("gerarParcelas", () => {
     expect(p[2].dataPagamento).toBe("2026-03-31");
   });
 
+  it("menos de 1 centavo por parcela: não parcela (a última sairia negativa) (LOG-18)", () => {
+    expect(gerarParcelas(0.05, 10, new Date("2026-11-18T12:00:00"))).toEqual([]);
+    expect(gerarParcelas(0.1, 10, new Date("2026-11-18T12:00:00")).map((p) => p.valor)).toEqual(Array(10).fill(0.01));
+  });
+
   it("clampa parcelas fora de 1..48", () => {
     expect(gerarParcelas(100, 0, new Date("2026-01-01T12:00:00"))).toHaveLength(1);
     expect(gerarParcelas(100, 999, new Date("2026-01-01T12:00:00"))).toHaveLength(48);
@@ -295,10 +300,11 @@ describe("interpretarTextoLivre", () => {
     });
   });
 
-  it("com vários números, o valor é o que tem vírgula/R$; senão o último (o primeiro é a quantidade)", () => {
+  it("com vários números, o valor é o que tem vírgula/R$; sem essa pista, não adivinha (LOG-20)", () => {
     expect(interpretarTextoLivre("2 pães 12,50 pix", opcoes)).toMatchObject({ valor: 12.5, descricao: "2 pães", formaPagamentoId: "f-pix" });
-    expect(interpretarTextoLivre("3 cafés 15", opcoes)).toMatchObject({ valor: 15, descricao: "3 cafés" });
-    expect(interpretarTextoLivre("dia 5 aluguel 1200 boleto", opcoes)).toMatchObject({ valor: 1200, formaPagamentoId: "f-bol" });
+    expect(interpretarTextoLivre("3 cafés 15", opcoes)).toMatchObject({ valor: null });
+    expect(interpretarTextoLivre("Luz 120 dia 5", opcoes)).toMatchObject({ valor: null });
+    expect(interpretarTextoLivre("dia 5 aluguel 1200 boleto", opcoes)).toMatchObject({ valor: null, formaPagamentoId: "f-bol" });
     expect(interpretarTextoLivre("uber 23", opcoes)).toMatchObject({ valor: 23, categoriaId: "c-transp" });
     expect(interpretarTextoLivre("2 pães R$ 12", opcoes)).toMatchObject({ valor: 12, descricao: "2 pães" });
   });
