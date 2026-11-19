@@ -116,7 +116,7 @@ export function LancamentoActions({ id, statusPagamento, receita, householdId, t
 
   return (
     <div className="row-actions">
-      <Link href={`/lancamentos/${id}/editar`} className="row-action-btn" aria-label="Editar" title="Editar">
+      <Link href={`/lancamentos/${id}/editar`} className="row-action-btn" aria-label={`Editar ${descricao}`} title="Editar">
         <Pencil size={16} aria-hidden />
       </Link>
       {statusPagamento === "A Pagar" && (
@@ -125,7 +125,7 @@ export function LancamentoActions({ id, statusPagamento, receita, householdId, t
           className="row-action-btn pago"
           onClick={handleMarcarPago}
           disabled={isPending}
-          aria-label={receita ? "Marcar recebido" : "Marcar pago"}
+          aria-label={receita ? `Marcar ${descricao} como recebido` : `Marcar ${descricao} como pago`}
           title={receita ? "Marcar recebido" : "Marcar pago"}
         >
           <Check size={16} aria-hidden /> <span className="rotulo">{receita ? "Marcar recebido" : "Marcar pago"}</span>
@@ -137,7 +137,7 @@ export function LancamentoActions({ id, statusPagamento, receita, householdId, t
         type="button"
         className="row-action-btn"
         popoverTarget={menuId}
-        aria-label="Mais ações"
+        aria-label={`Mais ações de ${descricao}`}
         title="Mais ações"
       >
         <MoreHorizontal size={16} aria-hidden />

@@ -530,6 +530,7 @@ export default async function LancamentosPage({
               <span className="list-amount">{fmtBRL(t.valor)}</span>
               <ActionButton
                 label="Excluir"
+                ariaLabel={`Excluir a transferência ${t.descricao}`}
                 className="row-action-btn excluir"
                 confirmMsg={`Excluir a transferência de ${fmtBRL(t.valor)}?`}
                 action={excluirTransferencia.bind(null, t.id)}

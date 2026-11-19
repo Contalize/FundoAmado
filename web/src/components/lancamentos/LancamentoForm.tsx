@@ -342,10 +342,11 @@ export function LancamentoForm({
         </h1>
 
         <div className="form-group">
-          <div className="tipo-grid">
+          <div className="tipo-grid" role="group" aria-label="Tipo do lançamento">
             <button
               type="button"
               className={`tipo-btn ${tipo === "Despesa" ? "active-despesa" : ""}`}
+              aria-pressed={tipo === "Despesa"}
               onClick={() => escolherTipo("Despesa")}
             >
               <TrendingDown size={18} aria-hidden /> Despesa
@@ -353,6 +354,7 @@ export function LancamentoForm({
             <button
               type="button"
               className={`tipo-btn ${tipo === "Receita" ? "active-receita" : ""}`}
+              aria-pressed={tipo === "Receita"}
               onClick={() => escolherTipo("Receita")}
             >
               <TrendingUp size={18} aria-hidden /> Receita
@@ -536,13 +538,14 @@ export function LancamentoForm({
           {/* Sozinho não há com quem dividir: a pergunta some (o valor segue no envio, como "só meu"). */}
           {members.length > 1 && (
             <>
-              <label className="form-label">
+              <span className="form-label" id="lancamento-de-quem">
                 {tipo === "Receita" ? "De quem é esta receita?" : "De quem é este gasto?"}
-              </label>
-              <div className="resp-grid">
+              </span>
+              <div className="resp-grid" role="group" aria-labelledby="lancamento-de-quem">
                 <button
                   type="button"
                   className={`resp-btn ${respType === "member" ? "active-afonso" : ""}`}
+                  aria-pressed={respType === "member"}
                   onClick={() => setRespType("member")}
                 >
                   <User size={18} aria-hidden /> {eu?.profiles?.display_name ?? "Eu"}
@@ -550,6 +553,7 @@ export function LancamentoForm({
                 <button
                   type="button"
                   className={`resp-btn ${respType === "casal" ? "active-casal" : ""}`}
+                  aria-pressed={respType === "casal"}
                   onClick={() => setRespType("casal")}
                 >
                   <Users size={18} aria-hidden /> {familia}
