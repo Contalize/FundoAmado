@@ -54,6 +54,7 @@ interface Props {
   modelo?: Lancamento;
   inicial?: { descricao: string; categoriaId?: string; valor?: string };
   tipoInicial?: TipoLancamento;
+  statusInicial?: StatusPagamento;
   submitLabel: string;
   titulo: string;
 }
@@ -95,6 +96,7 @@ export function LancamentoForm({
   modelo,
   inicial,
   tipoInicial,
+  statusInicial,
   submitLabel,
   titulo,
 }: Props) {
@@ -133,7 +135,7 @@ export function LancamentoForm({
     ? formaBruta
     : (formasDoTipo.find((f) => f.nome.toLowerCase().includes("pix")) ?? formasDoTipo[0])?.id ?? "";
   const [statusPagamento, setStatusPagamento] = useState<StatusPagamento>(
-    lancamento?.status_pagamento ?? "Pago",
+    lancamento?.status_pagamento ?? statusInicial ?? "Pago",
   );
 
   const valorInicialNum = base ? base.valor : inicial?.valor ? Number(inicial.valor) : 0;

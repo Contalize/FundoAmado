@@ -164,7 +164,7 @@ export default async function PagarReceberPage({ searchParams }: { searchParams:
               ? `Nada a receber nos próximos ${JANELA_DIAS} dias.`
               : `Nada a pagar nos próximos ${JANELA_DIAS} dias.`}
           </p>
-          <Link href={`/lancamentos/novo${receita ? "?tipo=Receita" : ""}`} className="row-action-btn pago">
+          <Link href={`/lancamentos/novo?status=A%20Pagar${receita ? "&tipo=Receita" : ""}`} className="row-action-btn pago">
             + {receita ? "Lançar receita a receber" : "Lançar conta a pagar"}
           </Link>
         </div>
