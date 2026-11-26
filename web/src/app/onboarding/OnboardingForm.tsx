@@ -44,7 +44,7 @@ export function OnboardingForm({ nomeSugerido }: { nomeSugerido: string }) {
         </div>
 
         {modo === null ? null : modo !== "convite" ? (
-          <form action={criarAction} onReset={(e) => e.preventDefault()}>
+          <form key="criar" action={criarAction} onReset={(e) => e.preventDefault()}>
             {modo === "solo" && <input type="hidden" name="solo" value="1" />}
             <div className="form-group">
               <label className="form-label" htmlFor="displayName">
@@ -96,7 +96,7 @@ export function OnboardingForm({ nomeSugerido }: { nomeSugerido: string }) {
             </button>
           </form>
         ) : (
-          <form action={convidarAction} onReset={(e) => e.preventDefault()}>
+          <form key="convite" action={convidarAction} onReset={(e) => e.preventDefault()}>
             <div className="form-group">
               <label className="form-label" htmlFor="displayName2">
                 Seu nome

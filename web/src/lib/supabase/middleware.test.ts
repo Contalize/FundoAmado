@@ -4,7 +4,13 @@ import { TERMOS_VERSAO } from "@/lib/termos";
 
 type Claims = { sub: string; user_metadata?: Record<string, unknown> };
 type CookieNovo = { name: string; value: string; options: Record<string, unknown> };
-const estado = vi.hoisted(() => ({ user: null as null | Claims, renovados: [] as CookieNovo[] }));
+const estado = vi.hoisted(() => ({
+  user: null as null | Claims,
+  renovados: [] as CookieNovo[],
+  // O que o Supabase responde a getUser(): a escolha de módulos já gravada, que o token do navegador pode não ter.
+  gravado: null as null | { user_metadata?: Record<string, unknown> },
+  idasAoSupabase: 0,
+}));
 
 // `renovados`: o getClaims() renovou o token e o @supabase/ssr grava os cookies novos pelo setAll.
 vi.mock("@supabase/ssr", () => ({
@@ -13,6 +19,10 @@ vi.mock("@supabase/ssr", () => ({
       getClaims: async () => {
         if (estado.renovados.length > 0) opcoes.cookies.setAll(estado.renovados);
         return { data: estado.user ? { claims: estado.user } : null };
+      },
+      getUser: async () => {
+        estado.idasAoSupabase += 1;
+        return { data: { user: estado.gravado } };
       },
     },
   }),
@@ -27,6 +37,8 @@ const comAceite: Claims = { sub: "u1", user_metadata: { termos_versao: TERMOS_VE
 beforeEach(() => {
   estado.user = null;
   estado.renovados = [];
+  estado.gravado = null;
+  estado.idasAoSupabase = 0;
 });
 
 describe("updateSession", () => {
@@ -78,6 +90,26 @@ describe("updateSession", () => {
       expect(destino(await updateSession(pedido(livre))), livre).toBeNull();
     }
     expect(destino(await updateSession(pedido("/dashboard", "POST")))).toBeNull();
+  });
+
+  // O cookie da renovação às vezes não chega ao navegador (visto em 26/11/2026): o token fica sem a escolha que a
+  // action já gravou, e a pessoa voltaria para "Vamos começar" a cada página.
+  it("token velho sem a escolha, mas a escolha já está salva: deixa passar", async () => {
+    estado.user = { sub: "u1", user_metadata: { termos_versao: TERMOS_VERSAO } };
+    estado.gravado = { user_metadata: { termos_versao: TERMOS_VERSAO, modulos: [] } };
+    expect(destino(await updateSession(pedido("/lancamentos")))).toBeNull();
+    expect(estado.idasAoSupabase).toBe(1);
+  });
+
+  it("token com a escolha, ou rota livre, ou sem sessão: nenhuma ida ao Supabase", async () => {
+    estado.user = comAceite;
+    await updateSession(pedido("/lancamentos"));
+    estado.user = { sub: "u1", user_metadata: { termos_versao: TERMOS_VERSAO } };
+    await updateSession(pedido("/modulos"));
+    await updateSession(pedido("/onboarding"));
+    estado.user = null;
+    await updateSession(pedido("/lancamentos"));
+    expect(estado.idasAoSupabase).toBe(0);
   });
 
   it("escolher nenhum módulo também conta como escolha", async () => {

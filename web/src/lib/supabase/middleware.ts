@@ -12,6 +12,14 @@ const PUBLIC_PATHS = ["/", "/login", "/cadastro", "/esqueci-senha", "/redefinir-
 // uma sessão válida, e é nela que o usuário precisa cair para trocar a senha.
 const REDIRECT_IF_AUTHENTICATED = ["/", "/login", "/cadastro", "/esqueci-senha"];
 
+// O token do navegador diz "sem escolha de módulos", mas a escolha pode já estar salva: a action grava e renova a sessão,
+// e o cookie novo às vezes não chega ao navegador (visto em 26/11/2026 logo depois de entrar, com a tela aberta por
+// navegação interna). Sem esta conferência a pessoa voltaria para "Vamos começar" a cada página. getUser() só lê.
+async function escolhaNaoSalva(supabase: ReturnType<typeof createServerClient>): Promise<boolean> {
+  const { data } = await supabase.auth.getUser();
+  return modulosEscolhidos(data.user?.user_metadata) === null;
+}
+
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
 
@@ -85,7 +93,8 @@ export async function updateSession(request: NextRequest) {
     request.method === "GET" &&
     !PUBLIC_PATHS.includes(pathname) &&
     ![ACEITE_PATH, MODULOS_PATH, "/onboarding"].includes(pathname) &&
-    modulosEscolhidos(user.user_metadata) === null
+    modulosEscolhidos(user.user_metadata) === null &&
+    (await escolhaNaoSalva(supabase))
   ) {
     return redirecionar(MODULOS_PATH, true);
   }
