@@ -270,6 +270,11 @@ export async function editarLancamento(
     const refErro = await conferirReferencias(supabase, ctx.householdId, input, existente);
     if (refErro) return falha(refErro);
 
+    // Compra no cartão se paga com a fatura (Cartões): marcar "Pago" aqui baixaria o total sem debitar conta nenhuma.
+    if (existente.cartao_id && existente.status_pagamento === "A Pagar" && input.statusPagamento === "Pago") {
+      return falha("Compra no cartão se paga pela fatura, em Cartões.");
+    }
+
     // "Já paguei" numa conta a pagar: o formulário traz o vencimento antigo (que pode ser uma data futura) como data de
     // pagamento. Sem a pessoa ter trocado a data, o pagamento é de hoje.
     let dataPagamento = input.dataPagamento || input.data;

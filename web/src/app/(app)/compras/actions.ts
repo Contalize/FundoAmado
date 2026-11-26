@@ -859,6 +859,18 @@ export async function processarCupomAutomatico(
     }
     if (valorFinal >= VALOR_MAXIMO) return falha("Valor acima do limite.");
 
+    // O índice único é por pessoa (household, created_by, import_chave): o mesmo cupom lido pelo outro do casal
+    // passaria. Confere na família antes de gravar.
+    if (nfc.chaveAcesso) {
+      const { data: jaLancado } = await supabase
+        .from("lancamentos")
+        .select("id")
+        .eq("household_id", ctx.householdId)
+        .eq("import_chave", `nfce:${nfc.chaveAcesso}`)
+        .limit(1);
+      if (jaLancado?.length) return falha("Esse cupom já foi lançado.");
+    }
+
     // Lança primeiro para que falha de validação/banco nunca deixe lista, catálogo ou despensa alterados.
     const hoje = hojeSP();
     const emCasal = ctx.members.length > 1 && !restrita;

@@ -252,6 +252,13 @@ describe("criarLancamento e editarLancamento: quem pagou", () => {
     expect(estado.gravados).toEqual([]);
   });
 
+  it("compra de cartão a pagar não vira Pago pela edição: se paga pela fatura", async () => {
+    estado.leituras.lancamentos = { categoria_id: CAT, tipo: "Despesa", status_pagamento: "A Pagar", data_pagamento: "2026-12-10", cartao_id: "c1" };
+    const r = await editarLancamento(ID, undefined, { error: null }, form({ statusPagamento: "Pago" }));
+    expect(r.error).toMatch(/fatura/);
+    expect(estado.gravados).toEqual([]);
+  });
+
   it("editar sem o campo não mexe no pagador gravado", async () => {
     await editarLancamento(ID, undefined, { error: null }, form());
     expect(estado.gravados[0]).toMatchObject({ tabela: "lancamentos", op: "update" });

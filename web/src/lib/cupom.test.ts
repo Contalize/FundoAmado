@@ -41,6 +41,11 @@ describe("extrairDadosNFCe", () => {
     expect(extrairDadosNFCe(v1.replace("vNF=142.80", "vNF=abc")).valorTotal).toBeUndefined();
   });
 
+  it("chave de 44 caracteres que não são dígitos não vale como chave", () => {
+    const falsa = "https://www.sefaz.rs.gov.br/NFCE/NFCE-COM.aspx?chNFe=" + "A".repeat(44) + "&vNF=10.00";
+    expect(extrairDadosNFCe(falsa).chaveAcesso).toBeUndefined();
+  });
+
   it("QR da versão 2 (online) não traz o total: sem valorTotal", () => {
     const v2 =
       "https://www.nfce.fazenda.sp.gov.br/NFCeConsultaPublica/Paginas/ConsultaQRCode.aspx?p=35261112345678000190650010000012341000012345|2|1|1|ABCDEF0123456789ABCDEF0123456789ABCDEF01";

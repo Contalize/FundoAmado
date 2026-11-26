@@ -47,6 +47,7 @@ export const getHouseholdContext = cache(async (): Promise<HouseholdContext | nu
 
   if (erroVinculo) throw new Error("Não foi possível ler a família.");
   if (!membership) return null;
+  if (!membership.households?.household_members?.length) throw new Error("Não foi possível ler a família.");
   const members = [...(membership.households?.household_members ?? [])].sort((a, b) =>
     a.joined_at.localeCompare(b.joined_at),
   );

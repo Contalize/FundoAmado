@@ -121,7 +121,7 @@ export function extrairDadosNFCe(conteudoOuUrl: string): DadosNFCe {
     if (!paramP) {
       // Algumas SEFAZ passam a chave no parâmetro 'chNFe' ou na rota. O QR da versão 1 traz o total no `vNF`.
       const chNFe = url.searchParams.get("chNFe") || url.searchParams.get("chave");
-      if (chNFe && chNFe.length === 44) {
+      if (chNFe && /^\d{44}$/.test(chNFe)) {
         const codIbge = chNFe.slice(0, 2);
         const vNF = url.searchParams.get("vNF") ?? "";
         const valorTotal = /^\d+(\.\d{1,2})?$/.test(vNF) && Number(vNF) > 0 ? Number(vNF) : undefined;
