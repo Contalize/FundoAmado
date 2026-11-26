@@ -79,5 +79,14 @@ describe("getHouseholdContext", () => {
     await expect(getHouseholdContext()).rejects.toThrow("Não foi possível ler a família.");
   });
 
-
+  // Se o embed da família vier vazio (RLS ou PostgREST falhando), seguir com "Minha família", limite 2 e nenhum
+  // membro gravaria gasto de casal com split_pct 100. Melhor a tela de erro com "tentar de novo".
+  it.each([
+    ["a família não veio (households null)", null],
+    ["a família veio sem lista de membros", { name: "Casa", max_members: 3, household_members: null }],
+    ["a família veio com a lista de membros vazia", { name: "Casa", max_members: 3, household_members: [] }],
+  ])("%s: lança, não degrada para uma família sem membros", async (_, households) => {
+    estado.vinculo = { data: { id: "m1", household_id: "h1", households }, error: null };
+    await expect(getHouseholdContext()).rejects.toThrow("Não foi possível ler a família.");
+  });
 });
