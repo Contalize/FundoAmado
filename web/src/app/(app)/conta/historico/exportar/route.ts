@@ -1,3 +1,4 @@
+import { MSG_SEM_SESSAO } from "@/lib/actions";
 import { createClient } from "@/lib/supabase/server";
 import { getHouseholdContext } from "@/lib/household";
 import { todasAsLinhas } from "@/lib/consulta";
@@ -17,7 +18,7 @@ const CABECALHO = ["id", "quando_utc", "quem", "ator_id", "tabela", "registro_id
 // na cópia do outro.
 export async function GET() {
   const ctx = await getHouseholdContext();
-  if (!ctx) return new Response("Sua sessão expirou. Entre de novo.", { status: 401 });
+  if (!ctx) return new Response(MSG_SEM_SESSAO, { status: 401 });
 
   const supabase = await createClient();
   let linhas: Linha[];

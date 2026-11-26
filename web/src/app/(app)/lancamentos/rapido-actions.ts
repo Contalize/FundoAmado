@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { falha, OK, type ActionResult } from "@/lib/actions";
+import { falha, OK, type ActionResult, MSG_SEM_SESSAO } from "@/lib/actions";
 import { msgErro } from "@/lib/erros";
 import { getHouseholdContext } from "@/lib/household";
 import {
@@ -32,7 +32,7 @@ export async function lancarGastoRapidoTextoLivre(
 ): Promise<ResultadoLancamentoRapido> {
   const tipo: TipoLancamento = tipoBruto === "Receita" ? "Receita" : "Despesa";
   const ctx = await getHouseholdContext();
-  if (!ctx) return falha("Sua sessão expirou. Entre de novo.");
+  if (!ctx) return falha(MSG_SEM_SESSAO);
   const entrada = entradaBruta.trim();
   if (!entrada) return falha("Digite a descrição e o valor (ex.: Padaria 45,90).");
 

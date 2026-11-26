@@ -1,5 +1,6 @@
 "use server";
 
+import { MSG_SEM_SESSAO } from "@/lib/actions";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getHouseholdContext } from "@/lib/household";
@@ -13,7 +14,7 @@ export interface ContaState extends ActionResult {
 
 export async function atualizarNome(_prev: ContaState, formData: FormData): Promise<ContaState> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return { error: "Sua sessão expirou. Entre de novo." };
+  if (!ctx) return { error: MSG_SEM_SESSAO };
   const displayName = String(formData.get("displayName") ?? "").trim();
   if (!displayName) return { error: "Informe seu nome." };
 
@@ -30,7 +31,7 @@ export async function trocarSenha(_prev: ContaState, formData: FormData): Promis
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   const email = typeof data?.claims.email === "string" ? data.claims.email : null;
-  if (!email) return { error: "Sua sessão expirou. Entre de novo." };
+  if (!email) return { error: MSG_SEM_SESSAO };
 
   const senhaAtual = String(formData.get("senhaAtual") ?? "");
   const novaSenha = String(formData.get("novaSenha") ?? "");

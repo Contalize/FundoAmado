@@ -5,12 +5,12 @@ import { createClient } from "@/lib/supabase/server";
 import { getHouseholdContext } from "@/lib/household";
 import { msgErro } from "@/lib/erros";
 import { ehUuid } from "@/lib/form";
-import { falha, OK, type ActionResult } from "@/lib/actions";
+import { falha, OK, type ActionResult, MSG_SEM_SESSAO } from "@/lib/actions";
 
 // ActionResult como as outras actions: o cliente usa o mesmo chamarAction.
 export async function gerarConvite(): Promise<ActionResult & { code?: string }> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return falha("Sua sessão expirou. Entre de novo.");
+  if (!ctx) return falha(MSG_SEM_SESSAO);
 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("create_invite", {
@@ -25,7 +25,7 @@ export async function gerarConvite(): Promise<ActionResult & { code?: string }> 
 // Também serve para remover convite expirado; a RPC só apaga convite não usado.
 export async function revogarConvite(inviteId: string): Promise<{ error: string | null }> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return { error: "Sua sessão expirou. Entre de novo." };
+  if (!ctx) return { error: MSG_SEM_SESSAO };
   if (!ehUuid(inviteId)) return { error: "Convite inválido." };
 
   const supabase = await createClient();

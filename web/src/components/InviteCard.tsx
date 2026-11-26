@@ -15,10 +15,7 @@ export function InviteCard() {
     setError(null);
     startTransition(async () => {
       // Sem conexão vira aviso em vez de derrubar a página.
-      const res = await chamarAction(async () => {
-        const r = await gerarConvite();
-        return { error: r.error ?? null, code: r.code };
-      });
+      const res = await chamarAction(gerarConvite);
       if (res.error) setError(res.error);
       else setCode(("code" in res && res.code) || null);
     });

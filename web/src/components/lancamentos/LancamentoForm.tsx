@@ -26,11 +26,11 @@ import {
   gerarParcelas,
   interpretarTextoLivre,
   valorSugerido,
+  ehCredito,
   type SugestoesCategoria,
 } from "@/lib/lancamentos";
 import type { ActionResult } from "@/lib/actions";
 import { faturasPossiveis, vencimentosDasParcelas } from "@/lib/cartoes";
-import { ehCredito } from "@/lib/lancamentos";
 import { CategoriaPicker } from "./CategoriaPicker";
 import { ChipsPagador } from "./ChipsPagador";
 import { Chips } from "./Chips";

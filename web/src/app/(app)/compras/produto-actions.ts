@@ -1,5 +1,6 @@
 "use server";
 
+import { MSG_SEM_SESSAO } from "@/lib/actions";
 import { listasDaFamilia } from "@/lib/consulta";
 import { getHouseholdContext } from "@/lib/household";
 import { createClient } from "@/lib/supabase/server";
@@ -32,7 +33,7 @@ async function sugerirPeloOpenFoodFacts(ean: string): Promise<Produto | null> {
 // últimos preços pagos (os itens já comprados), o histórico do produto.
 export async function buscarProduto(codigo: string): Promise<BuscaProdutoResultado> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return { erro: "Sua sessão expirou. Entre de novo." };
+  if (!ctx) return { erro: MSG_SEM_SESSAO };
   const ean = normalizarEan(codigo);
   if (!ean) return { erro: "Código de barras inválido." };
 

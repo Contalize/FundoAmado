@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getHouseholdContext } from "@/lib/household";
-import { comContexto, falha, OK, type ActionResult } from "@/lib/actions";
+import { comContexto, falha, OK, type ActionResult, MSG_SEM_SESSAO } from "@/lib/actions";
 import { ehUuid } from "@/lib/form";
 import { msgErro } from "@/lib/erros";
 import { BUCKET_COMPROVANTES, caminhoValido } from "@/lib/comprovantes";
@@ -73,7 +73,7 @@ export async function removerComprovante(lancamentoId: string): Promise<ActionRe
 // Link que vale 2 minutos (o bucket é privado): feito na hora do toque, nunca guardado.
 export async function urlDoComprovante(lancamentoId: string): Promise<{ url: string | null; error: string | null }> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return { url: null, error: "Sua sessão expirou. Entre de novo." };
+  if (!ctx) return { url: null, error: MSG_SEM_SESSAO };
   if (!ehUuid(lancamentoId)) return { url: null, error: "Lançamento inválido." };
   const supabase = await createClient();
   const { data: atual } = await supabase

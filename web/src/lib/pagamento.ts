@@ -11,7 +11,6 @@ export interface PagamentoAnterior {
 const MAX_DESFAZER = 500; // o mesmo teto de marcarVariosComoPagos
 
 // 2000–2100: a mesma faixa que o banco aceita em data_pagamento (migration 0018).
-const dataReal = (valor: string): boolean => dataNaFaixa(valor);
 
 // O POST do "Desfazer" pode trazer qualquer coisa: só passa lista de até 500 itens com uuid, data real (ou nula)
 // e pagador que seja membro da família (ou nulo). Devolve null se algo estiver fora disso.
@@ -22,7 +21,7 @@ export function lerAnteriores(entrada: unknown, idsMembros: string[]): Pagamento
     if (typeof item !== "object" || item === null) return null;
     const { id, data_pagamento, pago_por } = item as Record<string, unknown>;
     if (!ehUuid(id)) return null;
-    if (data_pagamento !== null && !(typeof data_pagamento === "string" && dataReal(data_pagamento))) return null;
+    if (data_pagamento !== null && !(typeof data_pagamento === "string" && dataNaFaixa(data_pagamento))) return null;
     if (pago_por !== null && !(typeof pago_por === "string" && idsMembros.includes(pago_por))) return null;
     lista.push({ id, data_pagamento, pago_por });
   }

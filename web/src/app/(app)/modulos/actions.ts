@@ -1,5 +1,6 @@
 "use server";
 
+import { MSG_SEM_SESSAO } from "@/lib/actions";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -41,7 +42,7 @@ export async function salvarModulos(_prev: ActionResult, formData: FormData): Pr
 // reenviar o formulário não duplica nada.
 export async function concluirPrimeiroAcesso(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
   const ctx = await getHouseholdContext();
-  if (!ctx) return { error: "Sua sessão expirou. Entre de novo." };
+  if (!ctx) return { error: MSG_SEM_SESSAO };
   const supabase = await createClient();
 
   const [resPartes, resAtivos] = await Promise.all([

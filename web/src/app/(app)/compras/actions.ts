@@ -20,7 +20,7 @@ import type { ItemCompra, ResponsavelTipo } from "@/lib/supabase/types";
 import { ausenteNoBanco, listasDaFamilia } from "@/lib/consulta";
 import { msgErro } from "@/lib/erros";
 import { ehUuid, numero, opcional, porcentagem, texto, VALOR_MAXIMO } from "@/lib/form";
-import { categoriaServeTipo, validarLancamento } from "@/lib/lancamentos";
+import { categoriaServeTipo, ehCredito, validarLancamento } from "@/lib/lancamentos";
 import { resolverPagador } from "@/lib/pagador";
 import { hojeSP } from "@/lib/periodo";
 import { normalizarEan } from "@/lib/produtos";
@@ -819,7 +819,7 @@ export async function processarCupomAutomatico(
     const catId = categoriaDoMercado(catsDespesa) ?? catsDespesa[0]?.id;
     const formaId =
       formas.find((f) => normalizar(f.nome).includes("pix"))?.id ??
-      formas.find((f) => normalizar(f.nome).includes("debito") || normalizar(f.nome).includes("credito"))?.id ??
+      formas.find((f) => normalizar(f.nome).includes("debito") || ehCredito(f.nome))?.id ??
       formas[0]?.id;
     if (!catId || !formaId) {
       return falha("Cadastre ao menos uma categoria e forma de pagamento para lançar o cupom.");
