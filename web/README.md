@@ -415,6 +415,16 @@ O app aceita os dois formatos de link (`src/app/auth/confirm/route.ts`), mas ele
 | Abrir o e-mail em outro aparelho ou navegador | funciona | **falha**: o código só vale no navegador que fez o pedido |
 | Leitor de e-mail que abre os links antes da pessoa (Outlook, antivírus) | não gasta o link de senha: ele só é conferido ao enviar a senha nova | **gasta o link** |
 
+**Confira depois de mexer no painel** (24/11/2026: no banco real o link do template padrão foi gasto 12 s depois do
+envio, por um leitor de e-mail, e a pessoa só recebeu "Email link is invalid or has expired"): peça "Esqueci minha
+senha" para um e-mail Hotmail/Outlook, espere alguns segundos, abra o link e troque a senha. Nos logs de Auth do
+projeto, a verificação do link (`verify`, tipo `recovery`) tem de aparecer só no momento de enviar a senha nova. Se o
+link ainda falhar com o template certo, o plano B é um código de 6 dígitos (`{{ .Token }}`) digitado no app.
+
+Política de senha: o mínimo (8 caracteres) fica em `src/lib/senha.ts`, `validarSenha`, usada por cadastro e
+redefinição. Exigir mais (tamanho, caracteres especiais) é mudar só essa função e a "Leaked password protection" do
+painel (Authentication → Passwords), que vale para quem usa a API direto.
+
 Por isso o template acima é o recomendado. O link de "Reset Password" é o único jeito de chegar em
 `/redefinir-senha` com permissão de trocar a senha: pelo `token_hash` conferido no envio ou, no formato `code`, por um
 cookie assinado (`RECOVERY_COOKIE_SECRET`), preso a quem entrou pelo link e válido por 10 minutos (`docs/SEGURANCA.md`).
