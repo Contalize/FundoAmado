@@ -867,15 +867,17 @@ export async function processarCupomAutomatico(
 
     // O índice único é por pessoa (household, created_by, import_chave): o mesmo cupom lido pelo outro do casal
     // passaria. Confere na família antes de gravar.
-    if (nfc.chaveAcesso) {
-      const { data: jaLancado } = await supabase
-        .from("lancamentos")
-        .select("id")
-        .eq("household_id", ctx.householdId)
-        .eq("import_chave", `nfce:${nfc.chaveAcesso}`)
-        .limit(1);
-      if (jaLancado?.length) return falha("Esse cupom já foi lançado.");
+    // Sem a chave de 44 dígitos não há como saber se o cupom já foi lançado: ler o mesmo QR duas vezes geraria dois gastos.
+    if (!nfc.chaveAcesso) {
+      return falha("O QR Code não trouxe a chave de acesso do cupom. Cole a URL completa ou os 44 dígitos da chave.");
     }
+    const { data: jaLancado } = await supabase
+      .from("lancamentos")
+      .select("id")
+      .eq("household_id", ctx.householdId)
+      .eq("import_chave", `nfce:${nfc.chaveAcesso}`)
+      .limit(1);
+    if (jaLancado?.length) return falha("Esse cupom já foi lançado.");
 
     // Lança primeiro para que falha de validação/banco nunca deixe lista, catálogo ou despensa alterados.
     const hoje = hojeSP();
@@ -905,7 +907,10 @@ export async function processarCupomAutomatico(
       .select("id")
       .single<{ id: string }>();
     if (erroLanc?.code === "23505") return falha("Esse cupom já foi lançado.");
-    if (erroLanc || !lanc) return falha(msgErro(erroLanc, "Não foi possível lançar o cupom fiscal."));
+    if (erroLanc || !lanc) {
+      const padrao = "Não foi possível lançar o cupom fiscal.";
+      return falha(erroLanc ? msgErro(erroLanc, padrao) : padrao);
+    }
 
     let arquivados: ItemCompra[] = [];
     if (listaAlvo && comprados.length > 0) {

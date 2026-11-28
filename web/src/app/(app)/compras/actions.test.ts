@@ -823,6 +823,20 @@ describe("processarCupomAutomatico", () => {
     expect(atualiza.arg).toMatchObject({ last_paid_price: 6.5, name: "LEITE", last_market_name: "Mercado Bom" });
   });
 
+  it("QR sem a chave de acesso: recusa, porque não há como saber se já foi lançado", async () => {
+    // O parser dá o QR por válido quando acha só o valor (59.90), sem os 44 dígitos.
+    const semChave = "https://www.nfce.fazenda.sp.gov.br/NFCeConsultaPublica/Paginas/ConsultaQRCode.aspx?p=abc|2|1|1|59.90";
+    const r = await processarCupomAutomatico(semChave, LISTA);
+    expect(r.error).toMatch(/chave de acesso/);
+    expect(gravacoes()).toEqual([]);
+  });
+
+  it("o insert não devolve linha nem erro: mensagem, sem estourar", async () => {
+    estado.escritasEmOrdem = [{ data: null, error: null }];
+    const r = await processarCupomAutomatico(V1, LISTA);
+    expect(r.error).toBe("Não foi possível lançar o cupom fiscal.");
+  });
+
   it("sem sessão: nada no banco", async () => {
     estado.ctx = null;
     expect((await processarCupomAutomatico(V1, LISTA)).error).toBe("Sua sessão expirou. Entre de novo.");
