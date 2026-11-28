@@ -183,17 +183,34 @@ O caminho mais previsível continua sendo colar no SQL Editor (é como as 0001 a
 
 ---
 
-## Migração 0033 (tamanho da embalagem)
+## Migrações 0033 e 0034 (aplicar nesta ordem, uma por vez)
 
-Só colunas novas e nulas (`pack_size`, `pack_unit`) em `itens_compra` e `products_catalog`; nada existente muda. O código novo funciona **antes** e **depois** de aplicá-la (sem as colunas, o bipe grava como antes e não mostra o indicador), então o deploy não precisa esperar.
+Decididas em 28/11/2026 por 5 votantes independentes (produto, mercado e legislação, arquitetura, segurança, integridade e release). As duas são aditivas e o código novo funciona **antes** e **depois** delas, então o deploy não precisa esperar. Antes de qualquer uma: **backup do banco real** (o plano gratuito não tem backup automático: exporte as tabelas afetadas em CSV ou use `supabase db dump`).
 
-1. Backup do banco real (como nas outras).
-2. Colar `0033_tamanho_da_embalagem.sql` inteiro no SQL Editor do projeto real e rodar. Ela termina com `notify pgrst, 'reload schema'`.
-3. Conferir que as colunas existem: `select table_name, column_name from information_schema.columns where table_schema = 'public' and column_name in ('pack_size','pack_unit');` (4 linhas).
+### 0033: tamanho da embalagem, pacote e metro
+Colunas novas e nulas `pack_size`, `pack_unit` e `pack_count` em `itens_compra` e `products_catalog`. `pack_size` e `pack_unit` são o tamanho de **cada unidade** (400 g, 1,5 l, 30 m); `pack_count` é quantas unidades vêm no pacote (12 rolos); a unidade `m` (metro) é aceita. Nada existente muda. Sem a 0033 o bipe grava como antes e não mostra o indicador.
+
+1. Colar `0033_tamanho_da_embalagem.sql` inteiro no SQL Editor do projeto real e rodar. Ela termina com `notify pgrst, 'reload schema'`.
+2. Conferir as 6 colunas: `select table_name, column_name from information_schema.columns where table_schema = 'public' and column_name in ('pack_size','pack_unit','pack_count') order by 1, 2;`
+3. Conferir as duas regras: `select conname from pg_constraint where conname like '%pack_ck';` (2 linhas).
 4. No app: bipar um produto, informar o tamanho (ex.: 400 g) e pôr no carrinho; bipar o mesmo código de novo e ver o tamanho voltar preenchido. Se não voltar, o cache do PostgREST não recarregou: rodar `notify pgrst, 'reload schema';` de novo.
 5. Só depois: `supabase migration repair --status applied 0033` (confirme o projeto vinculado antes).
 
 Compras anteriores à 0033 ficam sem tamanho e fora da comparação; não há preenchimento retroativo.
+
+### 0034: ração como tipo de cuidado de pet
+Só amplia a lista de tipos de `pet_cuidados`. Sem ela, o app grava a ração como "outro" com o nome "Ração" (perde só o texto "hora de comprar" e o botão "Comprei hoje").
+
+1. Antes: `select tipo, count(*) from public.pet_cuidados group by 1;` (todos os tipos têm de estar na lista) e `select conname, pg_get_constraintdef(oid) from pg_constraint where conrelid = 'public.pet_cuidados'::regclass and contype = 'c';` (exatamente um check cita `vermifugo`).
+2. Colar `0034_pets_racao.sql` e rodar.
+3. Conferir: o mesmo `select ... pg_get_constraintdef` agora cita `racao`.
+4. No app: criar um cuidado "Ração" e ver o botão "Comprei hoje".
+5. Só depois: `supabase migration repair --status applied 0034`.
+
+Reverter a 0034 falha se já existir linha com `tipo = 'racao'`; reverter a 0033 (apagar as colunas) é inofensivo para o resto do app.
+
+### Recuperação de senha (painel do Supabase, só o dono faz)
+O e-mail só abre o site certo se, em Authentication → URL Configuration: **Site URL** = `https://fundoamado.vercel.app` e **Redirect URLs** inclui `https://fundoamado.vercel.app/**` (tire `http://localhost:3000/**` do projeto de produção). Em Email Templates, "Reset Password" e "Confirm signup" apontam para `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery` (e `type=signup`). Confira também "Confirm email" ligado. O app já encaminha para `/auth/confirm` um `?code=` ou `?token_hash=` que caia na raiz ou em `/login`, mas isso não substitui o painel. Antes de abrir o cadastro a mais gente, configurar SMTP próprio (o remetente padrão do Supabase tem limite baixo e pode ir para o spam).
 
 ## Fontes
 

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { multiplicadorQuantidade, quantidadeDoBipe, subtotalItens } from "./compras";
 import {
   compararComUltima,
+  DIFERENCA_PEQUENA_PCT,
+  lerPacote,
   compararEmbalagens,
   custoNormalizado,
   ehUnidade,
@@ -129,5 +131,60 @@ describe("quantidade do bipe não se mistura com o tamanho da embalagem", () => 
     expect(multiplicadorQuantidade("400 g")).toBe(1);
     expect(subtotalItens([{ preco: 20, quantidade: "400 g" }])).toBe(20);
     expect(subtotalItens([{ preco: 5.9, quantidade: "3" }])).toBe(17.7);
+  });
+});
+
+describe("multipacote e metro (os casos do dono)", () => {
+  const e = (preco: number, tamanho: number, unidade: UnidadeEmbalagem, pacote?: number): Embalagem => ({ preco, tamanho, unidade, pacote });
+
+  it("papel higiênico: 12 rolos de 30 m (360 m) contra 24 rolos de 10 m (240 m), em R$/metro", () => {
+    const r = compararEmbalagens(e(36, 30, "m", 12), e(30, 10, "m", 24));
+    expect(r?.tipo).toBe("vence");
+    if (r?.tipo !== "vence") return;
+    expect(r.a.eixo).toBe("comprimento");
+    expect(r.a.valor).toBeCloseTo(0.1); // 36 / 360
+    expect(r.b.valor).toBeCloseTo(0.125); // 30 / 240
+    expect(r.vencedor).toBe("a");
+    expect(r.economiaPct).toBeCloseTo(20);
+    expect(r.pequena).toBe(false);
+  });
+
+  it("requeijão: 2 de 200 g (R$ 9,00 cada) do mês passado contra 400 g a R$ 17,00 de hoje", () => {
+    // Cada compra é o preço do pacote e o tamanho é o da unidade: 9/200 g = 4,50 por 100 g; 17/400 g = 4,25 por 100 g.
+    const r = compararComUltima(e(17, 400, "g"), e(9, 200, "g"));
+    expect(r?.tipo).toBe("menor");
+    expect(r?.pct).toBeCloseTo(5.56, 1);
+    // A quantidade comprada (2) não entra: 2 potes de R$ 9 custam o mesmo por 100 g que 1 pote.
+    expect(compararComUltima(e(9, 200, "g"), e(9, 200, "g"))?.tipo).toBe("igual");
+  });
+
+  it("limpeza: 1,2 L contra 500 ml", () => {
+    const r = compararEmbalagens(e(12, 1.2, "l"), e(5.5, 500, "ml"));
+    expect(r?.tipo).toBe("vence"); // 1,00 por 100 ml contra 1,10 por 100 ml
+    expect(r?.tipo === "vence" && r.vencedor).toBe("a");
+  });
+
+  it("metro não se compara com grama, volume nem unidade", () => {
+    expect(compararEmbalagens(e(10, 30, "m"), e(10, 300, "g"))?.tipo).toBe("incomparavel");
+    expect(compararEmbalagens(e(10, 30, "m"), e(10, 12, "un"))?.tipo).toBe("incomparavel");
+  });
+
+  it("pacote: inteiro de 1 a 999; vazio vale 1; o resto é inválido", () => {
+    expect(lerPacote("")).toBe(1);
+    expect(lerPacote(" 12 ")).toBe(12);
+    for (const ruim of ["0", "1000", "2,5", "abc", "-3"]) expect(lerPacote(ruim)).toBeNull();
+    expect(custoNormalizado(e(10, 30, "m", 0))).toBeNull();
+    expect(custoNormalizado(e(10, 30, "m", 2.5))).toBeNull();
+  });
+
+  it("diferença pequena (abaixo de 5%) é marcada; a tolerância de empate continua 0,5%", () => {
+    const r = compararEmbalagens(e(100, 100, "g"), e(103, 100, "g")); // 3% de diferença
+    expect(r?.tipo === "vence" && r.pequena).toBe(true);
+    expect(DIFERENCA_PEQUENA_PCT).toBe(5);
+  });
+
+  it("dízima não derruba a comparação (R$ 7,99 dividido em 3 unidades)", () => {
+    const r = compararEmbalagens(e(7.99, 1, "un", 3), e(2.66, 1, "un"));
+    expect(r?.tipo).toBe("empate"); // 2,6633 contra 2,66: 0,12%
   });
 });

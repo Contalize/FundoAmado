@@ -24,7 +24,7 @@ import { ehUuid, numero, opcional, porcentagem, texto, VALOR_MAXIMO } from "@/li
 import { categoriaServeTipo, ehCredito, validarLancamento } from "@/lib/lancamentos";
 import { resolverPagador } from "@/lib/pagador";
 import { hojeSP } from "@/lib/periodo";
-import { ehUnidade, lerNumero } from "@/lib/embalagem";
+import { ehUnidade, lerNumero, lerPacote } from "@/lib/embalagem";
 import { normalizarEan } from "@/lib/produtos";
 import { extrairDadosNFCe } from "@/lib/cupom";
 import type { createClient } from "@/lib/supabase/server";
@@ -294,7 +294,13 @@ export async function biparNoCarrinho(listaId: string, formData: FormData): Prom
     if (tamBruto !== "" && (tamanho === null || tamanho < 0.001 || tamanho >= 10_000_000 || !ehUnidade(unTam))) {
       return falha("Tamanho da embalagem inválido.");
     }
-    const comTam = tamanho !== null && ehUnidade(unTam) ? { pack_size: tamanho, pack_unit: unTam } : {};
+    // Unidades no pacote (12 rolos): 1 a 999, vazio = 1. Não é a quantidade comprada (qtd), que fica em `quantidade`.
+    const pacote = lerPacote(texto(formData, "pct"));
+    if (pacote === null) return falha("Unidades no pacote inválidas: use um número inteiro de 1 a 999.");
+    const comTam =
+      tamanho !== null && ehUnidade(unTam)
+        ? { pack_size: tamanho, pack_unit: unTam, pack_count: pacote > 1 ? pacote : null }
+        : {};
     const semColunaNova = (e: { code?: string } | null) => !!e && Object.keys(comTam).length > 0 && SEM_COLUNA.includes(e.code ?? "");
 
     const { data: naLista, error: erroLeitura } = await supabase

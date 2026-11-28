@@ -899,6 +899,22 @@ describe("biparNoCarrinho: tamanho da embalagem (0033)", () => {
     expect(itemGravado().arg).toMatchObject({ pack_size: 1.235, pack_unit: "kg" });
   });
 
+  it("multipacote: 12 rolos de 30 m grava tamanho 30 m e pacote 12 (sem multiplicar a quantidade comprada)", async () => {
+    await biparNoCarrinho(LISTA, bipe({ tam: "30", un: "m", pct: "12", qtd: "2" }));
+    expect(itemGravado().arg).toMatchObject({ pack_size: 30, pack_unit: "m", pack_count: 12, quantidade: "2" });
+  });
+
+  it("pacote 1 ou vazio grava pack_count nulo; pacote inválido é recusado sem gravar", async () => {
+    await biparNoCarrinho(LISTA, bipe({ tam: "400", un: "g", pct: "1" }));
+    expect(itemGravado().arg).toMatchObject({ pack_size: 400, pack_count: null });
+    for (const pct of ["0", "1000", "2,5", "abc", "-3"]) {
+      estado.chamadas = [];
+      const r = await biparNoCarrinho(LISTA, bipe({ tam: "30", un: "m", pct }));
+      expect(r.error).toMatch(/Unidades no pacote/);
+      expect(gravacoes()).toEqual([]);
+    }
+  });
+
   it("sem tamanho: nenhuma coluna nova vai ao banco", async () => {
     await biparNoCarrinho(LISTA, bipe({}));
     expect(itemGravado().arg).not.toHaveProperty("pack_size");
@@ -939,7 +955,7 @@ describe("biparNoCarrinho: tamanho da embalagem (0033)", () => {
     estado.leituras["compartilhada_com"] = { data: { compartilhada_com: null }, error: null };
     await biparNoCarrinho(LISTA, bipe({ tam: "400", un: "g" }));
     const sugestao = gravacoes().find((g) => g.tabela === "products_catalog" && g.op === "update" && "pack_size" in (g.arg as object));
-    expect(sugestao?.arg).toEqual({ pack_size: 400, pack_unit: "g" });
+    expect(sugestao?.arg).toEqual({ pack_size: 400, pack_unit: "g", pack_count: null });
     expect(sugestao?.filtros).toEqual(expect.arrayContaining([["household_id", ["h1"]], ["barcode_ean", [EAN]]]));
   });
 });

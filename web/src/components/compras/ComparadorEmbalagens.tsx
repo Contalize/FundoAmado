@@ -8,6 +8,7 @@ import {
   EVENTO_COMPARAR,
   fmtPct,
   lerNumero,
+  lerPacote,
   UNIDADES,
   type CustoNormalizado,
   type DetalheComparar,
@@ -20,15 +21,24 @@ interface Campos {
   tamanho: string;
   unidade: UnidadeEmbalagem;
   preco: string;
+  pacote: string; // unidades no pacote; vazio = 1
 }
 
-const VAZIO: Campos = { tamanho: "", unidade: "g", preco: "" };
+const VAZIO: Campos = { tamanho: "", unidade: "g", preco: "", pacote: "" };
 
 function embalagem(c: Campos): Embalagem {
-  return { preco: lerNumero(c.preco) ?? NaN, tamanho: lerNumero(c.tamanho) ?? NaN, unidade: c.unidade };
+  return {
+    preco: lerNumero(c.preco) ?? NaN,
+    tamanho: lerNumero(c.tamanho) ?? NaN,
+    unidade: c.unidade,
+    pacote: lerPacote(c.pacote) ?? NaN, // inválido: a conta não sai
+  };
 }
 
-const rotulo = (c: Campos) => `${c.tamanho.trim()} ${c.unidade}`;
+const rotulo = (c: Campos) => {
+  const n = lerPacote(c.pacote) ?? 1;
+  return `${n > 1 ? `${n} × ` : ""}${c.tamanho.trim()} ${c.unidade}`;
+};
 const custo = (c: CustoNormalizado) => `${fmtBRL(c.valor)} / ${BASE_DO_EIXO[c.eixo]}`;
 
 // Duas embalagens (do mesmo produto ou de parecidos): qual custa menos por 100 g, 100 ml ou unidade. Abre numa gaveta
@@ -60,7 +70,7 @@ export function ComparadorEmbalagens() {
     const aoPedir = (ev: Event) => {
       const d = (ev as CustomEvent<DetalheComparar>).detail;
       if (estaVazia.current) {
-        setA({ tamanho: d.tamanho, unidade: d.unidade, preco: d.preco });
+        setA({ tamanho: d.tamanho, unidade: d.unidade, preco: d.preco, pacote: d.pacote });
         setB((atual) => (bManualRef.current ? atual : { ...atual, unidade: d.unidade }));
       }
       ref.current?.showModal();
@@ -125,6 +135,17 @@ export function ComparadorEmbalagens() {
             style={{ flex: 1, minWidth: 0 }}
           />
         </div>
+        <input
+          className="form-control"
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder="Unidades no pacote (ex.: 12 rolos)"
+          aria-label={`Unidades no pacote da embalagem ${nome}`}
+          aria-invalid={lerPacote(c.pacote) === null}
+          value={c.pacote}
+          onChange={(e) => set({ ...c, pacote: e.target.value })}
+          style={{ marginTop: 8 }}
+        />
       </fieldset>
     );
   }
@@ -164,7 +185,15 @@ export function ComparadorEmbalagens() {
                 A: <strong>{custo(r.a)}</strong> · B: <strong>{custo(r.b)}</strong>
               </p>
               {r.tipo === "empate" && <p style={{ fontWeight: 700, margin: 0 }}>Praticamente o mesmo custo.</p>}
-              {r.tipo === "vence" && (
+              {r.tipo === "vence" && r.pequena && (
+                <p style={{ fontWeight: 700, margin: 0 }}>
+                  Diferença pequena ({fmtPct(r.economiaPct)}): decida pela marca e pela qualidade.
+                  <span style={{ display: "block", fontWeight: 400 }}>
+                    Pelo custo, {r.vencedor.toUpperCase()} ({rotulo(r.vencedor === "a" ? a : b)}) sai um pouco mais em conta.
+                  </span>
+                </p>
+              )}
+              {r.tipo === "vence" && !r.pequena && (
                 <p style={{ fontWeight: 700, margin: 0 }}>
                   Mais vantajosa: {r.vencedor.toUpperCase()} ({rotulo(r.vencedor === "a" ? a : b)}) · {fmtPct(r.economiaPct)} mais
                   barata
@@ -177,6 +206,9 @@ export function ComparadorEmbalagens() {
             </>
           )}
         </div>
+        <p className="form-hint" style={{ margin: 0 }}>
+          Compara só o custo por quantidade, com o preço da embalagem inteira. Confira marca, folhas e concentração.
+        </p>
         <button type="button" className="row-action-btn" style={{ width: "100%" }} onClick={limpar}>
           Limpar e comparar outro
         </button>

@@ -3,19 +3,65 @@
 // sai do app"). Vai só o número do código, do servidor; a Política de Privacidade (§4) diz isso. Acha comida
 // conhecida e quase nenhuma ração (VISAO_PRODUTO §3.12): sem resposta, a pessoa dá o nome, como antes.
 
+import { normalizar } from "@/lib/compras";
 import { ehUnidade, type UnidadeEmbalagem } from "@/lib/embalagem";
 import { fmtBRL } from "@/lib/format";
 
-// Tamanho da unidade (400 g, 1,5 l, 12 un), como foi digitado. Nunca multiplica pela quantidade comprada.
+// Tamanho de CADA unidade (400 g, 1,5 l, 30 m) e quantas vêm no pacote (12 rolos), como foram digitados. Nunca multiplica
+// pela quantidade comprada.
 export interface Tamanho {
   tamanho: number;
   unidade: UnidadeEmbalagem;
+  pacote: number; // 1 quando não é multipacote
 }
 
-// Colunas pack_size/pack_unit (0033) viram Tamanho; um sem o outro, ou valor fora da regra, não é tamanho.
-export function tamanhoDe(size: unknown, unit: unknown): Tamanho | null {
+// Colunas pack_size/pack_unit/pack_count (0033) viram Tamanho; um sem o outro, ou valor fora da regra, não é tamanho.
+export function tamanhoDe(size: unknown, unit: unknown, count?: unknown): Tamanho | null {
   const n = typeof size === "string" ? Number(size) : size;
-  return typeof n === "number" && Number.isFinite(n) && n > 0 && ehUnidade(unit) ? { tamanho: n, unidade: unit } : null;
+  if (!(typeof n === "number" && Number.isFinite(n) && n > 0 && ehUnidade(unit))) return null;
+  const c = typeof count === "string" ? Number(count) : count;
+  const pacote = typeof c === "number" && Number.isInteger(c) && c >= 1 && c <= 999 ? c : 1;
+  return { tamanho: n, unidade: unit, pacote };
+}
+
+// "400 g", "1,5 l", "12 × 30 m".
+export const textoDoTamanho = (t: Tamanho): string =>
+  `${t.pacote > 1 ? `${t.pacote} × ` : ""}${String(t.tamanho).replace(".", ",")} ${t.unidade}`;
+
+// Uma compra anterior com tamanho, para "comparar com…" (cada uma com o próprio custo por base).
+export interface CompraParecida {
+  nome: string;
+  ean: string | null;
+  preco: number; // preço do pacote
+  data: string; // AAAA-MM-DD
+  embalagem: Tamanho;
+}
+
+// "Requeijão Cremoso 400g" → "requeijao cremoso": sem acento, sem o tamanho que vem no nome.
+const TAMANHO_NO_NOME = /\b\d+(?:[.,]\d+)?\s*(?:kg|g|mg|ml|lt|l|un|und|m|cm)\b/g;
+export const chaveDoNome = (nome: string): string =>
+  normalizar(nome).replace(TAMANHO_NO_NOME, " ").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+
+// Compras anteriores do que parece ser o MESMO produto em outra embalagem (outro código de barras): as duas primeiras
+// palavras do nome iguais ("requeijao cremoso"; "Requeijão Light" não entra). Nada é gravado: a pessoa vê e decide.
+// `candidatas` vem da mais nova para a mais antiga; sai no máximo `max`, uma por código/tamanho.
+export function comprasParecidas(nome: string, ean: string, candidatas: CompraParecida[], max = 5): CompraParecida[] {
+  const base = chaveDoNome(nome).split(" ").filter(Boolean);
+  if (base.length === 0) return [];
+  const palavras = Math.min(2, base.length);
+  const vistos = new Set<string>();
+  const achadas: CompraParecida[] = [];
+  for (const c of candidatas) {
+    if (c.ean === ean) continue;
+    const alvo = chaveDoNome(c.nome).split(" ").filter(Boolean);
+    if (alvo.length < palavras || base.slice(0, palavras).join(" ") !== alvo.slice(0, palavras).join(" ")) continue;
+    const id = `${c.ean ?? chaveDoNome(c.nome)}|${c.embalagem.tamanho}${c.embalagem.unidade}x${c.embalagem.pacote}`;
+    if (vistos.has(id)) continue;
+    vistos.add(id);
+    achadas.push(c);
+    if (achadas.length >= max) break;
+  }
+  return achadas;
 }
 
 export interface Produto {

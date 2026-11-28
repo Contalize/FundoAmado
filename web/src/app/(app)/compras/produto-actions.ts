@@ -4,7 +4,15 @@ import { MSG_SEM_SESSAO } from "@/lib/actions";
 import { listasDaFamilia } from "@/lib/consulta";
 import { getHouseholdContext } from "@/lib/household";
 import { createClient } from "@/lib/supabase/server";
-import { adaptarOpenFoodFacts, normalizarEan, tamanhoDe, type PrecoPago, type Produto } from "@/lib/produtos";
+import {
+  adaptarOpenFoodFacts,
+  comprasParecidas,
+  normalizarEan,
+  tamanhoDe,
+  type CompraParecida,
+  type PrecoPago,
+  type Produto,
+} from "@/lib/produtos";
 
 export type BuscaProdutoResultado =
   | { encontrado: true; produto: Produto; historico: PrecoPago[] }
@@ -40,7 +48,7 @@ export async function buscarProduto(codigo: string): Promise<BuscaProdutoResulta
   const supabase = await createClient();
   const listasFamilia = await listasDaFamilia(supabase, ctx.householdId);
   const consultar = (comTamanho: boolean) => {
-    const pack = comTamanho ? ", pack_size, pack_unit" : "";
+    const pack = comTamanho ? ", pack_size, pack_unit, pack_count" : "";
     return Promise.all([
       supabase
         .from("products_catalog")
@@ -56,6 +64,7 @@ export async function buscarProduto(codigo: string): Promise<BuscaProdutoResulta
           last_paid_price: number | null;
           pack_size?: number | string | null;
           pack_unit?: string | null;
+          pack_count?: number | null;
         }>(),
       supabase
         .from("itens_compra")
@@ -72,6 +81,7 @@ export async function buscarProduto(codigo: string): Promise<BuscaProdutoResulta
             comprado_em: string | null;
             pack_size?: number | string | null;
             pack_unit?: string | null;
+            pack_count?: number | null;
           }[]
         >(),
     ]);
@@ -87,7 +97,7 @@ export async function buscarProduto(codigo: string): Promise<BuscaProdutoResulta
     .map((i) => ({
       preco: Number(i.preco),
       data: i.comprado_em!.slice(0, 10),
-      embalagem: tamanhoDe(i.pack_size, i.pack_unit),
+      embalagem: tamanhoDe(i.pack_size, i.pack_unit, i.pack_count),
     }));
   const c = catalogo.data;
   const nome = c?.name ?? linhas[0]?.nome;
@@ -107,8 +117,55 @@ export async function buscarProduto(codigo: string): Promise<BuscaProdutoResulta
       categoria: c?.category ?? null,
       imagemUrl: c?.image_url ?? null,
       unidade: c?.unit ?? null,
-      embalagem: tamanhoDe(c?.pack_size, c?.pack_unit),
+      embalagem: tamanhoDe(c?.pack_size, c?.pack_unit, c?.pack_count),
       ultimoPreco: historico[0]?.preco ?? (c?.last_paid_price != null ? Number(c.last_paid_price) : null),
     },
   };
+}
+
+// "Comparar com…": compras anteriores, em outras embalagens e outros códigos, do que parece ser o mesmo produto (as duas
+// primeiras palavras do nome). Nada é gravado: a pessoa vê o custo de cada uma e decide. Só entram compras com tamanho;
+// antes da 0033 a consulta falha e a lista vem vazia.
+export async function buscarComprasParecidas(
+  nome: string,
+  codigo: string,
+): Promise<{ compras: CompraParecida[] } | { erro: string }> {
+  const ctx = await getHouseholdContext();
+  if (!ctx) return { erro: MSG_SEM_SESSAO };
+  const ean = typeof codigo === "string" ? normalizarEan(codigo) : null;
+  if (!ean) return { erro: "Código de barras inválido." };
+  if (typeof nome !== "string" || !nome.trim() || nome.length > 80) return { compras: [] };
+
+  const supabase = await createClient();
+  const listasFamilia = await listasDaFamilia(supabase, ctx.householdId);
+  const { data, error } = await supabase
+    .from("itens_compra")
+    .select("nome, ean, preco, comprado_em, pack_size, pack_unit, pack_count")
+    .eq("household_id", ctx.householdId)
+    .in("lista_id", listasFamilia)
+    .not("pack_size", "is", null)
+    .not("preco", "is", null)
+    .not("comprado_em", "is", null)
+    .order("created_at", { ascending: false })
+    .limit(200)
+    .returns<
+      {
+        nome: string;
+        ean: string | null;
+        preco: number;
+        comprado_em: string;
+        pack_size: number | string;
+        pack_unit: string;
+        pack_count: number | null;
+      }[]
+    >();
+  if (error) return { compras: [] };
+  const candidatas: CompraParecida[] = [];
+  for (const i of data ?? []) {
+    const embalagem = tamanhoDe(i.pack_size, i.pack_unit, i.pack_count);
+    if (embalagem) {
+      candidatas.push({ nome: i.nome, ean: i.ean, preco: Number(i.preco), data: i.comprado_em.slice(0, 10), embalagem });
+    }
+  }
+  return { compras: comprasParecidas(nome, ean, candidatas) };
 }

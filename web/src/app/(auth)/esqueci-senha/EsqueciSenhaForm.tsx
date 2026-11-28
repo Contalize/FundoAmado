@@ -9,7 +9,8 @@ import { MensagemErro } from "@/components/auth/MensagemErro";
 import { BotaoEnviar } from "@/components/auth/BotaoEnviar";
 import { pedirRecuperacao, type AuthState } from "../actions";
 
-const LINK_INVALIDO = "Esse link de senha já foi usado ou expirou. Peça outro aqui e use o e-mail mais recente.";
+const LINK_INVALIDO =
+  "Esse link de senha já foi usado, expirou ou foi aberto em outro aparelho. Peça outro aqui, use o e-mail mais recente e abra o link no mesmo aparelho e navegador em que fez o pedido.";
 
 // linkInvalido: /auth/confirm manda pra cá com ?erro=link-invalido quando o link de senha falha.
 export function EsqueciSenhaForm({ linkInvalido }: { linkInvalido: boolean }) {

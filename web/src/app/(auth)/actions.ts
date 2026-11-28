@@ -3,6 +3,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { siteUrlDeProducao } from "@/lib/links-de-auth";
 import { validarSenha } from "@/lib/senha";
 import {
   COOKIE_RECOVERY,
@@ -29,8 +30,14 @@ export interface AuthState extends ActionResult {
 // (o link do e-mail apontaria pro domínio forjado). Sem a env var, só o `npm run dev` local cai
 // no header; em produção a falta dela é erro de configuração, não um fallback silencioso.
 async function origem(): Promise<string> {
+  if (process.env.NODE_ENV === "production") {
+    // Em produção o endereço do e-mail tem de ser o do site: https, sem caminho e nunca localhost (o link de recuperação
+    // que apontava para o computador de quem configurou já aconteceu). Valor ruim para o envio, em vez de mandar link inútil.
+    const site = siteUrlDeProducao(process.env.SITE_URL);
+    if (!site) throw new Error("SITE_URL ausente ou inválida em produção (precisa ser https e não localhost).");
+    return site;
+  }
   if (process.env.SITE_URL) return process.env.SITE_URL;
-  if (process.env.NODE_ENV === "production") throw new Error("SITE_URL ausente em produção.");
   const h = await headers();
   const proto = h.get("x-forwarded-proto") ?? (process.env.NODE_ENV === "development" ? "http" : "https");
   return `${proto}://${h.get("host")}`;
@@ -63,6 +70,15 @@ export async function cadastrar(_prev: AuthState, formData: FormData): Promise<A
   const aceiteError = erroDoAceite(formData);
   if (aceiteError) return { error: aceiteError };
 
+  // SITE_URL ruim em produção: não cria a conta nem manda e-mail de confirmação com link que não abre (o motivo vai ao log).
+  let site: string;
+  try {
+    site = await origem();
+  } catch (e) {
+    console.error("cadastrar:", e instanceof Error ? e.message : e);
+    return { error: "Não foi possível criar a conta agora. Tente novamente em alguns minutos." };
+  }
+
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({
     email,
@@ -71,7 +87,7 @@ export async function cadastrar(_prev: AuthState, formData: FormData): Promise<A
     options: {
       // Passa por /auth/confirm: com o template padrão do Supabase o link volta com um `code`, e é lá que ele
       // vira sessão. Direto em /onboarding a pessoa chegava sem sessão e caía no login.
-      emailRedirectTo: `${await origem()}/auth/confirm?next=/onboarding`,
+      emailRedirectTo: `${site}/auth/confirm?next=/onboarding`,
       data: { display_name: displayName, ...metadadosDoAceite() },
     },
   });
@@ -93,11 +109,20 @@ export async function cadastrar(_prev: AuthState, formData: FormData): Promise<A
 export async function pedirRecuperacao(_prev: AuthState, formData: FormData): Promise<AuthState> {
   const email = String(formData.get("email") ?? "").trim();
 
+  // SITE_URL ruim em produção: não manda e-mail com link que não abre. A pessoa vê a mensagem genérica; o motivo vai ao log.
+  let site: string;
+  try {
+    site = await origem();
+  } catch (e) {
+    console.error("pedirRecuperacao:", e instanceof Error ? e.message : e);
+    return { error: "Não foi possível enviar o e-mail. Tente novamente em alguns minutos." };
+  }
+
   const supabase = await createClient();
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     // Vale para o template padrão do Supabase, que devolve a pessoa aqui com um `code`. O template do README
     // (token_hash) já aponta para /auth/confirm e ignora este endereço.
-    redirectTo: `${await origem()}/auth/confirm?next=${RECOVERY_PATH}`,
+    redirectTo: `${site}/auth/confirm?next=${RECOVERY_PATH}`,
   });
   // O Supabase responde sucesso mesmo pra e-mail sem conta (mesma proteção contra
   // enumeração); um erro aqui é infra (rede, rate limit), não "e-mail não existe".

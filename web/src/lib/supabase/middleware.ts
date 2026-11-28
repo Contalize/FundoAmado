@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { ACEITE_PATH, aceitouTermosVigentes } from "@/lib/termos";
 import { MODULOS_PATH, modulosEscolhidos } from "@/lib/modulos";
+import { destinoDoLinkDeAuth } from "@/lib/links-de-auth";
 
 // Acessíveis sem sessão (os textos legais também: o cadastro os linka antes de existir conta). "/" é a página que
 // apresenta o app (texto fixo, sem dado nenhum).
@@ -62,6 +63,20 @@ export async function updateSession(request: NextRequest) {
     response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
     return redirect;
   };
+
+  // Link de e-mail do Supabase que caiu na raiz ou em /login (Site URL ou Redirect URLs do painel fora do esperado): vai para
+  // /auth/confirm, que consome o código. Antes do redirect de quem já está logado, que descartaria a query.
+  if (request.method === "GET") {
+    const destino = destinoDoLinkDeAuth(pathname, request.nextUrl.searchParams);
+    if (destino) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/auth/confirm";
+      url.search = destino.slice(destino.indexOf("?"));
+      const redirect = NextResponse.redirect(url);
+      response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
+      return redirect;
+    }
+  }
 
   if (!user && !PUBLIC_PATHS.includes(pathname)) {
     return redirecionar("/login");

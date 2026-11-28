@@ -5,19 +5,31 @@ import { Scale, ShoppingCart, X } from "lucide-react";
 import { adicionarItemNatural, biparNoCarrinho } from "@/app/(app)/compras/actions";
 import { chamarAction } from "@/lib/chamar-action";
 import { avisar } from "@/lib/avisos";
+import { SEM_CONEXAO } from "@/lib/chamar-action";
 import { quantidadeDoBipe } from "@/lib/compras";
 import {
   BASE_DO_EIXO,
   compararComUltima,
+  custoNormalizado,
   EVENTO_COMPARAR,
   fmtPct,
   lerNumero,
+  lerPacote,
   UNIDADES,
   type DetalheComparar,
+  type Embalagem,
   type UnidadeEmbalagem,
 } from "@/lib/embalagem";
 import { fmtBRL } from "@/lib/format";
-import { textoDoHistorico, type PrecoPago, type Produto } from "@/lib/produtos";
+import { textoDoHistorico, textoDoTamanho, type CompraParecida, type PrecoPago, type Produto, type Tamanho } from "@/lib/produtos";
+import { buscarComprasParecidas } from "@/app/(app)/compras/produto-actions";
+
+const comoEmbalagem = (preco: number, t: Tamanho): Embalagem => ({
+  preco,
+  tamanho: t.tamanho,
+  unidade: t.unidade,
+  pacote: t.pacote,
+});
 
 export interface Bipado {
   ean: string;
@@ -54,15 +66,40 @@ export function ProdutoBipado({
   const [un, setUn] = useState<UnidadeEmbalagem>(sugerido?.unidade ?? "g");
   const [editandoTam, setEditandoTam] = useState(!sugerido);
   const tamNum = lerNumero(tam);
-  // Compara com a última compra que tem tamanho (o preço dela também é o da unidade). Sem tamanho dos dois lados, nada.
-  const anterior = historico.find((h) => h.embalagem);
-  const vs =
-    precoNum !== null && tamNum !== null && anterior?.embalagem
-      ? compararComUltima(
-          { preco: precoNum, tamanho: tamNum, unidade: un },
-          { preco: anterior.preco, tamanho: anterior.embalagem.tamanho, unidade: anterior.embalagem.unidade },
-        )
+  // Unidades no pacote (12 rolos): só em multipacote. Não é a quantidade comprada (os chips acima).
+  const [pct, setPct] = useState(sugerido && sugerido.pacote > 1 ? String(sugerido.pacote) : "");
+  const pacoteNum = lerPacote(pct);
+  const [nome, setNome] = useState(produto?.nome ?? "");
+  const atual: Embalagem | null =
+    precoNum !== null && tamNum !== null && pacoteNum !== null
+      ? { preco: precoNum, tamanho: tamNum, unidade: un, pacote: pacoteNum }
       : null;
+  // Compara com a última compra que tem tamanho (o preço dela também é o da embalagem). Sem tamanho dos dois lados, nada.
+  const anterior = historico.find((h) => h.embalagem);
+  const vs = atual && anterior?.embalagem ? compararComUltima(atual, comoEmbalagem(anterior.preco, anterior.embalagem)) : null;
+  // Por que o indicador não aparece (a pessoa não deve ficar sem saber).
+  const semBase =
+    atual && !vs && historico.length > 0
+      ? anterior
+        ? "Unidade diferente da última compra: não dá para comparar."
+        : "Sem tamanho na compra anterior: a comparação começa nesta compra."
+      : null;
+  // "Comparar com…": compras anteriores do mesmo produto em outra embalagem (outro código de barras). Nada é gravado.
+  const [parecidas, setParecidas] = useState<CompraParecida[] | null>(null);
+  const [erroParecidas, setErroParecidas] = useState<string | null>(null);
+  const [buscando, startBusca] = useTransition();
+  function buscarParecidas() {
+    setErroParecidas(null);
+    startBusca(async () => {
+      try {
+        const r = await buscarComprasParecidas(nome, ean);
+        if ("erro" in r) return setErroParecidas(r.erro);
+        setParecidas(r.compras);
+      } catch {
+        setErroParecidas(SEM_CONEXAO);
+      }
+    });
+  }
   const qtdNum = quantidadeDoBipe(qtd);
   const qtdOk = qtdNum !== "invalida";
   const multiplo = typeof qtdNum === "number" ? qtdNum : 1;
@@ -78,6 +115,7 @@ export function ProdutoBipado({
     fd.set("ean", ean);
     const nome = String(fd.get("nome") ?? "").trim();
     if (!qtdOk) return setErro("Quantidade inválida: use um número inteiro de 1 a 99.");
+    if (pacoteNum === null) return setErro("Unidades no pacote: use um número inteiro de 1 a 999.");
     setErro(null);
     startTransition(async () => {
       const r = await chamarAction(() => biparNoCarrinho(listaId, fd));
@@ -125,7 +163,8 @@ export function ProdutoBipado({
             id={`bipado-nome-${ean}`}
             name="nome"
             className="form-control"
-            defaultValue={produto?.nome ?? ""}
+            value={nome}
+            onChange={(e) => setNome(e.target.value)}
             required
             maxLength={80}
             autoComplete="off"
@@ -164,7 +203,7 @@ export function ProdutoBipado({
         </div>
         <div className="form-group">
           <label className="form-label" htmlFor={`bipado-preco-${ean}`}>
-            Preço da unidade (R$)
+            Preço de cada embalagem (R$)
           </label>
           <input
             id={`bipado-preco-${ean}`}
@@ -184,6 +223,7 @@ export function ProdutoBipado({
               {multiplo} × {fmtBRL(precoNum)} = {fmtBRL(Math.round(precoNum * multiplo * 100) / 100)}
             </p>
           )}
+          <p className="form-hint">Preço da embalagem inteira (a granel: tamanho 1 kg e o preço do kg). Promoção entra como foi paga.</p>
           <p className="form-hint">{textoHistorico ?? "Primeira vez: o preço de hoje começa o histórico deste produto."}</p>
           {ultimo !== null && preco === "" && (
             <button type="button" className="chip" onClick={() => setPreco(ultimo.toFixed(2).replace(".", ","))}>
@@ -194,9 +234,10 @@ export function ProdutoBipado({
         <div className="form-group">
           <input type="hidden" name="tam" value={tam} />
           <input type="hidden" name="un" value={tamNum !== null ? un : ""} />
+          <input type="hidden" name="pct" value={pct} />
           {!editandoTam && tamNum !== null ? (
             <p className="form-hint" style={{ margin: 0 }}>
-              Embalagem: {tam} {un}{" "}
+              Embalagem da última compra: {textoDoTamanho({ tamanho: tamNum, unidade: un, pacote: pacoteNum ?? 1 })}. Mudou?{" "}
               <button type="button" className="chip" onClick={() => setEditandoTam(true)}>
                 Alterar
               </button>
@@ -233,6 +274,26 @@ export function ProdutoBipado({
                 </select>
               </div>
               {tam.trim() !== "" && tamNum === null && <p className="form-hint">Use só o número, ex.: 400 ou 1,5.</p>}
+              <label className="form-label" htmlFor={`bipado-pct-${ean}`} style={{ marginTop: 8 }}>
+                Unidades no pacote (opcional)
+              </label>
+              <input
+                id={`bipado-pct-${ean}`}
+                className="form-control"
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="Ex.: 12"
+                value={pct}
+                onChange={(e) => setPct(e.target.value)}
+                aria-invalid={pacoteNum === null}
+                style={{ width: 120 }}
+              />
+              {pacoteNum === null && <p className="form-hint">Use um número inteiro de 1 a 999.</p>}
+              <p className="form-hint">
+                {un === "m"
+                  ? "Papel higiênico: tamanho de cada rolo em metros e, aqui, quantos rolos vêm. Confira também as folhas e a qualidade."
+                  : "Tamanho de cada unidade. Pacote com várias (ex.: 12 rolos), diga quantas."}
+              </p>
             </>
           )}
           <div aria-live="polite">
@@ -244,20 +305,60 @@ export function ProdutoBipado({
                   : ` · ${fmtPct(vs.pct)} ${vs.tipo === "menor" ? "mais barato" : "mais caro"} que a última compra (${fmtBRL(vs.ultima.valor)})`}
               </p>
             )}
+            {semBase && <p className="form-hint">{semBase}</p>}
           </div>
-          {precoNum !== null && tamNum !== null && (
-            <button
-              type="button"
-              className="chip"
-              onClick={() =>
-                window.dispatchEvent(
-                  new CustomEvent<DetalheComparar>(EVENTO_COMPARAR, { detail: { tamanho: tam, unidade: un, preco } }),
-                )
-              }
-            >
-              <Scale size={14} aria-hidden /> Comparar com outra embalagem
-            </button>
+          {atual && (
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="chip"
+                onClick={() =>
+                  window.dispatchEvent(
+                    new CustomEvent<DetalheComparar>(EVENTO_COMPARAR, {
+                      detail: { tamanho: tam, unidade: un, preco, pacote: pct },
+                    }),
+                  )
+                }
+              >
+                <Scale size={14} aria-hidden /> Comparar com outra embalagem
+              </button>
+              {nome.trim() && (
+                <button type="button" className="chip" disabled={buscando} onClick={buscarParecidas}>
+                  {buscando ? "Buscando…" : "Comparar com compras parecidas"}
+                </button>
+              )}
+            </div>
           )}
+          {erroParecidas && <p className="form-hint">{erroParecidas}</p>}
+          {parecidas !== null &&
+            (parecidas.length === 0 ? (
+              <p className="form-hint">
+                Nenhuma compra parecida com tamanho registrado ainda. Compras anteriores sem tamanho ficam de fora.
+              </p>
+            ) : (
+              <ul className="compra-lista" style={{ margin: "6px 0 0" }}>
+                {parecidas.map((c) => {
+                  const custo = custoNormalizado(comoEmbalagem(c.preco, c.embalagem));
+                  const cmp = atual ? compararComUltima(atual, comoEmbalagem(c.preco, c.embalagem)) : null;
+                  return (
+                    <li key={`${c.ean}-${c.data}-${c.embalagem.tamanho}`} className="list-meta" style={{ padding: "4px 0" }}>
+                      <strong>{c.nome}</strong> · {textoDoTamanho(c.embalagem)} · {fmtBRL(c.preco)} em {c.data.slice(8, 10)}/
+                      {c.data.slice(5, 7)}
+                      {custo && ` · ${fmtBRL(custo.valor)} / ${BASE_DO_EIXO[custo.eixo]}`}
+                      {cmp && (
+                        <span style={{ display: "block", fontWeight: 600 }}>
+                          {cmp.tipo === "igual"
+                            ? "Agora: praticamente o mesmo custo."
+                            : cmp.pct < 5
+                              ? `Agora: diferença pequena (${fmtPct(cmp.pct)} ${cmp.tipo === "menor" ? "mais barato" : "mais caro"}). Veja marca e qualidade.`
+                              : `Agora: ${fmtPct(cmp.pct)} ${cmp.tipo === "menor" ? "mais barato" : "mais caro"} por ${BASE_DO_EIXO[cmp.atual.eixo]}.`}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            ))}
         </div>
         {erro && (
           <p className="login-error" role="alert">

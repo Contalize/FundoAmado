@@ -15,7 +15,7 @@ vi.mock("@/lib/supabase/server", () => ({
     from: (tabela: string) => {
       const cadeia: Record<string, unknown> = {};
       let colunas = "";
-      for (const m of ["eq", "in", "order", "limit", "returns", "maybeSingle"]) cadeia[m] = () => cadeia;
+      for (const m of ["eq", "in", "not", "order", "limit", "returns", "maybeSingle"]) cadeia[m] = () => cadeia;
       cadeia.select = (c: string) => {
         colunas = c;
         return cadeia;
@@ -33,7 +33,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-import { buscarProduto } from "./produto-actions";
+import { buscarComprasParecidas, buscarProduto } from "./produto-actions";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -70,8 +70,8 @@ describe("buscarProduto: tamanho da embalagem (0033)", () => {
     const r = await buscarProduto("7891000100103");
     expect(r).toMatchObject({ encontrado: true });
     if (!("produto" in r)) throw new Error("esperava produto");
-    expect(r.produto.embalagem).toEqual({ tamanho: 200, unidade: "g" });
-    expect(r.historico.map((h) => h.embalagem)).toEqual([{ tamanho: 200, unidade: "g" }, null]);
+    expect(r.produto.embalagem).toEqual({ tamanho: 200, unidade: "g", pacote: 1 });
+    expect(r.historico.map((h) => h.embalagem)).toEqual([{ tamanho: 200, unidade: "g", pacote: 1 }, null]);
   });
 
   it("antes da 0033: repete sem as colunas novas e o produto conhecido continua conhecido", async () => {
@@ -82,5 +82,43 @@ describe("buscarProduto: tamanho da embalagem (0033)", () => {
     expect(r).toMatchObject({ encontrado: true, produto: { nome: "Requeijão", embalagem: null } });
     expect(banco.consultas.filter((c) => c.colunas.includes("pack_size"))).toHaveLength(2);
     expect(banco.consultas.filter((c) => !c.colunas.includes("pack_size"))).toHaveLength(2);
+  });
+});
+
+describe("buscarComprasParecidas: comparar com…", () => {
+  const compra = (nome: string, ean: string | null, preco: number, size: number, unit: string, count: number | null = null) => ({
+    nome,
+    ean,
+    preco,
+    comprado_em: "2026-11-10T10:00:00Z",
+    pack_size: size,
+    pack_unit: unit,
+    pack_count: count,
+  });
+
+  it("acha o mesmo produto em outra embalagem e outro código, e não o Light nem o próprio código", async () => {
+    banco.itens = [
+      compra("Requeijão Cremoso 200g", "7891000200001", 9, 200, "g"),
+      compra("Requeijão Light 200g", "7891000200002", 8, 200, "g"),
+      compra("Requeijão Cremoso 400g", "7891000100103", 20, 400, "g"),
+      compra("Papel higiênico folha dupla", "7891000300001", 18, 30, "m", 12),
+    ];
+    const r = await buscarComprasParecidas("Requeijão Cremoso 400g", "7891000100103");
+    expect(r).toEqual({ compras: [expect.objectContaining({ ean: "7891000200001", preco: 9, embalagem: { tamanho: 200, unidade: "g", pacote: 1 } })] });
+  });
+
+  it("papel higiênico traz o multipacote (12 rolos de 30 m)", async () => {
+    banco.itens = [compra("Papel Higiênico Folha Dupla 12 rolos", "7891000300001", 18, 30, "m", 12)];
+    const r = await buscarComprasParecidas("Papel higienico folha dupla 24 rolos", "7891000300002");
+    expect(r).toEqual({ compras: [expect.objectContaining({ embalagem: { tamanho: 30, unidade: "m", pacote: 12 } })] });
+  });
+
+  it("antes da 0033 (consulta falha) ou sem nome: lista vazia, sem erro; código ruim é recusado", async () => {
+    banco.semTamanho = true;
+    banco.itens = [compra("Requeijão Cremoso 200g", "7891000200001", 9, 200, "g")];
+    expect(await buscarComprasParecidas("Requeijão Cremoso 400g", "7891000100103")).toEqual({ compras: [] });
+    banco.semTamanho = false;
+    expect(await buscarComprasParecidas("  ", "7891000100103")).toEqual({ compras: [] });
+    expect(await buscarComprasParecidas("Leite", "123")).toEqual({ erro: "Código de barras inválido." });
   });
 });

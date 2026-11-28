@@ -1,41 +1,61 @@
-// Custo por embalagem: compara tamanhos diferentes pelo preço de 100 g, 100 ml ou 1 unidade. Lógica pura, sem banco.
+// Custo por embalagem: compara tamanhos diferentes pelo preço de 100 g, 100 ml, 1 metro ou 1 unidade. Lógica pura, sem banco.
 // O tamanho da embalagem NUNCA vai para itens_compra.quantidade (o subtotal multiplicaria o preço por 400).
 
-export type UnidadeEmbalagem = "g" | "kg" | "ml" | "l" | "un";
-export type Eixo = "massa" | "volume" | "unidade";
+export type UnidadeEmbalagem = "g" | "kg" | "ml" | "l" | "m" | "un";
+export type Eixo = "massa" | "volume" | "comprimento" | "unidade";
 
 export interface Embalagem {
-  preco: number; // preço da embalagem inteira
-  tamanho: number; // 400 (g), 1,5 (kg), 12 (un)...
+  preco: number; // preço da embalagem inteira (do pacote todo)
+  tamanho: number; // tamanho DE CADA unidade: 400 (g), 1,5 (kg), 30 (m)...
   unidade: UnidadeEmbalagem;
+  // Quantas unidades vêm no pacote (12 rolos de 30 m: tamanho 30, unidade m, pacote 12). Ausente = 1. Não é a quantidade
+  // comprada: levar 2 pacotes não muda o custo por base.
+  pacote?: number;
 }
 
-export const UNIDADES: UnidadeEmbalagem[] = ["g", "kg", "ml", "l", "un"];
+export const UNIDADES: UnidadeEmbalagem[] = ["g", "kg", "ml", "l", "m", "un"];
 
 const EIXO: Record<UnidadeEmbalagem, { eixo: Eixo; fator: number }> = {
   g: { eixo: "massa", fator: 1 },
   kg: { eixo: "massa", fator: 1000 },
   ml: { eixo: "volume", fator: 1 },
   l: { eixo: "volume", fator: 1000 },
+  m: { eixo: "comprimento", fator: 1 },
   un: { eixo: "unidade", fator: 1 },
 };
 
-export const BASE_DO_EIXO: Record<Eixo, string> = { massa: "100 g", volume: "100 ml", unidade: "un" };
+export const BASE_DO_EIXO: Record<Eixo, string> = { massa: "100 g", volume: "100 ml", comprimento: "m", unidade: "un" };
+
+// Massa e volume se comparam por 100; metro e unidade, por 1.
+const POR_BASE: Record<Eixo, number> = { massa: 100, volume: 100, comprimento: 1, unidade: 1 };
+
+// Diferença abaixo disto não decide a compra: a tela fala em "diferença pequena" (marca, qualidade, folha, concentração).
+export const DIFERENCA_PEQUENA_PCT = 5;
+
+// Unidades no pacote: inteiro de 1 a 999. Vazio vale 1 (sem pacote); qualquer outra coisa é inválida (null).
+export function lerPacote(texto: string): number | null {
+  const t = texto.trim();
+  if (t === "") return 1;
+  if (!/^\d{1,3}$/.test(t)) return null;
+  const n = Number(t);
+  return n >= 1 && n <= 999 ? n : null;
+}
 
 // Abaixo disto a diferença é ruído (centavo de arredondamento), não vantagem.
 export const TOLERANCIA_EMPATE_PCT = 0.5;
 
 export interface CustoNormalizado {
   eixo: Eixo;
-  valor: number; // reais por 100 g, 100 ml ou 1 un. Sem arredondar: arredonde só ao exibir.
+  valor: number; // reais por 100 g, 100 ml, 1 m ou 1 un. Sem arredondar: arredonde só ao exibir.
 }
 
 export function custoNormalizado(e: Embalagem): CustoNormalizado | null {
   const u = EIXO[e.unidade];
   const ok = (n: number) => Number.isFinite(n) && n > 0;
-  if (!u || !ok(e.preco) || !ok(e.tamanho)) return null;
-  const base = e.tamanho * u.fator;
-  return { eixo: u.eixo, valor: (e.preco / base) * (u.eixo === "unidade" ? 1 : 100) };
+  const pacote = e.pacote ?? 1;
+  if (!u || !ok(e.preco) || !ok(e.tamanho) || !Number.isInteger(pacote) || pacote < 1 || pacote > 999) return null;
+  const base = e.tamanho * u.fator * pacote;
+  return { eixo: u.eixo, valor: (e.preco / base) * POR_BASE[u.eixo] };
 }
 
 export type Comparacao =
@@ -47,6 +67,7 @@ export type Comparacao =
       a: CustoNormalizado;
       b: CustoNormalizado;
       economiaPct: number; // quanto o vencedor é mais barato por base, sobre o mais caro
+      pequena: boolean; // abaixo de DIFERENCA_PEQUENA_PCT: a tela não coroa vencedor
       equivalente: number; // quanto a embalagem perdedora custaria no preço do vencedor (centavos)
       economiaReais: number; // preço da perdedora − equivalente (centavos)
     };
@@ -72,6 +93,7 @@ export function compararEmbalagens(a: Embalagem, b: Embalagem): Comparacao | nul
     a: ca,
     b: cb,
     economiaPct,
+    pequena: economiaPct < DIFERENCA_PEQUENA_PCT,
     equivalente,
     economiaReais: centavos(perdedora.preco - equivalente),
   };
@@ -86,6 +108,7 @@ export interface DetalheComparar {
   tamanho: string;
   unidade: UnidadeEmbalagem;
   preco: string;
+  pacote: string; // unidades no pacote, como digitado ("" = 1)
 }
 
 export const ehUnidade = (u: unknown): u is UnidadeEmbalagem =>

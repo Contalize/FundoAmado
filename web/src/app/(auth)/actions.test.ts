@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COOKIE_RECOVERY, cookieRecuperacaoValido, criarCookieRecuperacao } from "@/lib/recovery-cookie";
 
 const USUARIO = "11111111-1111-4111-8111-111111111111";
@@ -13,6 +13,7 @@ const auth = vi.hoisted(() => ({
   updateUser: vi.fn(),
   signOut: vi.fn(),
   resetPasswordForEmail: vi.fn(),
+  signUp: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth }) }));
@@ -30,7 +31,7 @@ vi.mock("next/headers", () => ({
   }),
 }));
 
-import { pedirRecuperacao, redefinirSenha } from "./actions";
+import { cadastrar, pedirRecuperacao, redefinirSenha } from "./actions";
 
 const formulario = (campos: Record<string, string>) => {
   const fd = new FormData();
@@ -49,6 +50,7 @@ beforeEach(() => {
   auth.updateUser.mockReset().mockResolvedValue({ error: null });
   auth.signOut.mockReset().mockResolvedValue({ error: null });
   auth.resetPasswordForEmail.mockReset().mockResolvedValue({ error: null });
+  auth.signUp.mockReset().mockResolvedValue({ data: { session: null }, error: null });
 });
 
 describe("redefinirSenha", () => {
@@ -111,8 +113,66 @@ describe("pedirRecuperacao", () => {
     });
   });
 
+  describe("em produção (o link do e-mail nunca pode apontar para o computador de quem configurou)", () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    it("SITE_URL https do site: o link volta por ele", async () => {
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("SITE_URL", "https://fundoamado.vercel.app/");
+      await pedirRecuperacao(inicial, formulario({ email: "a@b.c" }));
+      expect(auth.resetPasswordForEmail).toHaveBeenCalledWith("a@b.c", {
+        redirectTo: "https://fundoamado.vercel.app/auth/confirm?next=/redefinir-senha",
+      });
+    });
+
+    it("SITE_URL localhost, http ou ausente: não envia e-mail, devolve mensagem genérica", async () => {
+      vi.stubEnv("NODE_ENV", "production");
+      const erro = vi.spyOn(console, "error").mockImplementation(() => {});
+      for (const ruim of ["http://localhost:3000", "https://localhost:3000", "http://fundoamado.vercel.app", ""]) {
+        vi.stubEnv("SITE_URL", ruim);
+        const r = await pedirRecuperacao(inicial, formulario({ email: "a@b.c" }));
+        expect(r.error).toMatch(/Não foi possível enviar/);
+      }
+      expect(auth.resetPasswordForEmail).not.toHaveBeenCalled();
+      expect(erro).toHaveBeenCalled();
+      erro.mockRestore();
+    });
+  });
+
   it("pedido repetido (limite de envio) responde como enviado: não revela se o e-mail tem conta", async () => {
     auth.resetPasswordForEmail.mockResolvedValue({ error: { code: "over_email_send_rate_limit" } });
     expect(await pedirRecuperacao(inicial, formulario({ email: "a@b.c" }))).toEqual({ error: null, sent: true });
+  });
+});
+
+describe("cadastrar: o link de confirmação também não pode apontar para fora do site", () => {
+  const form = formulario({
+    displayName: "Ana",
+    email: "a@b.c",
+    password: "senha-nova-123",
+    confirmPassword: "senha-nova-123",
+    aceiteTermos: "on",
+    maioridade: "on",
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("SITE_URL https do site: o e-mail volta por /auth/confirm", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("SITE_URL", "https://fundoamado.vercel.app");
+    const r = await cadastrar(inicial, form);
+    expect(r).toEqual({ error: null, sent: true });
+    expect(auth.signUp).toHaveBeenCalledWith(
+      expect.objectContaining({ options: expect.objectContaining({ emailRedirectTo: "https://fundoamado.vercel.app/auth/confirm?next=/onboarding" }) }),
+    );
+  });
+
+  it("SITE_URL localhost em produção: não cria a conta e devolve mensagem, sem página de erro", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("SITE_URL", "http://localhost:3000");
+    const erro = vi.spyOn(console, "error").mockImplementation(() => {});
+    const r = await cadastrar(inicial, form);
+    expect(r.error).toMatch(/Não foi possível criar a conta/);
+    expect(auth.signUp).not.toHaveBeenCalled();
+    erro.mockRestore();
   });
 });
