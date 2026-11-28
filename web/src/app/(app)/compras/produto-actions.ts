@@ -4,7 +4,7 @@ import { MSG_SEM_SESSAO } from "@/lib/actions";
 import { listasDaFamilia } from "@/lib/consulta";
 import { getHouseholdContext } from "@/lib/household";
 import { createClient } from "@/lib/supabase/server";
-import { adaptarOpenFoodFacts, normalizarEan, type PrecoPago, type Produto } from "@/lib/produtos";
+import { adaptarOpenFoodFacts, normalizarEan, tamanhoDe, type PrecoPago, type Produto } from "@/lib/produtos";
 
 export type BuscaProdutoResultado =
   | { encontrado: true; produto: Produto; historico: PrecoPago[] }
@@ -39,36 +39,56 @@ export async function buscarProduto(codigo: string): Promise<BuscaProdutoResulta
 
   const supabase = await createClient();
   const listasFamilia = await listasDaFamilia(supabase, ctx.householdId);
-  const [catalogo, itens] = await Promise.all([
-    supabase
-      .from("products_catalog")
-      .select("name, brand, category, image_url, unit, last_paid_price")
-      .eq("household_id", ctx.householdId)
-      .eq("barcode_ean", ean)
-      .maybeSingle<{
-        name: string;
-        brand: string | null;
-        category: string | null;
-        image_url: string | null;
-        unit: string | null;
-        last_paid_price: number | null;
-      }>(),
-    supabase
-      .from("itens_compra")
-      .select("nome, preco, comprado_em")
-      .eq("household_id", ctx.householdId)
-      .in("lista_id", listasFamilia)
-      .eq("ean", ean)
-      .order("created_at", { ascending: false })
-      .limit(20)
-      .returns<{ nome: string; preco: number | null; comprado_em: string | null }[]>(),
-  ]);
+  const consultar = (comTamanho: boolean) => {
+    const pack = comTamanho ? ", pack_size, pack_unit" : "";
+    return Promise.all([
+      supabase
+        .from("products_catalog")
+        .select(`name, brand, category, image_url, unit, last_paid_price${pack}`)
+        .eq("household_id", ctx.householdId)
+        .eq("barcode_ean", ean)
+        .maybeSingle<{
+          name: string;
+          brand: string | null;
+          category: string | null;
+          image_url: string | null;
+          unit: string | null;
+          last_paid_price: number | null;
+          pack_size?: number | string | null;
+          pack_unit?: string | null;
+        }>(),
+      supabase
+        .from("itens_compra")
+        .select(`nome, preco, comprado_em${pack}`)
+        .eq("household_id", ctx.householdId)
+        .in("lista_id", listasFamilia)
+        .eq("ean", ean)
+        .order("created_at", { ascending: false })
+        .limit(20)
+        .returns<
+          {
+            nome: string;
+            preco: number | null;
+            comprado_em: string | null;
+            pack_size?: number | string | null;
+            pack_unit?: string | null;
+          }[]
+        >(),
+    ]);
+  };
+  let [catalogo, itens] = await consultar(true);
+  // Antes da 0033 a coluna do tamanho não existe e a consulta inteira falha: repete sem ela (comportamento da Fase 1).
+  if (catalogo.error?.code === "42703" || itens.error?.code === "42703") [catalogo, itens] = await consultar(false);
   // Antes da 0023 as duas consultas falham (tabela e coluna não existem): vale como "não conhece".
   const linhas = itens.data ?? [];
-  const historico = linhas
+  const historico: PrecoPago[] = linhas
     .filter((i) => i.preco != null && i.comprado_em)
     .slice(0, 5)
-    .map((i) => ({ preco: Number(i.preco), data: i.comprado_em!.slice(0, 10) }));
+    .map((i) => ({
+      preco: Number(i.preco),
+      data: i.comprado_em!.slice(0, 10),
+      embalagem: tamanhoDe(i.pack_size, i.pack_unit),
+    }));
   const c = catalogo.data;
   const nome = c?.name ?? linhas[0]?.nome;
   if (!nome) {
@@ -87,6 +107,7 @@ export async function buscarProduto(codigo: string): Promise<BuscaProdutoResulta
       categoria: c?.category ?? null,
       imagemUrl: c?.image_url ?? null,
       unidade: c?.unit ?? null,
+      embalagem: tamanhoDe(c?.pack_size, c?.pack_unit),
       ultimoPreco: historico[0]?.preco ?? (c?.last_paid_price != null ? Number(c.last_paid_price) : null),
     },
   };

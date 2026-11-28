@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { multiplicadorQuantidade, quantidadeDoBipe, subtotalItens } from "./compras";
-import { compararEmbalagens, custoNormalizado, lerNumero } from "./embalagem";
+import {
+  compararComUltima,
+  compararEmbalagens,
+  custoNormalizado,
+  ehUnidade,
+  lerNumero,
+  type Embalagem,
+  type UnidadeEmbalagem,
+} from "./embalagem";
 
 describe("custoNormalizado", () => {
   it("preço por 100 g, 100 ml e por unidade", () => {
@@ -50,6 +58,47 @@ describe("compararEmbalagens", () => {
   it("unidades por pacote: 12 un a R$ 18 perde para 6 un a R$ 8", () => {
     const r = compararEmbalagens({ preco: 18, tamanho: 12, unidade: "un" }, { preco: 8, tamanho: 6, unidade: "un" });
     expect(r?.tipo === "vence" && r.vencedor).toBe("b");
+  });
+});
+
+describe("compararComUltima", () => {
+  const e = (preco: number, tamanho: number, unidade: UnidadeEmbalagem = "g"): Embalagem => ({ preco, tamanho, unidade });
+
+  it("tamanho diferente: R$ 9,00 em 200 g contra R$ 20,00 em 400 g da última = 10% mais barato por 100 g", () => {
+    const r = compararComUltima(e(9, 200), e(20, 400));
+    expect(r?.tipo).toBe("menor");
+    expect(r?.pct).toBeCloseTo(10);
+  });
+  it("o inverso é maior, sobre a última (5,00 contra 4,50 = 11,1%)", () => {
+    const r = compararComUltima(e(20, 400), e(9, 200));
+    expect(r?.tipo).toBe("maior");
+    expect(r?.pct).toBeCloseTo(11.11, 1);
+  });
+  it("mesmo custo, ou diferença abaixo da tolerância, é igual", () => {
+    expect(compararComUltima(e(10, 200), e(20, 400))?.tipo).toBe("igual");
+    expect(compararComUltima(e(10.02, 200), e(10, 200))?.tipo).toBe("igual");
+  });
+  it("kg e g se comparam; g contra ml ou un não", () => {
+    expect(compararComUltima(e(10, 1, "kg"), e(1, 100, "g"))?.tipo).toBe("igual");
+    expect(compararComUltima(e(5, 500, "g"), e(5, 500, "ml"))).toBeNull();
+    expect(compararComUltima(e(5, 500, "g"), e(5, 6, "un"))).toBeNull();
+  });
+  it("sem tamanho ou preço de um lado, não compara", () => {
+    expect(compararComUltima(e(5, 0), e(5, 100))).toBeNull();
+    expect(compararComUltima(e(0, 100), e(5, 100))).toBeNull();
+  });
+  it("a quantidade comprada não entra: o tamanho é o da unidade", () => {
+    // 3 potes de 200 g a R$ 9,00 cada: o custo por 100 g é o de UM pote, igual ao de comprar um só.
+    expect(custoNormalizado(e(9, 200))?.valor).toBeCloseTo(4.5);
+    expect(compararComUltima(e(9, 200), e(9, 200))?.tipo).toBe("igual");
+  });
+});
+
+describe("ehUnidade", () => {
+  it("só as cinco unidades", () => {
+    expect(["g", "kg", "ml", "l", "un"].every(ehUnidade)).toBe(true);
+    expect(ehUnidade("mg")).toBe(false);
+    expect(ehUnidade(undefined)).toBe(false);
   });
 });
 

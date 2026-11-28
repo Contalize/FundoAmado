@@ -1,12 +1,21 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
-import { ShoppingCart, X } from "lucide-react";
+import { Scale, ShoppingCart, X } from "lucide-react";
 import { adicionarItemNatural, biparNoCarrinho } from "@/app/(app)/compras/actions";
 import { chamarAction } from "@/lib/chamar-action";
 import { avisar } from "@/lib/avisos";
 import { quantidadeDoBipe } from "@/lib/compras";
-import { lerNumero } from "@/lib/embalagem";
+import {
+  BASE_DO_EIXO,
+  compararComUltima,
+  EVENTO_COMPARAR,
+  fmtPct,
+  lerNumero,
+  UNIDADES,
+  type DetalheComparar,
+  type UnidadeEmbalagem,
+} from "@/lib/embalagem";
 import { fmtBRL } from "@/lib/format";
 import { textoDoHistorico, type PrecoPago, type Produto } from "@/lib/produtos";
 
@@ -39,6 +48,21 @@ export function ProdutoBipado({
   const [preco, setPreco] = useState("");
   const [qtd, setQtd] = useState("1");
   const precoNum = lerNumero(preco);
+  // Tamanho da UNIDADE (400 g). Já conhecido (catálogo ou última compra): vem preenchido e recolhido; senão, aberto e opcional.
+  const sugerido = produto?.embalagem ?? historico.find((h) => h.embalagem)?.embalagem ?? null;
+  const [tam, setTam] = useState(sugerido ? String(sugerido.tamanho).replace(".", ",") : "");
+  const [un, setUn] = useState<UnidadeEmbalagem>(sugerido?.unidade ?? "g");
+  const [editandoTam, setEditandoTam] = useState(!sugerido);
+  const tamNum = lerNumero(tam);
+  // Compara com a última compra que tem tamanho (o preço dela também é o da unidade). Sem tamanho dos dois lados, nada.
+  const anterior = historico.find((h) => h.embalagem);
+  const vs =
+    precoNum !== null && tamNum !== null && anterior?.embalagem
+      ? compararComUltima(
+          { preco: precoNum, tamanho: tamNum, unidade: un },
+          { preco: anterior.preco, tamanho: anterior.embalagem.tamanho, unidade: anterior.embalagem.unidade },
+        )
+      : null;
   const qtdNum = quantidadeDoBipe(qtd);
   const qtdOk = qtdNum !== "invalida";
   const multiplo = typeof qtdNum === "number" ? qtdNum : 1;
@@ -164,6 +188,74 @@ export function ProdutoBipado({
           {ultimo !== null && preco === "" && (
             <button type="button" className="chip" onClick={() => setPreco(ultimo.toFixed(2).replace(".", ","))}>
               Mesmo preço: {fmtBRL(ultimo)}
+            </button>
+          )}
+        </div>
+        <div className="form-group">
+          <input type="hidden" name="tam" value={tam} />
+          <input type="hidden" name="un" value={tamNum !== null ? un : ""} />
+          {!editandoTam && tamNum !== null ? (
+            <p className="form-hint" style={{ margin: 0 }}>
+              Embalagem: {tam} {un}{" "}
+              <button type="button" className="chip" onClick={() => setEditandoTam(true)}>
+                Alterar
+              </button>
+            </p>
+          ) : (
+            <>
+              <label className="form-label" htmlFor={`bipado-tam-${ean}`}>
+                Tamanho da embalagem (opcional)
+              </label>
+              <div style={{ display: "flex", gap: 8 }}>
+                <input
+                  id={`bipado-tam-${ean}`}
+                  className="form-control"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder="Ex.: 400"
+                  value={tam}
+                  onChange={(e) => setTam(e.target.value)}
+                  aria-invalid={tam.trim() !== "" && tamNum === null}
+                  style={{ flex: 1, minWidth: 0 }}
+                />
+                <select
+                  className="form-control"
+                  aria-label="Unidade do tamanho"
+                  value={un}
+                  onChange={(e) => setUn(e.target.value as UnidadeEmbalagem)}
+                  style={{ width: 84 }}
+                >
+                  {UNIDADES.map((u) => (
+                    <option key={u} value={u}>
+                      {u}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {tam.trim() !== "" && tamNum === null && <p className="form-hint">Use só o número, ex.: 400 ou 1,5.</p>}
+            </>
+          )}
+          <div aria-live="polite">
+            {vs && (
+              <p className="form-hint" style={{ fontWeight: 600 }}>
+                {fmtBRL(vs.atual.valor)} / {BASE_DO_EIXO[vs.atual.eixo]}
+                {vs.tipo === "igual"
+                  ? ` · igual à última compra (${fmtBRL(vs.ultima.valor)})`
+                  : ` · ${fmtPct(vs.pct)} ${vs.tipo === "menor" ? "mais barato" : "mais caro"} que a última compra (${fmtBRL(vs.ultima.valor)})`}
+              </p>
+            )}
+          </div>
+          {precoNum !== null && tamNum !== null && (
+            <button
+              type="button"
+              className="chip"
+              onClick={() =>
+                window.dispatchEvent(
+                  new CustomEvent<DetalheComparar>(EVENTO_COMPARAR, { detail: { tamanho: tam, unidade: un, preco } }),
+                )
+              }
+            >
+              <Scale size={14} aria-hidden /> Comparar com outra embalagem
             </button>
           )}
         </div>

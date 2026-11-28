@@ -183,6 +183,18 @@ O caminho mais previsível continua sendo colar no SQL Editor (é como as 0001 a
 
 ---
 
+## Migração 0033 (tamanho da embalagem)
+
+Só colunas novas e nulas (`pack_size`, `pack_unit`) em `itens_compra` e `products_catalog`; nada existente muda. O código novo funciona **antes** e **depois** de aplicá-la (sem as colunas, o bipe grava como antes e não mostra o indicador), então o deploy não precisa esperar.
+
+1. Backup do banco real (como nas outras).
+2. Colar `0033_tamanho_da_embalagem.sql` inteiro no SQL Editor do projeto real e rodar. Ela termina com `notify pgrst, 'reload schema'`.
+3. Conferir que as colunas existem: `select table_name, column_name from information_schema.columns where table_schema = 'public' and column_name in ('pack_size','pack_unit');` (4 linhas).
+4. No app: bipar um produto, informar o tamanho (ex.: 400 g) e pôr no carrinho; bipar o mesmo código de novo e ver o tamanho voltar preenchido. Se não voltar, o cache do PostgREST não recarregou: rodar `notify pgrst, 'reload schema';` de novo.
+5. Só depois: `supabase migration repair --status applied 0033` (confirme o projeto vinculado antes).
+
+Compras anteriores à 0033 ficam sem tamanho e fora da comparação; não há preenchimento retroativo.
+
 ## Fontes
 
 - Pausa e restauração de projeto (regra da semana de inatividade, botão Resume project, janela de 1 ano): https://supabase.com/docs/guides/platform/project-pausing e https://supabase.com/docs/guides/platform/free-project-pausing.md

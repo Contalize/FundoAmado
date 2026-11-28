@@ -3,7 +3,20 @@
 // sai do app"). Vai só o número do código, do servidor; a Política de Privacidade (§4) diz isso. Acha comida
 // conhecida e quase nenhuma ração (VISAO_PRODUTO §3.12): sem resposta, a pessoa dá o nome, como antes.
 
+import { ehUnidade, type UnidadeEmbalagem } from "@/lib/embalagem";
 import { fmtBRL } from "@/lib/format";
+
+// Tamanho da unidade (400 g, 1,5 l, 12 un), como foi digitado. Nunca multiplica pela quantidade comprada.
+export interface Tamanho {
+  tamanho: number;
+  unidade: UnidadeEmbalagem;
+}
+
+// Colunas pack_size/pack_unit (0033) viram Tamanho; um sem o outro, ou valor fora da regra, não é tamanho.
+export function tamanhoDe(size: unknown, unit: unknown): Tamanho | null {
+  const n = typeof size === "string" ? Number(size) : size;
+  return typeof n === "number" && Number.isFinite(n) && n > 0 && ehUnidade(unit) ? { tamanho: n, unidade: unit } : null;
+}
 
 export interface Produto {
   ean: string;
@@ -12,6 +25,8 @@ export interface Produto {
   categoria: string | null;
   imagemUrl: string | null;
   unidade: string | null;
+  // Último tamanho informado para este código (só sugestão: o tamanho de cada compra fica na própria compra).
+  embalagem?: Tamanho | null;
   ultimoPreco?: number | null;
   // O nome veio do Open Food Facts, não da família: a tela avisa e deixa corrigir antes de salvar.
   sugerido?: boolean;
@@ -21,6 +36,7 @@ export interface Produto {
 export interface PrecoPago {
   preco: number;
   data: string; // AAAA-MM-DD
+  embalagem?: Tamanho | null; // tamanho daquela compra; compras anteriores à 0033 não têm
 }
 
 export const normalizarEan = (bruto: string): string | null => {

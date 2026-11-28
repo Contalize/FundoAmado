@@ -24,6 +24,7 @@ import { ehUuid, numero, opcional, porcentagem, texto, VALOR_MAXIMO } from "@/li
 import { categoriaServeTipo, ehCredito, validarLancamento } from "@/lib/lancamentos";
 import { resolverPagador } from "@/lib/pagador";
 import { hojeSP } from "@/lib/periodo";
+import { ehUnidade, lerNumero } from "@/lib/embalagem";
 import { normalizarEan } from "@/lib/produtos";
 import { extrairDadosNFCe } from "@/lib/cupom";
 import type { createClient } from "@/lib/supabase/server";
@@ -34,6 +35,9 @@ const revalidar = () => {
 };
 
 const emCentavos = (n: number) => Math.round(n * 100) / 100;
+
+// Coluna que ainda não existe no banco (antes da 0033): 42703 do Postgres ou PGRST204 do PostgREST (cache do schema).
+const SEM_COLUNA = ["42703", "PGRST204"];
 
 // Campo "preco" do formulário: vazio = sem preço; aceita vírgula ("6,90") e milhar ("1.250,90"). "invalido" barra a ação.
 function lerPreco(formData: FormData): number | null | "invalido" {
@@ -280,6 +284,18 @@ export async function biparNoCarrinho(listaId: string, formData: FormData): Prom
     const qtd = quantidadeDoBipe(texto(formData, "qtd"));
     if (qtd === "invalida") return falha("Quantidade inválida: use um número inteiro de 1 a 99.");
     const comQtd = qtd !== null ? { quantidade: String(qtd) } : {};
+    // Tamanho da UNIDADE (400 g), opcional: os dois campos juntos ou nenhum. Fica na compra (histórico fiel) e, abaixo, no
+    // catálogo como sugestão. Antes da 0033 as colunas não existem: o item é gravado sem elas (comportamento da Fase 1).
+    const tamBruto = texto(formData, "tam");
+    // Três casas, como a coluna numeric(10,3): arredonda antes de validar, senão 0,0004 passaria aqui e o banco recusaria.
+    const lido = lerNumero(tamBruto);
+    const tamanho = lido === null ? null : Math.round(lido * 1000) / 1000;
+    const unTam = texto(formData, "un");
+    if (tamBruto !== "" && (tamanho === null || tamanho < 0.001 || tamanho >= 10_000_000 || !ehUnidade(unTam))) {
+      return falha("Tamanho da embalagem inválido.");
+    }
+    const comTam = tamanho !== null && ehUnidade(unTam) ? { pack_size: tamanho, pack_unit: unTam } : {};
+    const semColunaNova = (e: { code?: string } | null) => !!e && Object.keys(comTam).length > 0 && SEM_COLUNA.includes(e.code ?? "");
 
     const { data: naLista, error: erroLeitura } = await supabase
       .from("itens_compra")
@@ -295,28 +311,35 @@ export async function biparNoCarrinho(listaId: string, formData: FormData): Prom
     const agora = new Date().toISOString();
     const comPreco = preco !== null ? { preco } : {};
     if (existente) {
-      const { data, error } = await supabase
-        .from("itens_compra")
-        .update({ comprado_em: agora, ean, ...comPreco, ...comQtd })
-        .eq("id", existente.id)
-        .eq("household_id", ctx.householdId)
-        .is("arquivado_em", null)
-        .select("id");
+      const atualizar = (extra: object) =>
+        supabase
+          .from("itens_compra")
+          .update({ comprado_em: agora, ean, ...comPreco, ...comQtd, ...extra })
+          .eq("id", existente.id)
+          .eq("household_id", ctx.householdId)
+          .is("arquivado_em", null)
+          .select("id");
+      let { data, error } = await atualizar(comTam);
+      if (semColunaNova(error)) ({ data, error } = await atualizar({}));
       if (error) return falha(msgErro(error, "Não foi possível pôr no carrinho."));
       // A outra pessoa pode ter fechado a compra (arquivando o item) entre a leitura e o update.
       if (!data?.length) return falha("Item não encontrado. Recarregue a página.");
     } else {
-      const { error } = await supabase.from("itens_compra").insert({
-        household_id: ctx.householdId,
-        lista_id: listaId,
-        nome,
-        secao: sugerirSecao(nome),
-        created_by: ctx.userId,
-        ean,
-        comprado_em: agora,
-        ...comPreco,
-        ...comQtd,
-      });
+      const inserir = (extra: object) =>
+        supabase.from("itens_compra").insert({
+          household_id: ctx.householdId,
+          lista_id: listaId,
+          nome,
+          secao: sugerirSecao(nome),
+          created_by: ctx.userId,
+          ean,
+          comprado_em: agora,
+          ...comPreco,
+          ...comQtd,
+          ...extra,
+        });
+      let { error } = await inserir(comTam);
+      if (semColunaNova(error)) ({ error } = await inserir({}));
       if (error) return falha(msgErro(error, "Não foi possível pôr no carrinho."));
     }
 
@@ -347,6 +370,19 @@ export async function biparNoCarrinho(listaId: string, formData: FormData): Prom
         created_by: ctx.userId,
         ...(preco !== null ? { last_paid_price: preco } : {}),
       });
+    }
+    // Sugestão para a próxima compra do mesmo código. À parte, de propósito: sem a 0033 só esta escrita falha, e o
+    // produto já está no catálogo pelo que veio acima.
+    if (Object.keys(comTam).length > 0) {
+      const { error: erroSugestao } = await supabase
+        .from("products_catalog")
+        .update(comTam)
+        .eq("household_id", ctx.householdId)
+        .eq("barcode_ean", ean);
+      // Sem a 0033 é esperado; qualquer outro erro (permissão, regra) ficaria mudo, então vai para o log do servidor.
+      if (erroSugestao && !SEM_COLUNA.includes(erroSugestao.code)) {
+        console.error("biparNoCarrinho: sugestão de tamanho no catálogo falhou", erroSugestao.code);
+      }
     }
     revalidar();
     return OK;

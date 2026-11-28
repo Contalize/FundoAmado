@@ -877,3 +877,69 @@ describe("biparNoCarrinho: quantidade", () => {
     expect(gravacoes()).toHaveLength(0);
   });
 });
+
+describe("biparNoCarrinho: tamanho da embalagem (0033)", () => {
+  const EAN = "7891000100103";
+  const bipe = (extra: Record<string, string>) => form({ ean: EAN, nome: "Requeijão 400g", preco: "20,00", ...extra });
+  const itemGravado = () => gravacoes().find((g) => g.tabela === "itens_compra")!;
+
+  it("grava o tamanho da unidade, como digitado, no item", async () => {
+    const r = await biparNoCarrinho(LISTA, bipe({ tam: "400", un: "g" }));
+    expect(r.error).toBeNull();
+    expect(itemGravado().arg).toMatchObject({ pack_size: 400, pack_unit: "g", preco: 20 });
+  });
+
+  it("aceita vírgula e a quantidade não mexe no tamanho: 3 potes de 1,5 kg gravam 1,5 kg", async () => {
+    await biparNoCarrinho(LISTA, bipe({ tam: "1,5", un: "kg", qtd: "3" }));
+    expect(itemGravado().arg).toMatchObject({ pack_size: 1.5, pack_unit: "kg", quantidade: "3" });
+  });
+
+  it("arredonda a três casas, como a coluna: 0,4 g e 1,2346 kg entram", async () => {
+    await biparNoCarrinho(LISTA, bipe({ tam: "1,23456", un: "kg" }));
+    expect(itemGravado().arg).toMatchObject({ pack_size: 1.235, pack_unit: "kg" });
+  });
+
+  it("sem tamanho: nenhuma coluna nova vai ao banco", async () => {
+    await biparNoCarrinho(LISTA, bipe({}));
+    expect(itemGravado().arg).not.toHaveProperty("pack_size");
+    expect(itemGravado().arg).not.toHaveProperty("pack_unit");
+  });
+
+  it("tamanho sem unidade, unidade inventada ou número ruim: recusa e não grava", async () => {
+    const casos: Record<string, string>[] = [{ tam: "400" }, { tam: "400", un: "mg" }, { tam: "abc", un: "g" }, { tam: "0", un: "g" }, { tam: "1.000", un: "g" }, { tam: "0,0004", un: "g" }, { tam: "9999999,9996", un: "g" }];
+    for (const extra of casos) {
+      estado.chamadas = [];
+      const r = await biparNoCarrinho(LISTA, bipe(extra));
+      expect(r.error).toBe("Tamanho da embalagem inválido.");
+      expect(gravacoes()).toEqual([]);
+    }
+  });
+
+  it("antes da 0033 (coluna inexistente): repete o item sem o tamanho e o bipe funciona como na Fase 1", async () => {
+    estado.escritasEmOrdem = [
+      { data: null, error: { code: "42703", message: 'column "pack_size" does not exist' } },
+      { data: [{ id: "x" }], error: null },
+    ];
+    const r = await biparNoCarrinho(LISTA, bipe({ tam: "400", un: "g" }));
+    expect(r.error).toBeNull();
+    const itens = gravacoes().filter((g) => g.tabela === "itens_compra");
+    expect(itens).toHaveLength(2);
+    expect(itens[0].arg).toHaveProperty("pack_size");
+    expect(itens[1].arg).not.toHaveProperty("pack_size");
+  });
+
+  it("outro erro de gravação não é engolido nem repetido", async () => {
+    estado.escritasEmOrdem = [{ data: null, error: { code: "23514", message: "check violation" } }];
+    const r = await biparNoCarrinho(LISTA, bipe({ tam: "400", un: "g" }));
+    expect(r.error).toBeTruthy();
+    expect(gravacoes().filter((g) => g.tabela === "itens_compra")).toHaveLength(1);
+  });
+
+  it("lista da família: o catálogo guarda o último tamanho como sugestão", async () => {
+    estado.leituras["compartilhada_com"] = { data: { compartilhada_com: null }, error: null };
+    await biparNoCarrinho(LISTA, bipe({ tam: "400", un: "g" }));
+    const sugestao = gravacoes().find((g) => g.tabela === "products_catalog" && g.op === "update" && "pack_size" in (g.arg as object));
+    expect(sugestao?.arg).toEqual({ pack_size: 400, pack_unit: "g" });
+    expect(sugestao?.filtros).toEqual(expect.arrayContaining([["household_id", ["h1"]], ["barcode_ean", [EAN]]]));
+  });
+});

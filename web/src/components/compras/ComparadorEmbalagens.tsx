@@ -1,8 +1,19 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Scale, X } from "lucide-react";
-import { BASE_DO_EIXO, compararEmbalagens, lerNumero, UNIDADES, type CustoNormalizado, type Embalagem, type UnidadeEmbalagem } from "@/lib/embalagem";
+import {
+  BASE_DO_EIXO,
+  compararEmbalagens,
+  EVENTO_COMPARAR,
+  fmtPct,
+  lerNumero,
+  UNIDADES,
+  type CustoNormalizado,
+  type DetalheComparar,
+  type Embalagem,
+  type UnidadeEmbalagem,
+} from "@/lib/embalagem";
 import { fmtBRL } from "@/lib/format";
 
 interface Campos {
@@ -17,7 +28,6 @@ function embalagem(c: Campos): Embalagem {
   return { preco: lerNumero(c.preco) ?? NaN, tamanho: lerNumero(c.tamanho) ?? NaN, unidade: c.unidade };
 }
 
-const pct = (n: number) => `${Number(n.toFixed(1)).toString().replace(".", ",")}%`;
 const rotulo = (c: Campos) => `${c.tamanho.trim()} ${c.unidade}`;
 const custo = (c: CustoNormalizado) => `${fmtBRL(c.valor)} / ${BASE_DO_EIXO[c.eixo]}`;
 
@@ -26,6 +36,7 @@ const custo = (c: CustoNormalizado) => `${fmtBRL(c.valor)} / ${BASE_DO_EIXO[c.ei
 export function ComparadorEmbalagens() {
   const ref = useRef<HTMLDialogElement>(null);
   const primeiro = useRef<HTMLInputElement>(null);
+  const tamanhoB = useRef<HTMLInputElement>(null);
   const [a, setA] = useState<Campos>(VAZIO);
   const [b, setB] = useState<Campos>(VAZIO);
   // A unidade da B acompanha a da A até a pessoa mexer na B (g com kg, por exemplo).
@@ -36,6 +47,28 @@ export function ComparadorEmbalagens() {
     ref.current?.showModal();
     primeiro.current?.focus();
   }
+
+  // Pedido da folha do bipe: a embalagem do produto bipado entra como A e o foco vai para o tamanho da B. Só preenche a A
+  // se a gaveta estiver vazia: o que a pessoa já digitou não é sobrescrito.
+  const estaVazia = useRef(true);
+  const bManualRef = useRef(false);
+  useEffect(() => {
+    estaVazia.current = !a.tamanho.trim() && !a.preco.trim();
+    bManualRef.current = bManual;
+  });
+  useEffect(() => {
+    const aoPedir = (ev: Event) => {
+      const d = (ev as CustomEvent<DetalheComparar>).detail;
+      if (estaVazia.current) {
+        setA({ tamanho: d.tamanho, unidade: d.unidade, preco: d.preco });
+        setB((atual) => (bManualRef.current ? atual : { ...atual, unidade: d.unidade }));
+      }
+      ref.current?.showModal();
+      setTimeout(() => (estaVazia.current ? primeiro : tamanhoB).current?.focus(), 0);
+    };
+    window.addEventListener(EVENTO_COMPARAR, aoPedir);
+    return () => window.removeEventListener(EVENTO_COMPARAR, aoPedir);
+  }, []);
 
   function limpar() {
     setA(VAZIO);
@@ -119,7 +152,7 @@ export function ComparadorEmbalagens() {
           </button>
         </div>
         {linha("A", a, mudarA, primeiro)}
-        {linha("B", b, setB)}
+        {linha("B", b, setB, tamanhoB)}
         <div aria-live="polite" className="compra-comparar-resultado">
           {!r && <p className="form-hint">Preencha tamanho e preço das duas para comparar.</p>}
           {r?.tipo === "incomparavel" && (
@@ -133,7 +166,7 @@ export function ComparadorEmbalagens() {
               {r.tipo === "empate" && <p style={{ fontWeight: 700, margin: 0 }}>Praticamente o mesmo custo.</p>}
               {r.tipo === "vence" && (
                 <p style={{ fontWeight: 700, margin: 0 }}>
-                  Mais vantajosa: {r.vencedor.toUpperCase()} ({rotulo(r.vencedor === "a" ? a : b)}) · {pct(r.economiaPct)} mais
+                  Mais vantajosa: {r.vencedor.toUpperCase()} ({rotulo(r.vencedor === "a" ? a : b)}) · {fmtPct(r.economiaPct)} mais
                   barata
                   <span style={{ display: "block", fontWeight: 400 }}>
                     A {r.vencedor === "a" ? "B" : "A"} ({rotulo(r.vencedor === "a" ? b : a)}) custaria {fmtBRL(r.equivalente)} no

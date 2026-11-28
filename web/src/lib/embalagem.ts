@@ -77,6 +77,44 @@ export function compararEmbalagens(a: Embalagem, b: Embalagem): Comparacao | nul
   };
 }
 
+// "10%" ou "11,1%": uma casa só quando não é inteiro.
+export const fmtPct = (n: number) => `${Number(n.toFixed(1)).toString().replace(".", ",")}%`;
+
+// A folha do bipe pede ao comparador (outro componente, na página) que abra já com a embalagem A preenchida.
+export const EVENTO_COMPARAR = "comparar-embalagens";
+export interface DetalheComparar {
+  tamanho: string;
+  unidade: UnidadeEmbalagem;
+  preco: string;
+}
+
+export const ehUnidade = (u: unknown): u is UnidadeEmbalagem =>
+  typeof u === "string" && (UNIDADES as string[]).includes(u);
+
+export type VsUltima = {
+  tipo: "menor" | "igual" | "maior";
+  pct: number; // quanto o custo de agora está acima (maior) ou abaixo (menor) do da última compra, sobre a última
+  atual: CustoNormalizado;
+  ultima: CustoNormalizado;
+};
+
+// Custo de agora contra o da última compra do MESMO produto, mesmo com tamanho diferente. Compara o preço da unidade
+// com o tamanho da unidade: a quantidade comprada nunca entra (3 × 200 g é R$/100 g sobre 200 g). null quando falta
+// tamanho ou preço de um dos lados, ou quando as dimensões não batem (g × ml × un): sem base, não se compara.
+export function compararComUltima(atual: Embalagem, ultima: Embalagem): VsUltima | null {
+  const a = custoNormalizado(atual);
+  const u = custoNormalizado(ultima);
+  if (!a || !u || a.eixo !== u.eixo) return null;
+  const diff = Math.abs(a.valor - u.valor) / Math.max(a.valor, u.valor) * 100;
+  if (diff < TOLERANCIA_EMPATE_PCT) return { tipo: "igual", pct: 0, atual: a, ultima: u };
+  return {
+    tipo: a.valor < u.valor ? "menor" : "maior",
+    pct: (Math.abs(a.valor - u.valor) / u.valor) * 100,
+    atual: a,
+    ultima: u,
+  };
+}
+
 // Número digitado: "400", "1,5", "1.5". Vazio, negativo, zero ou lixo viram null. "1.000" também: em pt-BR é mil, e
 // lido como decimal viraria 1 e inverteria a comparação em silêncio.
 export function lerNumero(texto: string): number | null {
