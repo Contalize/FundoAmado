@@ -201,7 +201,7 @@ Compras anteriores à 0033 ficam sem tamanho e fora da comparação; não há pr
 ### 0034: ração como tipo de cuidado de pet
 Só amplia a lista de tipos de `pet_cuidados`. Sem ela, o app grava a ração como "outro" com o nome "Ração" (perde só o texto "hora de comprar" e o botão "Comprei hoje").
 
-1. Antes: `select tipo, count(*) from public.pet_cuidados group by 1;` (todos os tipos têm de estar na lista) e `select conname, pg_get_constraintdef(oid) from pg_constraint where conrelid = 'public.pet_cuidados'::regclass and contype = 'c';` (exatamente um check cita `vermifugo`).
+1. Antes: `select tipo, count(*) from public.pet_cuidados group by 1;` (todos os tipos têm de estar na lista) e `select conname, pg_get_constraintdef(oid) from pg_constraint where conrelid = 'public.pet_cuidados'::regclass and contype = 'c';` (exatamente um check cita `vermifugo`; a própria migração confere isso e para sem apagar nada se achar 0 ou 2 ou mais).
 2. Colar `0034_pets_racao.sql` e rodar.
 3. Conferir: o mesmo `select ... pg_get_constraintdef` agora cita `racao`.
 4. No app: criar um cuidado "Ração" e ver o botão "Comprei hoje".
@@ -209,7 +209,7 @@ Só amplia a lista de tipos de `pet_cuidados`. Sem ela, o app grava a ração co
 
 Reverter a 0034 falha se já existir linha com `tipo = 'racao'`; reverter a 0033 (apagar as colunas) é inofensivo para o resto do app.
 
-### Recuperação de senha (painel do Supabase, só o dono faz)
+### Recuperação de senha (painel do Supabase, só o dono faz; roteiro completo em `ROTEIRO_ABERTURA.md`)
 O e-mail só abre o site certo se, em Authentication → URL Configuration: **Site URL** = `https://fundoamado.vercel.app` e **Redirect URLs** inclui `https://fundoamado.vercel.app/**` (tire `http://localhost:3000/**` do projeto de produção). Em Email Templates, "Reset Password" e "Confirm signup" apontam para `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery` (e `type=signup`). Confira também "Confirm email" ligado. O app já encaminha para `/auth/confirm` um `?code=` ou `?token_hash=` que caia na raiz ou em `/login`, mas isso não substitui o painel. Antes de abrir o cadastro a mais gente, configurar SMTP próprio (o remetente padrão do Supabase tem limite baixo e pode ir para o spam).
 
 ## Fontes

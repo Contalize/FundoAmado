@@ -12,7 +12,19 @@ begin
 end
 $$;
 
--- O check do tipo nasceu sem nome na 0029: acha-o pelo conteúdo (só ele cita "vermifugo") e o troca.
+-- O check do tipo nasceu sem nome na 0029: acha-o pelo conteúdo (só ele cita "vermifugo") e o troca. Antes, confere que
+-- existe EXATAMENTE um: se o banco real divergir do repositório, a migração para sem apagar nada.
+do $$
+declare n int;
+begin
+  select count(*) into n from pg_constraint
+  where conrelid = 'public.pet_cuidados'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%vermifugo%';
+  if n <> 1 then
+    raise exception 'A 0034 espera exatamente 1 check do tipo em pet_cuidados (achou %). Confira o banco antes de aplicar.', n;
+  end if;
+end
+$$;
+
 do $$
 declare c text;
 begin
