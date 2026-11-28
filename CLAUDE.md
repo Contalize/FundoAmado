@@ -12,6 +12,7 @@
 ## Stack e comandos (dentro de `web/`)
 Next.js 16 (App Router, `src/proxy.ts` no lugar de middleware), React 19, TypeScript strict, Tailwind 4 + `globals.css`, `@supabase/ssr`, Vitest. Alias `@/` → `src/`. **Antes de escrever código Next, leia o guia em `web/node_modules/next/dist/docs/`** (ver `web/AGENTS.md`).
 - `npm run check` = typecheck + lint + testes · `npm run build` · `npm run dev` · `npm run dev:staging` (banco de teste).
+- RTK filtra a saída do Bash. Em revisão de histórico (`git log`) ou busca ampla de impacto, se aparecer `lines omitted` ou `hidden`, use `rtk bypass <comando>` ou `rtk recall <hash>` para ver tudo.
 - O `npm test` da **raiz** é o Jest do GAS; não confundir. Se o usuário tem `next start` na porta 3001, o build o quebra: confira e reinicie.
 
 ## Estrutura
