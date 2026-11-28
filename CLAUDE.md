@@ -1,97 +1,50 @@
 # CLAUDE.md
 
-Behavioral guidelines to reduce common LLM coding mistakes. Merge with project-specific instructions as needed.
+**FundoAmado** (app "Fundo!"): gestão financeira e planejamento compartilhado de casal/grupo (lançamentos, contas, cartões, orçamento, projetos, compras, divisão da casa, pets). Em `web/`, substitui aos poucos o ERP em Google Apps Script da raiz. **Princípio central:** poucas funções, muito bem feitas; nada sem uso.
 
-**Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment.
+## Como trabalhar
+1. **Pense antes de codar:** declare suposições; se há mais de uma leitura, apresente-as; se algo é confuso, pare e pergunte; se há caminho mais simples, diga.
+2. **Simplicidade:** o mínimo que resolve. Sem recurso, abstração ou configuração não pedidos.
+3. **Mudança cirúrgica:** toda linha alterada se liga ao pedido. Não "melhore" código vizinho; código morto alheio, mencione. Limpe só o que a sua mudança deixou órfão.
+4. **Meta verificável:** bug → teste que falha, depois passa. Tarefa em vários passos → plano curto com a verificação de cada passo.
+5. **Concluído = verificado:** relate o que rodou e o que **não** foi possível testar.
 
-## 1. Think Before Coding
+## Stack e comandos (dentro de `web/`)
+Next.js 16 (App Router, `src/proxy.ts` no lugar de middleware), React 19, TypeScript strict, Tailwind 4 + `globals.css`, `@supabase/ssr`, Vitest. Alias `@/` → `src/`. **Antes de escrever código Next, leia o guia em `web/node_modules/next/dist/docs/`** (ver `web/AGENTS.md`).
+- `npm run check` = typecheck + lint + testes · `npm run build` · `npm run dev` · `npm run dev:staging` (banco de teste).
+- O `npm test` da **raiz** é o Jest do GAS; não confundir. Se o usuário tem `next start` na porta 3001, o build o quebra: confira e reinicie.
 
-**Don't assume. Don't hide confusion. Surface tradeoffs.**
+## Estrutura
+`web/src/app/(app)/<módulo>/` telas + `actions.ts` · `web/src/lib/` lógica pura testada · `web/src/components/` · `web/supabase/migrations/NNNN_*.sql` · `web/docs/` (visão, segurança, planos) · `web/DESIGN.md` (identidade visual) · `.claude/skills/` · `.claude/agents/`.
+Doc de produto: `web/docs/VISAO_PRODUTO.md` (ler antes de módulo de projeto/divisão). **Regra de fase:** nova fase só com a anterior em uso real pelas duas pessoas por 3 semanas (`web/docs/DIAGNOSTICO_GERAL_2026-11.md`).
 
-Before implementing:
-- State your assumptions explicitly. If uncertain, ask.
-- If multiple interpretations exist, present them - don't pick silently.
-- If a simpler approach exists, say so. Push back when warranted.
-- If something is unclear, stop. Name what's confusing. Ask.
+## Regras críticas (não negociáveis)
+- **Banco real = produção.** Real: `rbgqwkzutixygbuwzcpa` (é o vínculo de `web/supabase/`). Teste: `pcqloubofvswgyaeaxud` (`web/.env.local`, `.env.staging` e o `.mcp.json`, este com `read_only=true`). Nunca `supabase link/db push/migration up|repair/db reset` nem MCP de escrita no real sem autorização do dono **naquele turno**. Aplicar migração no real é ação do dono (SQL Editor + `migration repair`). Detalhes: skill `supabase-database`.
+- **Migração aplicada nunca se edita**; mudança = arquivo novo `NNNN_nome.sql`. Nunca apagar tabela/dado/policy/função para simplificar.
+- **Server actions** (`"use server"`): começam com `getHouseholdContext()`, escopam toda query com `.eq("household_id", ctx.householdId)`, `created_by` vem do contexto. Toda tabela nova: RLS + policy `using`/`with check` via `is_household_member`/`can_see_resp`. A validação que vale é a do banco.
+- **Dinheiro:** `numeric(12,2)`; rateios/parcelas fecham em centavos; nada duplica nem se perde.
+- **Segredos:** só a chave publishable no código; nunca `service_role`, token ou `.env*` em arquivo versionado, log ou doc.
+- **ERP antigo** (`.gs`/`.html` da raiz, `Código.gs`): em produção, **não tocar** na migração. Deploy dele (`clasp push/deploy`) sempre pede confirmação à parte.
+- **Publicar** (Vercel, push, deploy) só com autorização explícita.
 
-## 2. Simplicity First
+## Skills (carregue só as que a tarefa pede)
+| Tarefa | Skills |
+|---|---|
+| Tela/CSS/componente | `frontend-design` (+ `web/DESIGN.md`) |
+| Página, action, rota Next | `nextjs-architecture` (+ `frontend-design` se visual) |
+| SQL, migração, RLS, Storage | `supabase-database` + `security-review` |
+| Família, membros, convites, visibilidade | `household-domain` → revisar com `household-security` |
+| Dinheiro, saldo, rateio, importação | `financial-domain` → revisar com `financial-integrity` |
+| Bug / refatoração | `software-engineering` + skill do domínio |
+| Testes | `testing-qa` |
+| Revisão antes de concluir | `code-review-fundoamado` (+ subagente `revisor-seguranca` após mexer em migração/actions/auth) |
+| Publicar | `release-management` |
+Outras: `ponytail*` (resposta enxuta, auditoria), `diagnostico` (causa raiz/prioridade), `ui-ux-pro-max` (consulta de UI), `supabase`, `supabase-postgres-best-practices`. Subagentes: `arquiteto-plano` (planejar antes de editar), `revisor-seguranca`, `avaliador-produto`, `consultor-negocios`.
 
-**Minimum code that solves the problem. Nothing speculative.**
+## Validação antes de concluir
+`npm run check` → `npm run build` (se tocou rota/config) → revisão (`code-review-fundoamado`) → segurança se tocou SQL/actions/auth/proxy → docs atualizadas (`web/docs/SEGURANCA.md`, `APLICAR_MIGRACOES.md`).
 
-- No features beyond what was asked.
-- No abstractions for single-use code.
-- No "flexibility" or "configurability" that wasn't requested.
-- No error handling for impossible scenarios.
-- If you write 200 lines and it could be 50, rewrite it.
+## Contexto do ERP antigo (raiz)
+GAS + Google Sheets (`Código.gs`, `Index/Views/Styles/Scripts.html`); sheets LANCAMENTOS, CONFIG, ORCAMENTO, CENTROS_CUSTO, COTACOES, EMPRESTIMOS, TAREFAS, RECORRENTES, PROVISOES, METAS, FASES_REFORMA, LUA_DE_MEL, ACERTOS. Deploy: `npx clasp push` → GAS Editor → Deploy → New version. Serve de referência funcional para o `web/`.
 
-Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, simplify.
-
-## 3. Surgical Changes
-
-**Touch only what you must. Clean up only your own mess.**
-
-When editing existing code:
-- Don't "improve" adjacent code, comments, or formatting.
-- Don't refactor things that aren't broken.
-- Match existing style, even if you'd do it differently.
-- If you notice unrelated dead code, mention it - don't delete it.
-
-When your changes create orphans:
-- Remove imports/variables/functions that YOUR changes made unused.
-- Don't remove pre-existing dead code unless asked.
-
-The test: Every changed line should trace directly to the user's request.
-
-## 4. Goal-Driven Execution
-
-**Define success criteria. Loop until verified.**
-
-Transform tasks into verifiable goals:
-- "Add validation" → "Write tests for invalid inputs, then make them pass"
-- "Fix the bug" → "Write a test that reproduces it, then make it pass"
-- "Refactor X" → "Ensure tests pass before and after"
-
-For multi-step tasks, state a brief plan:
-```
-1. [Step] → verify: [check]
-2. [Step] → verify: [check]
-3. [Step] → verify: [check]
-```
-
-Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
-
----
-
-**These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
-
----
-
-## Project Context
-
-App financeiro do casal Afonso & Mariana — Google Apps Script + Google Sheets.
-
-**Princípio central:** poucas funções, mas muito bem feitas. Não adicionar o que não tem uso.
-
-**Stack:** GAS (Código.gs), HTML templates (Index + Views), CSS (Styles.html), JS (Scripts.html).
-
-**Sheets:** LANCAMENTOS, CONFIG, ORCAMENTO, CENTROS_CUSTO, COTACOES, EMPRESTIMOS, TAREFAS, RECORRENTES, PROVISOES, METAS, FASES_REFORMA, LUA_DE_MEL, ACERTOS.
-
-**Deploy:** `npx clasp push` → GAS Editor → Deploy → New version.
-
-### Web (`web/`) — app "Fundo!", migração em andamento para Next.js + Supabase
-
-Os `.gs`/`.html` da raiz seguem em produção e não são tocados pela migração; servem de referência funcional. Fases e decisões: `web/README.md`.
-
-**Visão de produto e pesquisa:** `web/docs/VISAO_PRODUTO.md` — intenção do app (casal, trisal, qualquer grupo; casamento, reforma, imóvel, lua de mel; automação, mínimo de ação do usuário), pesquisa com fontes e roteiro. Ler antes de propor módulo de projeto/divisão de contas; registrar nova pesquisa lá, com fonte. **Regra de entrada de fase:** cada nova fase ou módulo só começa com a fase anterior em uso real pelas duas pessoas por 3 semanas seguidas (medido pela consulta semanal de contagens em `web/docs/DIAGNOSTICO_GERAL_2026-11.md`).
-
-**Stack:** Next.js 16 (App Router; `src/proxy.ts` no lugar de middleware), React 19, TypeScript strict, Tailwind 4, `@supabase/ssr`. Alias `@/` → `src/`. Antes de escrever código Next, ler `web/AGENTS.md` (docs em `web/node_modules/next/dist/docs/`).
-
-**Verificação** (rodar dentro de `web/`): `npm run check` (roda `typecheck` + `lint` + Vitest), `npm run build`. O `npm test` da raiz é o Jest do GAS.
-
-**Env:** `web/.env.local` (modelo em `.env.local.example`). Só a chave publishable no código; nunca `service_role`.
-
-**Migrações:** `web/supabase/migrations/NNNN_nome.sql`, numeradas em sequência. Supabase CLI em `web/` (`npx supabase`, v3: local por padrão, `--remote` = banco real; precisa do Docker): `db start` sobe o banco local com todas as migrações, `db diff --remote` mostra divergência (16 funções com `\r` são ruído conhecido). O SQL ainda é colado no SQL Editor; depois, `npx supabase migration repair --remote --status applied NNNN` para o histórico não divergir. Mudança de schema = novo arquivo, nunca editar migração já aplicada; registrar a ordem de execução no README. Toda tabela nova: `enable row level security` + policy `using`/`with check` via `is_household_member(household_id)`. Funções `security definer` com `set search_path = public` e checagem de `auth.uid()`.
-
-**Server actions** (`"use server"`): começam com `getHouseholdContext()` e escopam toda query com `.eq("household_id", ctx.householdId)`; `created_by` vem do contexto, não do formulário (padrão em `src/app/(app)/lancamentos/actions.ts`).
-
-**Segurança:** depois de mexer em migrações, actions, auth ou funções expostas do `Código.gs`, rodar o subagente `revisor-seguranca` (`.claude/agents/`). `.claude/settings.json` nega `git reset --hard` e `rm -rf` e pede confirmação para `clasp push`, `clasp deploy` e `supabase db`/`migration`.
+Setup do ambiente Claude Code, ferramentas avaliadas e como reverter: `web/docs/CLAUDE_CODE_SETUP.md`.

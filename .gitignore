@@ -73,6 +73,18 @@ skills-lock.json
 !.claude/skills/
 .claude/skills/*
 !.claude/skills/diagnostico/
+!.claude/skills/software-engineering/
+!.claude/skills/nextjs-architecture/
+!.claude/skills/supabase-database/
+!.claude/skills/security-review/
+!.claude/skills/household-domain/
+!.claude/skills/financial-domain/
+!.claude/skills/household-security/
+!.claude/skills/financial-integrity/
+!.claude/skills/frontend-design/
+!.claude/skills/testing-qa/
+!.claude/skills/code-review-fundoamado/
+!.claude/skills/release-management/
 
 # coverage / testes
 coverage/
