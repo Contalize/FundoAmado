@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diasAte, idadeDoPet, ordenarCuidados, prazoDoCuidado, proximoDepoisDe } from "./pets";
+import { diasAte, idadeDoPet, msgDoFeito, ordenarCuidados, prazoDoCuidado, proximoDepoisDe, rotuloDoFeito, tipoDeCuidado } from "./pets";
 
 const HOJE = "2026-11-14";
 
@@ -58,5 +58,22 @@ describe("ordenarCuidados", () => {
       { nome: "V10", proximo_em: "2026-12-01" },
     ];
     expect(ordenarCuidados(lista).map((c) => c.nome)).toEqual(["Antirrábica", "V10", "Vermífugo", "Banho"]);
+  });
+});
+
+describe("ração e rótulos do botão", () => {
+  it("ração é tipo de cuidado com 30 dias sugeridos; 'Comprei hoje' só nela", () => {
+    expect(tipoDeCuidado("racao")).toMatchObject({ rotulo: "Ração", intervalo: 30 });
+    expect(rotuloDoFeito("racao")).toBe("Comprei hoje");
+    expect(rotuloDoFeito("vacina")).toBe("Feito hoje");
+    expect(msgDoFeito("racao", "Ração")).toBe("Ração: compra registrada.");
+    expect(msgDoFeito("vacina", "V10")).toBe("V10: feito hoje.");
+  });
+  it("30 dias depois de uma compra de ração: avisa nos 7 dias finais", () => {
+    const proximo = proximoDepoisDe("2026-11-14", 30);
+    expect(proximo).toBe("2026-12-14");
+    expect(prazoDoCuidado(proximo, "2026-12-07")).toEqual({ nivel: "perto", texto: "Em 7 dias" });
+    expect(prazoDoCuidado(proximo, "2026-11-30")?.nivel).toBe("longe");
+    expect(prazoDoCuidado(proximo, "2026-12-16")?.nivel).toBe("atrasado");
   });
 });

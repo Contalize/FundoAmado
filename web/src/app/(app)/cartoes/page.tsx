@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
-import { carregarCartoes, carregarContas } from "@/lib/consulta";
+import { carregarCartoes, carregarContas, todasAsLinhas } from "@/lib/consulta";
 import { contaServeResp } from "@/lib/contas";
 import { faturasAPagar, fechamentoDaFatura, limiteDisponivel, situacaoDaFatura } from "@/lib/cartoes";
 import { hojeSP } from "@/lib/periodo";
@@ -68,23 +68,30 @@ function CamposDoCartao({ c, prefixo }: { c?: Cartao; prefixo: string }) {
 export default async function CartoesPage() {
   const ctx = await exigirHousehold();
   const supabase = await createClient();
-  const [{ disponivel, cartoes }, { contas }, compras] = await Promise.all([
+  const [{ disponivel, cartoes }, { contas }] = await Promise.all([
     carregarCartoes(supabase, ctx.householdId),
     carregarContas(supabase, ctx.householdId),
-    supabase
-      .from("lancamentos")
-      .select("id, descricao, valor, data, data_pagamento, parcela_num, parcela_total, resp_type, cartao_id")
-      .eq("household_id", ctx.householdId)
-      .not("cartao_id", "is", null)
-      .eq("status_pagamento", "A Pagar")
-      .order("data_pagamento")
-      .order("data")
-      .returns<Compra[]>(),
   ]);
+  // Em páginas: o banco corta em 1000 linhas sem avisar, e a fatura e o limite sairiam menores que a dívida real. Sem a
+  // 0028 (cartao_id não existe) nem se consulta. O `id` no fim da ordem mantém as páginas estáveis.
+  const compras = disponivel
+    ? await todasAsLinhas<Compra>((de, ate) =>
+        supabase
+          .from("lancamentos")
+          .select("id, descricao, valor, data, data_pagamento, parcela_num, parcela_total, resp_type, cartao_id")
+          .eq("household_id", ctx.householdId)
+          .not("cartao_id", "is", null)
+          .eq("status_pagamento", "A Pagar")
+          .order("data_pagamento")
+          .order("data")
+          .order("id")
+          .range(de, ate)
+          .returns<Compra[]>(),
+      )
+    : [];
 
   const hoje = hojeSP();
-  const aPagar = disponivel ? (compras.data ?? []).map((c) => ({ ...c, valor: Number(c.valor) })) : [];
-  if (disponivel && compras.error) throw new Error(compras.error.message);
+  const aPagar = compras.map((c) => ({ ...c, valor: Number(c.valor) }));
   // Arquivado com fatura a pagar continua na lista: arquivar tira dos formulários, não esconde a dívida.
   const ativos = cartoes.filter((c) => !c.arquivado || aPagar.some((p) => p.cartao_id === c.id));
   const arquivados = cartoes.filter((c) => !ativos.includes(c));

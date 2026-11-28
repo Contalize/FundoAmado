@@ -92,20 +92,26 @@ export async function criarCuidado(petId: string, formData: FormData): Promise<A
       return falha("Intervalo inválido: informe de 1 a 1100 dias.");
     }
 
-    const proximoEm = proximoInformado ?? (feitoEm ? proximoDepoisDe(feitoEm, intervalo) : null);
-    if (!feitoEm && !proximoEm) return falha("Informe quando foi feito ou para quando está marcado.");
+    // Sem nenhuma data, mas com intervalo ("ração a cada 30 dias"): conta a partir de hoje.
+    const proximoEm =
+      proximoInformado ?? (feitoEm ? proximoDepoisDe(feitoEm, intervalo) : proximoDepoisDe(hojeSP(), intervalo));
+    if (!feitoEm && !proximoEm) return falha("Informe quando foi feito, para quando está marcado ou de quantos em quantos dias repete.");
 
     // O pet de outra família não passa: a chave composta (pet_id, household_id) da 0029 recusa a linha.
-    const { error } = await supabase.from("pet_cuidados").insert({
-      household_id: ctx.householdId,
-      pet_id: petId,
-      tipo: tipo.id,
-      nome,
-      feito_em: feitoEm,
-      proximo_em: proximoEm,
-      intervalo_dias: intervalo,
-      created_by: ctx.userId,
-    });
+    const gravar = (tipoGravado: string) =>
+      supabase.from("pet_cuidados").insert({
+        household_id: ctx.householdId,
+        pet_id: petId,
+        tipo: tipoGravado,
+        nome,
+        feito_em: feitoEm,
+        proximo_em: proximoEm,
+        intervalo_dias: intervalo,
+        created_by: ctx.userId,
+      });
+    let { error } = await gravar(tipo.id);
+    // Antes da 0034 o banco não conhece o tipo "racao" (check 23514): grava como "outro", com o nome "Ração".
+    if (error?.code === "23514" && tipo.id === "racao") ({ error } = await gravar("outro"));
     if (error) return falha(msgErro(error, "Não foi possível salvar o cuidado."));
     revalidar();
     return OK;

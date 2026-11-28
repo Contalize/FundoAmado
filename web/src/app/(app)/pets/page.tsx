@@ -12,8 +12,10 @@ import {
   ESPECIES,
   TIPOS_CUIDADO,
   idadeDoPet,
+  msgDoFeito,
   ordenarCuidados,
   prazoDoCuidado,
+  rotuloDoFeito,
   type CuidadoPet,
   type Pet,
 } from "@/lib/pets";
@@ -152,7 +154,7 @@ export default async function PetsPage() {
           </div>
           <p style={{ fontSize: 26, fontWeight: 800, margin: "4px 0" }}>{fmtBRL(gastoDoMes)}</p>
           <p className="list-meta">Soma dos gastos lançados na categoria Pets (ração, veterinário, banho e tosa).</p>
-          <Link href="/lancamentos/novo?tipo=Despesa" className="card-link">
+          <Link href={`/lancamentos/novo?tipo=Despesa&categoria=${categoriaId}`} className="card-link">
             Lançar gasto do pet
           </Link>{" "}
           <Link href={`/lancamentos?categoria=${categoriaId}`} className="card-link">
@@ -205,10 +207,18 @@ export default async function PetsPage() {
                       </div>
                       <ActionButton
                         className="row-action-btn pago"
-                        label="Feito hoje"
-                        okMsg={`${c.nome}: feito hoje.`}
+                        label={rotuloDoFeito(c.tipo)}
+                        okMsg={msgDoFeito(c.tipo, c.nome)}
                         action={marcarCuidadoFeito.bind(null, c.id)}
                       />
+                      {c.tipo === "racao" && categoriaId && (
+                        <Link
+                          className="row-action-btn"
+                          href={`/lancamentos/novo?tipo=Despesa&categoria=${categoriaId}&descricao=${encodeURIComponent(`${c.nome} de ${pet.nome}`)}`}
+                        >
+                          Lançar gasto
+                        </Link>
+                      )}
                       <ActionButton
                         className="row-action-btn excluir"
                         label="Excluir"
@@ -271,8 +281,8 @@ export default async function PetsPage() {
                       placeholder="Ex.: 30"
                     />
                     <p className="form-hint">
-                      Em branco, vacina repete em 365 dias e vermífugo em 90; os outros não repetem. É uma sugestão:
-                      confirme o intervalo com o veterinário.
+                      Em branco, vacina repete em 365 dias, vermífugo em 90 e ração em 30; os outros não repetem. É uma
+                      sugestão: confirme vacina e vermífugo com o veterinário. Só o intervalo já basta: a conta começa hoje.
                     </p>
                   </div>
                   <button type="submit" className="btn-submit">

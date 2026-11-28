@@ -328,8 +328,47 @@ describe("criarLancamento e editarLancamento: quem pagou", () => {
       ...estado.leituras,
       formas_pagamento: { id: FORMA, nome: "Cartão de Crédito" },
     };
-    await editarLancamento(ID, undefined, { error: null }, form({ cartaoId: CARTAO, contaId: CONTA }));
+    await editarLancamento(ID, undefined, { error: null }, form({ cartaoId: CARTAO, contaId: CONTA, statusPagamento: "A Pagar" }));
     expect(gravado()).toMatchObject({ cartao_id: CARTAO, conta_id: null });
+  });
+
+  it("editar compra de cartão JÁ PAGA pela fatura, no mesmo cartão, não zera a conta que pagou (o saldo não volta)", async () => {
+    const CARTAO = "44444444-4444-4444-8444-444444444444";
+    estado.leituras = {
+      ...estado.leituras,
+      cartoes: { dia_fechamento: 25, dia_vencimento: 5 },
+      formas_pagamento: { id: FORMA, nome: "Cartão de Crédito" },
+      lancamentos: { categoria_id: CAT, tipo: "Despesa", status_pagamento: "Pago", data_pagamento: "2026-11-05", cartao_id: CARTAO },
+    };
+    // O formulário manda o cartão (e esconde a conta) ao editar qualquer compra do cartão.
+    await editarLancamento(ID, undefined, { error: null }, form({ cartaoId: CARTAO, statusPagamento: "Pago" }));
+    expect(gravado()).toMatchObject({ cartao_id: CARTAO });
+    expect(gravado()).not.toHaveProperty("conta_id");
+  });
+
+  it("compra já paga não troca de cartão nem vai para o cartão: o dinheiro sumiria do saldo e da fatura", async () => {
+    const CARTAO = "44444444-4444-4444-8444-444444444444";
+    const OUTRO = "66666666-6666-4666-8666-666666666666";
+    estado.leituras = {
+      ...estado.leituras,
+      cartoes: { dia_fechamento: 25, dia_vencimento: 5 },
+      formas_pagamento: { id: FORMA, nome: "Cartão de Crédito" },
+      lancamentos: { categoria_id: CAT, tipo: "Despesa", status_pagamento: "Pago", data_pagamento: "2026-11-05", cartao_id: CARTAO },
+    };
+    const troca = await editarLancamento(ID, undefined, { error: null }, form({ cartaoId: OUTRO, statusPagamento: "Pago" }));
+    expect(troca.error).toMatch(/marque "A pagar"/);
+    expect(estado.gravados).toEqual([]);
+
+    // Pago, fora do cartão (saiu de uma conta): também não vai para o cartão.
+    estado.leituras = { ...estado.leituras, lancamentos: { categoria_id: CAT, tipo: "Despesa", status_pagamento: "Pago", data_pagamento: "2026-11-05", cartao_id: null } };
+    const paraCartao = await editarLancamento(ID, undefined, { error: null }, form({ cartaoId: CARTAO, statusPagamento: "Pago" }));
+    expect(paraCartao.error).toMatch(/marque "A pagar"/);
+    expect(estado.gravados).toEqual([]);
+
+    // Reaberta como "A Pagar": entra na fatura do cartão novo e perde a conta (que volta ao saldo).
+    estado.gravados = [];
+    await editarLancamento(ID, undefined, { error: null }, form({ cartaoId: CARTAO, statusPagamento: "A Pagar" }));
+    expect(gravado()).toMatchObject({ cartao_id: CARTAO, status_pagamento: "A Pagar", conta_id: null });
   });
 
   it("A Pagar → \"Já paguei\" sem trocar a data: grava hoje, não o vencimento antigo (LOG-10)", async () => {
@@ -359,8 +398,8 @@ describe("criarLancamento e editarLancamento: quem pagou", () => {
       lancamentos: { categoria_id: CAT, tipo: "Despesa", status_pagamento: "Pago", data_pagamento: "2026-11-04", cartao_id: null },
     };
     // Compra em 04/11 num cartão que fecha dia 25 e vence dia 5: fatura de 05/12.
-    await editarLancamento(ID, undefined, { error: null }, form({ cartaoId: CARTAO }));
-    expect(gravado()).toMatchObject({ cartao_id: CARTAO, data_pagamento: "2026-12-05" });
+    await editarLancamento(ID, undefined, { error: null }, form({ cartaoId: CARTAO, statusPagamento: "A Pagar" }));
+    expect(gravado()).toMatchObject({ cartao_id: CARTAO, status_pagamento: "A Pagar", conta_id: null, data_pagamento: "2026-12-05" });
 
     estado.gravados = [];
     estado.leituras.lancamentos = { categoria_id: CAT, tipo: "Despesa", status_pagamento: "A Pagar", data_pagamento: "2026-12-05", cartao_id: OUTRO };

@@ -16,10 +16,16 @@ export const TIPOS_CUIDADO = [
   { id: "antipulgas", rotulo: "Antipulgas e carrapatos", intervalo: null },
   { id: "banho_tosa", rotulo: "Banho e tosa", intervalo: null },
   { id: "consulta", rotulo: "Consulta", intervalo: null },
+  // Ração é compra que se repete: a data feita é a da compra, o intervalo é quantos dias o saco dura (30 é só sugestão).
+  { id: "racao", rotulo: "Ração", intervalo: 30 },
   { id: "outro", rotulo: "Outro", intervalo: null },
 ] as const;
 export type TipoCuidado = (typeof TIPOS_CUIDADO)[number]["id"];
 export const tipoDeCuidado = (id: string) => TIPOS_CUIDADO.find((t) => t.id === id) ?? null;
+
+// O botão que move as datas: para ração é uma compra, não um procedimento.
+export const rotuloDoFeito = (tipo: string) => (tipo === "racao" ? "Comprei hoje" : "Feito hoje");
+export const msgDoFeito = (tipo: string, nome: string) => (tipo === "racao" ? `${nome}: compra registrada.` : `${nome}: feito hoje.`);
 
 export interface Pet {
   id: string;

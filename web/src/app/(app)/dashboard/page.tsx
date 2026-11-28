@@ -29,6 +29,7 @@ import {
 import { mesesDaSerie, serieMensal } from "@/lib/analises";
 import { chequeEspecial, nomeDoTipoConta, somarSaldos } from "@/lib/contas";
 import { rangeDoMes, periodoAtual, hojeSP, somarDias, mesDaUrl, anoDaUrl } from "@/lib/periodo";
+import { prazoDoCuidado } from "@/lib/pets";
 import {
   compararMes,
   comprometidoProximosMeses,
@@ -285,17 +286,26 @@ export default async function DashboardPage({
           .is("comprado_em", null)
           .is("arquivado_em", null)
       : semConsulta,
-    // Cuidados dos pets (0029) atrasados ou para os próximos 7 dias: só a contagem. Antes dela o card some.
+    // Cuidados dos pets (0029) atrasados ou para os próximos 7 dias: a contagem e os 3 mais urgentes (qual pet, qual
+    // cuidado). Antes da 0029 o card some.
     ver("pets")
       ? supabase
           .from("pet_cuidados")
-          .select("id", { count: "exact", head: true })
+          .select("pet_id, nome, tipo, proximo_em", { count: "exact" })
           .eq("household_id", ctx.householdId)
           .lte("proximo_em", em7Dias)
+          .order("proximo_em", { ascending: true })
+          .limit(3)
+          .returns<{ pet_id: string; nome: string; tipo: string; proximo_em: string }[]>()
       : semConsulta,
-    // Total de pets cadastrados (0029): o cartão de Pets aparece mesmo sem cuidado próximo.
+    // Pets cadastrados (0029): o nome vai nos cuidados acima, e o cartão de Pets aparece mesmo sem cuidado próximo.
     ver("pets")
-      ? supabase.from("pets").select("id", { count: "exact", head: true }).eq("household_id", ctx.householdId)
+      ? supabase
+          .from("pets")
+          .select("id, nome")
+          .eq("household_id", ctx.householdId)
+          .limit(50)
+          .returns<{ id: string; nome: string }[]>()
       : semConsulta,
     // Receitas e despesas dos 6 meses que terminam no mês visto (o gráfico "Últimos 6 meses"). Em páginas, porque
     // seis meses podem passar do limite de 1000 linhas do banco. É um card auxiliar: qualquer falha o esconde.
@@ -366,7 +376,16 @@ export default async function DashboardPage({
   // Uma tabela auxiliar nunca derruba o Início: qualquer falha na leitura (ex.: antes da 0012) esconde o card.
   const itensAComprar = !ver("mercado") || resCompras.error ? 0 : (resCompras.count ?? 0);
   const cuidadosDosPets = resPets.error ? 0 : (resPets.count ?? 0);
-  const totalPets = resTotalPets.error ? 0 : (resTotalPets.count ?? 0);
+  const totalPets = resTotalPets.error ? 0 : (resTotalPets.data?.length ?? 0);
+  const nomeDoPet = new Map((resTotalPets.data ?? []).map((p) => [p.id, p.nome]));
+  const cuidadosUrgentes = resPets.error
+    ? []
+    : (resPets.data ?? []).map((c) => ({
+        chave: `${c.pet_id}-${c.nome}-${c.proximo_em}`,
+        texto: c.tipo === "racao" ? `${c.nome}: hora de comprar` : c.nome,
+        pet: nomeDoPet.get(c.pet_id) ?? "Pet",
+        prazo: prazoDoCuidado(c.proximo_em, hoje),
+      }));
   const mostraCardPetsPlano =
     cuidadosDosPets === 0 && !resPets.error && !resTotalPets.error && (ver("pets") || totalPets > 0);
   const serie6 = linhasDaSerie ? serieMensal(linhasDaSerie, mes, ano, 6) : null;
@@ -951,6 +970,18 @@ export default async function DashboardPage({
                     {cuidadosDosPets === 1 ? "1 cuidado até 7 dias" : `${cuidadosDosPets} cuidados até 7 dias`}
                   </span>
                 </div>
+                <ul className="compra-lista" style={{ margin: "4px 0 8px" }}>
+                  {cuidadosUrgentes.map((c) => (
+                    <li key={c.chave} className="list-meta" style={{ padding: "2px 0" }}>
+                      <strong>{c.pet}</strong> · {c.texto}
+                      {c.prazo && (
+                        <span className={c.prazo.nivel === "atrasado" ? "tag-atrasada" : "tag-novo"} style={{ marginLeft: 6 }}>
+                          {c.prazo.texto}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
                 <Link href="/pets" className="card-link">
                   Ver os cuidados <ArrowRight size={16} aria-hidden />
                 </Link>

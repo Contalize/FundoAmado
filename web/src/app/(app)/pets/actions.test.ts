@@ -8,6 +8,8 @@ const estado = vi.hoisted(() => ({
   erroLeitura: null as null | Erro,
   // O que o update devolve pelo `.select("id")`: as linhas que mudaram.
   atualizadas: [{ id: "x" }] as { id: string }[],
+  // Erros que as próximas escritas devolvem, em ordem (vazio: nenhuma falha).
+  errosDeEscrita: [] as Erro[],
   chamadas: [] as { tabela: string; op: string; arg: unknown; filtros: [string, unknown][] }[],
 }));
 
@@ -29,7 +31,7 @@ vi.mock("@/lib/supabase/server", () => ({
               const res =
                 chamada.op === "select"
                   ? { data: estado.cuidadoAtual, error: estado.erroLeitura }
-                  : { data: chamada.op === "update" ? estado.atualizadas : null, error: null };
+                  : { data: chamada.op === "update" ? estado.atualizadas : null, error: estado.errosDeEscrita.shift() ?? null };
               return Promise.resolve(res).then(ok, ko);
             };
           }
@@ -75,6 +77,7 @@ beforeEach(() => {
   estado.cuidadoAtual = { intervalo_dias: 365 };
   estado.erroLeitura = null;
   estado.atualizadas = [{ id: "x" }];
+  estado.errosDeEscrita = [];
   estado.chamadas = [];
 });
 
@@ -165,6 +168,41 @@ describe("criarCuidado", () => {
     expect((await criarCuidado(PET, form({ tipo: "vacina", proximo_em: "2025-99-99" }))).error).toMatch(/Data inválida/);
     expect((await criarCuidado(PET, form({ tipo: "vacina", feito_em: "2026-11-15" }))).error).toMatch(/futura/);
     expect((await criarCuidado(PET, form({ tipo: "banho_tosa", feito_em: "", proximo_em: "" }))).error).toMatch(/quando foi feito/);
+    expect(estado.chamadas).toHaveLength(0);
+  });
+
+  it("ração: só o intervalo já basta (a conta começa hoje) e o nome vem do tipo", async () => {
+    const r = await criarCuidado(PET, form({ tipo: "racao", nome: "", feito_em: "", proximo_em: "", intervalo_dias: "30" }));
+    expect(r).toEqual({ error: null });
+    expect(estado.chamadas[0]).toMatchObject({
+      op: "insert",
+      arg: { tipo: "racao", nome: "Ração", feito_em: null, proximo_em: "2026-12-14", intervalo_dias: 30 },
+    });
+  });
+
+  it("ração sem nada preenchido usa a sugestão de 30 dias", async () => {
+    await criarCuidado(PET, form({ tipo: "racao" }));
+    expect(estado.chamadas[0].arg).toMatchObject({ intervalo_dias: 30, proximo_em: "2026-12-14" });
+  });
+
+  it("antes da 0034 (check do tipo recusa 'racao'): grava como 'outro', com o nome Ração", async () => {
+    estado.errosDeEscrita = [{ code: "23514", message: "violates check constraint pet_cuidados_tipo_check" }];
+    const r = await criarCuidado(PET, form({ tipo: "racao", intervalo_dias: "30" }));
+    expect(r).toEqual({ error: null });
+    expect(estado.chamadas).toHaveLength(2);
+    expect(estado.chamadas[0].arg).toMatchObject({ tipo: "racao" });
+    expect(estado.chamadas[1].arg).toMatchObject({ tipo: "outro", nome: "Ração", intervalo_dias: 30 });
+  });
+
+  it("outro erro de gravação não é repetido nem engolido", async () => {
+    estado.errosDeEscrita = [{ code: "23503", message: "foreign key" }];
+    const r = await criarCuidado(PET, form({ tipo: "racao", intervalo_dias: "30" }));
+    expect(r.error).toBeTruthy();
+    expect(estado.chamadas).toHaveLength(1);
+  });
+
+  it("tipo sem intervalo sugerido e sem data continua recusado", async () => {
+    expect((await criarCuidado(PET, form({ tipo: "consulta" }))).error).toMatch(/quando foi feito/);
     expect(estado.chamadas).toHaveLength(0);
   });
 });

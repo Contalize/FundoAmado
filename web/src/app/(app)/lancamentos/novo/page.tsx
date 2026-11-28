@@ -14,10 +14,19 @@ export const metadata: Metadata = { title: "Novo lançamento" };
 export default async function NovoLancamentoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ copiar?: string; compra?: string; valor?: string; tipo?: string; item?: string; status?: string }>;
+  searchParams: Promise<{
+    copiar?: string;
+    compra?: string;
+    valor?: string;
+    tipo?: string;
+    item?: string;
+    status?: string;
+    categoria?: string;
+    descricao?: string;
+  }>;
 }) {
   const ctx = await exigirHousehold();
-  const { copiar, compra, valor, tipo, item, status } = await searchParams;
+  const { copiar, compra, valor, tipo, item, status, categoria, descricao } = await searchParams;
   // "Lance a renda" (Início): ?tipo=Receita abre já em Receita. Só os dois tipos valem; qualquer outro se ignora.
   const tipoInicial = tipo === "Receita" || tipo === "Despesa" ? tipo : undefined;
   // "Lançar conta a pagar" (A pagar e receber): ?status=A%20Pagar abre em "Agendar" ("Vou receber" na receita).
@@ -113,6 +122,8 @@ export default async function NovoLancamentoPage({
 
   const itemDaCasa = lista ? null : itemDoInventario;
   const categoriasDespesa = categorias.filter((c) => categoriaServeTipo(c.nivel1, "Despesa"));
+  // "Lançar gasto do pet" (/pets): ?categoria=<id>&descricao=… abre já na categoria. Só categoria de despesa desta família.
+  const categoriaPedida = ehUuid(categoria) ? categoriasDespesa.find((c) => c.id === categoria)?.id : undefined;
   const inicial = lista
     ? {
         // Lista de algumas pessoas: o nome não vai para o lançamento, que a família inteira pode ver.
@@ -127,7 +138,9 @@ export default async function NovoLancamentoPage({
           valor: itemDaCasa.price && itemDaCasa.price > 0 ? itemDaCasa.price.toFixed(2) : undefined,
           categoriaId: categoriasDespesa.find((c) => /casa|moradia/i.test(`${c.nome} ${c.nivel1}`))?.id,
         }
-      : undefined;
+      : categoriaPedida
+        ? { descricao: typeof descricao === "string" ? descricao.slice(0, 60) : "", categoriaId: categoriaPedida }
+        : undefined;
 
   return (
     <LancamentoForm

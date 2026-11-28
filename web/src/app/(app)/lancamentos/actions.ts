@@ -284,6 +284,12 @@ export async function editarLancamento(
     if (formData.has("cartaoId") && cartaoId) {
       const conferido = await conferirCartao(supabase, ctx.householdId, cartaoId, input);
       if ("erro" in conferido) return falha(conferido.erro);
+      // Ir para o cartão (ou trocar de cartão) tira a conta da compra, e a fatura só cobra o que está "A Pagar": gravada
+      // como "Pago", ela não debitaria conta nenhuma e o dinheiro sumiria do saldo e da fatura. Reaberta como
+      // "A Pagar", a compra entra na fatura nova e a conta que a pagou volta ao saldo.
+      if (existente.cartao_id !== cartaoId && input.statusPagamento === "Pago") {
+        return falha('Para passar um lançamento para o cartão, marque "A pagar": ele entra na fatura e é pago por ela.');
+      }
       // Trocou de cartão ou passou para o cartão: o vencimento é o da fatura em que a compra cai nele.
       if (existente.cartao_id !== cartaoId) {
         dataPagamento = vencimentoDaCompra(input.data, conferido.cartao.dia_fechamento, conferido.cartao.dia_vencimento);
@@ -311,9 +317,11 @@ export async function editarLancamento(
         // Campo ausente = form sem projetos (não mexe); presente e vazio = desliga o vínculo.
         ...(formData.has("projetoId") ? { projeto_id: projetoId } : {}),
         // Mesma regra para a conta (0008): ausente = não mexe; presente e vazio = tira da conta.
-        // Compra no cartão não tem conta ligada: o saldo sai ao pagar a fatura.
+        // Compra no cartão não tem conta ligada: o saldo sai ao pagar a fatura. Só se tira a conta ao PASSAR para o cartão
+        // (ou trocar de cartão): numa compra que já está no cartão, a conta é a que pagou a fatura (pagar_fatura) e
+        // editar a categoria, por exemplo, não pode devolver o dinheiro ao saldo.
         ...(formData.has("cartaoId") && cartaoId
-          ? { conta_id: null, cartao_id: cartaoId }
+          ? { cartao_id: cartaoId, ...(existente.cartao_id !== cartaoId ? { conta_id: null } : {}) }
           : {
               ...(formData.has("contaId") ? { conta_id: contaId } : {}),
               ...(formData.has("cartaoId") ? { cartao_id: cartaoId } : {}),
