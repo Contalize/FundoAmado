@@ -453,11 +453,6 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
       <PainelDespensa listaId={atual.id} itens={resDespensa.data ?? []} />
 
       <details className="card">
-        <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Comparar embalagens</summary>
-        <ComparadorEmbalagens />
-      </details>
-
-      <details className="card">
         <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Nova lista</summary>
         <NovaLista outros={outros} />
       </details>
@@ -475,6 +470,8 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
           )}
         </div>
       </details>
+
+      <ComparadorEmbalagens />
     </>
   );
 }

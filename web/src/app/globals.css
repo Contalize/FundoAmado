@@ -1152,6 +1152,26 @@ body {
 .form-actions .btn-submit {
   margin-top: 0;
 }
+/* Botão "Comparar" da tela de compras: preso acima da barra de abas, ao alcance do polegar de qualquer ponto da lista.
+   O contêiner não captura toque; só o botão. */
+.compra-comparar-fixo {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 0 4px;
+  pointer-events: none;
+}
+.compra-comparar-btn {
+  pointer-events: auto;
+  min-height: 44px;
+  background: var(--card-bg);
+  box-shadow: 0 2px 8px rgba(34, 33, 31, 0.18);
+}
+.compra-comparar-resultado {
+  min-height: 64px;
+}
 .cat-group-label {
   font-size: 12px;
   font-weight: 700;
