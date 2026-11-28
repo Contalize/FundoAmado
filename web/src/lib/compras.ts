@@ -160,6 +160,18 @@ export function multiplicadorQuantidade(quantidade?: string | null): number {
   return Number.isFinite(n) && n > 0 && n <= 10_000 ? n : 1;
 }
 
+// Quantidade escolhida ao bipar: inteiro de 2 a 99. 1 ou vazio = não grava (null: o item novo fica sem quantidade e o
+// que já está na lista não é sobrescrito). Qualquer outra coisa ("400 g", "2,5", "0") é inválida: o tamanho da embalagem
+// não pode virar quantidade.
+export function quantidadeDoBipe(texto: string): number | null | "invalida" {
+  const t = texto.trim();
+  if (t === "") return null;
+  if (!/^\d{1,3}$/.test(t)) return "invalida";
+  const n = Number(t);
+  if (n === 1) return null;
+  return n >= 2 && n <= 99 ? n : "invalida";
+}
+
 // Extrai apenas a unidade de medida limpa de uma string de quantidade ("3 kg" → "kg", "2 un" → "un", "500 g" → "g", "2" → "un").
 export function extrairUnidadeItem(quantidade?: string | null): string {
   if (!quantidade) return "un";

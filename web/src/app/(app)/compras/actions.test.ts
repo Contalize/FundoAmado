@@ -79,6 +79,7 @@ vi.mock("@/lib/supabase/server", () => ({
 import {
   adicionarItem,
   alternarItem,
+  biparNoCarrinho,
   criarLista,
   editarItem,
   excluirItem,
@@ -826,5 +827,39 @@ describe("processarCupomAutomatico", () => {
     estado.ctx = null;
     expect((await processarCupomAutomatico(V1, LISTA)).error).toBe("Sua sessão expirou. Entre de novo.");
     expect(estado.chamadas).toHaveLength(0);
+  });
+});
+
+describe("biparNoCarrinho: quantidade", () => {
+  const EAN = "7891000100103";
+  const bipe = (extra: Record<string, string>) => form({ ean: EAN, nome: "Leite 1L", preco: "5,90", ...extra });
+
+  it("item novo com quantidade 3: grava '3' e o preço da unidade", async () => {
+    const r = await biparNoCarrinho(LISTA, bipe({ qtd: "3" }));
+    expect(r.error).toBeNull();
+    expect(gravacoes()[0].arg).toMatchObject({ quantidade: "3", preco: 5.9, ean: EAN });
+  });
+
+  it("quantidade 1 ou vazia: item novo fica sem quantidade", async () => {
+    await biparNoCarrinho(LISTA, bipe({ qtd: "1" }));
+    expect(gravacoes()[0].arg).not.toHaveProperty("quantidade");
+    estado.chamadas = [];
+    await biparNoCarrinho(LISTA, bipe({}));
+    expect(gravacoes()[0].arg).not.toHaveProperty("quantidade");
+  });
+
+  it("item que já está na lista com quantidade 1: a quantidade dele não é sobrescrita", async () => {
+    estado.leituras["id, nome, ean"] = { data: [{ id: ITEM, nome: "Leite 1L", ean: null }], error: null };
+    await biparNoCarrinho(LISTA, bipe({ qtd: "1" }));
+    const update = gravacoes()[0];
+    expect(update.op).toBe("update");
+    expect(update.arg).toMatchObject({ preco: 5.9 });
+    expect(update.arg).not.toHaveProperty("quantidade");
+  });
+
+  it("tamanho de embalagem não vira quantidade: '400 g' é recusado e nada é gravado", async () => {
+    const r = await biparNoCarrinho(LISTA, bipe({ qtd: "400 g" }));
+    expect(r.error).toMatch(/Quantidade inválida/);
+    expect(gravacoes()).toHaveLength(0);
   });
 });

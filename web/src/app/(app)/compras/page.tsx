@@ -24,6 +24,7 @@ import { fmtBRL, MONTH_NAMES } from "@/lib/format";
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
 import { AdicionarItem } from "@/components/compras/AdicionarItem";
+import { ComparadorEmbalagens } from "@/components/compras/ComparadorEmbalagens";
 import { AtualizarSozinha } from "@/components/compras/AtualizarSozinha";
 import { FinalizarCompraModal } from "@/components/compras/FinalizarCompraModal";
 import { ItemDaLista } from "@/components/compras/ItemDaLista";
@@ -450,6 +451,11 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
       )}
 
       <PainelDespensa listaId={atual.id} itens={resDespensa.data ?? []} />
+
+      <details className="card">
+        <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Comparar embalagens</summary>
+        <ComparadorEmbalagens />
+      </details>
 
       <details className="card">
         <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Nova lista</summary>

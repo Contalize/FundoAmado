@@ -10,6 +10,7 @@ import {
   multiplicadorQuantidade,
   normalizar,
   precoValido,
+  quantidadeDoBipe,
   separarItens,
   sugerirSecao,
   totalSeTodosComPreco,
@@ -275,6 +276,10 @@ export async function biparNoCarrinho(listaId: string, formData: FormData): Prom
     if (!ean) return falha("Código de barras inválido.");
     if (!nome || nome.length > 80) return falha("Dê um nome ao produto (até 80 letras).");
     if (preco === "invalido") return falha("Preço inválido.");
+    // O preço é o da unidade; a quantidade (2 a 99) só entra no item quando passa de 1. Tamanho de embalagem não é quantidade.
+    const qtd = quantidadeDoBipe(texto(formData, "qtd"));
+    if (qtd === "invalida") return falha("Quantidade inválida: use um número inteiro de 1 a 99.");
+    const comQtd = qtd !== null ? { quantidade: String(qtd) } : {};
 
     const { data: naLista, error: erroLeitura } = await supabase
       .from("itens_compra")
@@ -292,7 +297,7 @@ export async function biparNoCarrinho(listaId: string, formData: FormData): Prom
     if (existente) {
       const { data, error } = await supabase
         .from("itens_compra")
-        .update({ comprado_em: agora, ean, ...comPreco })
+        .update({ comprado_em: agora, ean, ...comPreco, ...comQtd })
         .eq("id", existente.id)
         .eq("household_id", ctx.householdId)
         .is("arquivado_em", null)
@@ -310,6 +315,7 @@ export async function biparNoCarrinho(listaId: string, formData: FormData): Prom
         ean,
         comprado_em: agora,
         ...comPreco,
+        ...comQtd,
       });
       if (error) return falha(msgErro(error, "Não foi possível pôr no carrinho."));
     }

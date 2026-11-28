@@ -5,6 +5,9 @@ import { ShoppingCart, X } from "lucide-react";
 import { adicionarItemNatural, biparNoCarrinho } from "@/app/(app)/compras/actions";
 import { chamarAction } from "@/lib/chamar-action";
 import { avisar } from "@/lib/avisos";
+import { quantidadeDoBipe } from "@/lib/compras";
+import { lerNumero } from "@/lib/embalagem";
+import { fmtBRL } from "@/lib/format";
 import { textoDoHistorico, type PrecoPago, type Produto } from "@/lib/produtos";
 
 export interface Bipado {
@@ -32,6 +35,13 @@ export function ProdutoBipado({
   const { ean, produto, historico } = bipado;
   const ultimo = produto?.ultimoPreco ?? historico[0]?.preco ?? null;
   const textoHistorico = textoDoHistorico(historico);
+  // Preço começa vazio: o último vem como dica e botão, para não gravar preço velho sem querer.
+  const [preco, setPreco] = useState("");
+  const [qtd, setQtd] = useState("1");
+  const precoNum = lerNumero(preco);
+  const qtdNum = quantidadeDoBipe(qtd);
+  const qtdOk = qtdNum !== "invalida";
+  const multiplo = typeof qtdNum === "number" ? qtdNum : 1;
 
   useEffect(() => {
     ref.current?.showModal();
@@ -43,13 +53,14 @@ export function ProdutoBipado({
     const fd = new FormData(e.currentTarget);
     fd.set("ean", ean);
     const nome = String(fd.get("nome") ?? "").trim();
-    const preco = String(fd.get("preco") ?? "").trim();
+    if (!qtdOk) return setErro("Quantidade inválida: use um número inteiro de 1 a 99.");
     setErro(null);
     startTransition(async () => {
       const r = await chamarAction(() => biparNoCarrinho(listaId, fd));
       if (r.error) return setErro(r.error);
       ref.current?.close();
-      avisar(`${nome} no carrinho${preco ? ` · R$ ${preco}` : ""}`, { rotulo: "Bipar o próximo", aoTocar: onProximo });
+      const valor = precoNum !== null ? ` · ${multiplo > 1 ? `${multiplo} × ` : ""}${fmtBRL(precoNum)}` : "";
+      avisar(`${nome} no carrinho${valor}`, { rotulo: "Bipar o próximo", aoTocar: onProximo });
     });
   }
 
@@ -103,8 +114,33 @@ export function ProdutoBipado({
           )}
         </div>
         <div className="form-group">
+          <label className="form-label" htmlFor={`bipado-qtd-${ean}`}>
+            Quantidade
+          </label>
+          <div className="chips" role="group" aria-label="Quantidade">
+            {["1", "2", "3"].map((n) => (
+              <button key={n} type="button" className="chip" aria-pressed={qtd === n} onClick={() => setQtd(n)}>
+                {n}
+              </button>
+            ))}
+            <input
+              id={`bipado-qtd-${ean}`}
+              name="qtd"
+              className="form-control"
+              inputMode="numeric"
+              autoComplete="off"
+              value={qtd}
+              onChange={(e) => setQtd(e.target.value)}
+              aria-label="Outra quantidade"
+              aria-invalid={!qtdOk}
+              style={{ width: 72, minHeight: 44 }}
+            />
+          </div>
+          {!qtdOk && <p className="form-hint">Use um número inteiro de 1 a 99.</p>}
+        </div>
+        <div className="form-group">
           <label className="form-label" htmlFor={`bipado-preco-${ean}`}>
-            Preço pago (unidade, R$)
+            Preço da unidade (R$)
           </label>
           <input
             id={`bipado-preco-${ean}`}
@@ -113,12 +149,23 @@ export function ProdutoBipado({
             inputMode="decimal"
             autoComplete="off"
             autoFocus={!!produto}
-            defaultValue={ultimo !== null ? ultimo.toFixed(2).replace(".", ",") : ""}
+            value={preco}
+            onChange={(e) => setPreco(e.target.value)}
             placeholder="0,00"
             pattern="^\d{1,6}([.,]\d{1,2})?$"
             title="Só o número, ex.: 5,90"
           />
+          {precoNum !== null && multiplo > 1 && (
+            <p className="form-hint">
+              {multiplo} × {fmtBRL(precoNum)} = {fmtBRL(Math.round(precoNum * multiplo * 100) / 100)}
+            </p>
+          )}
           <p className="form-hint">{textoHistorico ?? "Primeira vez: o preço de hoje começa o histórico deste produto."}</p>
+          {ultimo !== null && preco === "" && (
+            <button type="button" className="chip" onClick={() => setPreco(ultimo.toFixed(2).replace(".", ","))}>
+              Mesmo preço: {fmtBRL(ultimo)}
+            </button>
+          )}
         </div>
         {erro && (
           <p className="login-error" role="alert">
