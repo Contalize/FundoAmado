@@ -16,11 +16,15 @@ import { lerAnteriores, type PagamentoAnterior } from "@/lib/pagamento";
 import { JANELA_RESTAURAR_MS, montarRestauracao } from "@/lib/restaurar";
 import {
   categoriaServeTipo,
+  dataNaFaixa,
   ehCredito,
   gerarParcelas,
+  statusDaFixa,
   validarLancamento,
   type LancamentoFormInput,
 } from "@/lib/lancamentos";
+import { regraDaForma } from "@/lib/lancamento-rapido";
+import { vencimentoDoFixo } from "@/lib/fixos";
 import { faturasPossiveis, vencimentoDaCompra, vencimentosDasParcelas } from "@/lib/cartoes";
 import type { ResponsavelTipo, StatusPagamento, TipoLancamento } from "@/lib/supabase/types";
 
@@ -113,117 +117,269 @@ async function conferirCartao(
   return { cartao };
 }
 
-export async function criarLancamento(
-  _prevState: ActionResult,
+// O formulário completo e o modal do "+" gravam pelo mesmo caminho: validação, referências da família, cartão e fatura,
+// parcelas. Devolve os ids (o "Desfazer" do modal) e a data da 1ª linha (o Extrato do mês, no formulário).
+async function gravarNovoLancamento(
+  ctx: HouseholdContext,
+  supabase: Awaited<ReturnType<typeof createClient>>,
   formData: FormData,
-): Promise<ActionResult> {
-  return comContexto(async (ctx, supabase) => {
-    const input = parseFormInput(formData, ctx.memberId);
-    const erro = validarLancamento(input);
-    if (erro) return falha(erro);
-    // Sem o campo, quem lança é quem pagou (troca em "Mais detalhes").
-    const pagador = resolverPagador({
-      campo: formData.get("pago_por"),
-      respType: input.respType,
-      tipo: input.tipo,
-      membros: ctx.members,
-      padrao: ctx.memberId,
-    });
-    if (!pagador.ok) return falha(pagador.erro);
-    const projetoId = opcional(formData, "projetoId");
-    if (projetoId && !ehUuid(projetoId)) return falha("Projeto inválido.");
-    const contaId = opcional(formData, "contaId");
-    if (contaId && !ehUuid(contaId)) return falha("Conta inválida.");
+  // Fixo que gerou o lançamento (o "+" com "repete todo mês"): liga a linha a ele, como a geração mensal faz.
+  recorrenteId?: string,
+): Promise<ActionResult & { ids?: string[]; primeiraData?: string }> {
+  const input = parseFormInput(formData, ctx.memberId);
+  const erro = validarLancamento(input);
+  if (erro) return falha(erro);
+  // Sem o campo, quem lança é quem pagou (troca em "Mais detalhes").
+  const pagador = resolverPagador({
+    campo: formData.get("pago_por"),
+    respType: input.respType,
+    tipo: input.tipo,
+    membros: ctx.members,
+    padrao: ctx.memberId,
+  });
+  if (!pagador.ok) return falha(pagador.erro);
+  const projetoId = opcional(formData, "projetoId");
+  if (projetoId && !ehUuid(projetoId)) return falha("Projeto inválido.");
+  const contaId = opcional(formData, "contaId");
+  if (contaId && !ehUuid(contaId)) return falha("Conta inválida.");
 
-    // Compra no cartão (0028): o vencimento de cada parcela sai do fechamento e do vencimento do cartão, nunca do
-    // formulário. O cartão vai ao banco no mesmo lote da categoria e da forma.
-    const cartaoId = opcional(formData, "cartaoId");
-    if (cartaoId && !ehUuid(cartaoId)) return falha("Cartão inválido.");
-    const [refErro, conferido] = await Promise.all([
-      conferirReferencias(supabase, ctx.householdId, input),
-      cartaoId ? conferirCartao(supabase, ctx.householdId, cartaoId, input) : null,
-    ]);
-    if (refErro) return falha(refErro);
-    // Receita não parcela (o form nem mostra o campo); aqui fecha a porta pra quem forjar o POST.
-    const parcelas =
-      input.tipo === "Receita" ? 1 : Math.max(1, Math.min(48, Math.floor(input.parcelas || 1)));
+  // Compra no cartão (0028): o vencimento de cada parcela sai do fechamento e do vencimento do cartão, nunca do
+  // formulário. O cartão vai ao banco no mesmo lote da categoria e da forma.
+  const cartaoId = opcional(formData, "cartaoId");
+  if (cartaoId && !ehUuid(cartaoId)) return falha("Cartão inválido.");
+  const [refErro, conferido] = await Promise.all([
+    conferirReferencias(supabase, ctx.householdId, input),
+    cartaoId ? conferirCartao(supabase, ctx.householdId, cartaoId, input) : null,
+  ]);
+  if (refErro) return falha(refErro);
+  // Receita não parcela (o form nem mostra o campo); aqui fecha a porta pra quem forjar o POST.
+  const parcelas =
+    input.tipo === "Receita" ? 1 : Math.max(1, Math.min(48, Math.floor(input.parcelas || 1)));
 
-    let vencimentos: string[] | null = null;
-    if (conferido) {
-      if ("erro" in conferido) return falha(conferido.erro);
-      const { cartao } = conferido;
-      // A pessoa escolhe a fatura entre as três que a tela oferece (a do fechamento no meio); qualquer outro valor
-      // vira a do fechamento. A 1ª parcela cai nela e as demais nas faturas seguintes.
-      const possiveis = faturasPossiveis(input.data, cartao.dia_fechamento, cartao.dia_vencimento);
-      const pedida = texto(formData, "fatura");
-      vencimentos = vencimentosDasParcelas(
-        possiveis.includes(pedida) ? pedida : possiveis[1],
-        parcelas,
-        cartao.dia_vencimento,
-      );
-    }
+  let vencimentos: string[] | null = null;
+  if (conferido) {
+    if ("erro" in conferido) return falha(conferido.erro);
+    const { cartao } = conferido;
+    // A pessoa escolhe a fatura entre as três que a tela oferece (a do fechamento no meio); qualquer outro valor
+    // vira a do fechamento. A 1ª parcela cai nela e as demais nas faturas seguintes.
+    const possiveis = faturasPossiveis(input.data, cartao.dia_fechamento, cartao.dia_vencimento);
+    const pedida = texto(formData, "fatura");
+    vencimentos = vencimentosDasParcelas(
+      possiveis.includes(pedida) ? pedida : possiveis[1],
+      parcelas,
+      cartao.dia_vencimento,
+    );
+  }
 
-    const base = {
-      household_id: ctx.householdId,
-      descricao: input.descricao,
-      categoria_id: input.categoriaId,
-      forma_pagamento_id: input.formaPagamentoId,
-      tipo: input.tipo,
-      resp_type: input.respType,
-      resp_member_id: input.respType === "member" ? input.respMemberId : null,
-      split_pct: input.respType === "casal" ? input.splitPct : null,
-      // As parcelas saem desta base: todas com o mesmo pagador.
-      pago_por: pagador.valor ?? null,
-      conta: input.conta || null,
-      obs: input.obs || null,
-      fornecedor: input.fornecedor || null,
-      created_by: ctx.userId,
-      // Só quando há projeto: sem ele o insert não depende da coluna (0004).
-      ...(projetoId ? { projeto_id: projetoId } : {}),
-      // Idem: sem conta escolhida o insert não depende da coluna (0008). Quem confere se a conta
-      // serve ao responsável é o trigger do banco. Compra no cartão não tem conta: ela entra ao pagar a fatura.
-      ...(contaId && !cartaoId ? { conta_id: contaId } : {}),
-      ...(cartaoId ? { cartao_id: cartaoId } : {}),
-    };
+  const base = {
+    household_id: ctx.householdId,
+    descricao: input.descricao,
+    categoria_id: input.categoriaId,
+    forma_pagamento_id: input.formaPagamentoId,
+    tipo: input.tipo,
+    resp_type: input.respType,
+    resp_member_id: input.respType === "member" ? input.respMemberId : null,
+    split_pct: input.respType === "casal" ? input.splitPct : null,
+    // As parcelas saem desta base: todas com o mesmo pagador.
+    pago_por: pagador.valor ?? null,
+    conta: input.conta || null,
+    obs: input.obs || null,
+    fornecedor: input.fornecedor || null,
+    created_by: ctx.userId,
+    // Só quando há projeto: sem ele o insert não depende da coluna (0004).
+    ...(projetoId ? { projeto_id: projetoId } : {}),
+    // Idem: sem conta escolhida o insert não depende da coluna (0008). Quem confere se a conta
+    // serve ao responsável é o trigger do banco. Compra no cartão não tem conta: ela entra ao pagar a fatura.
+    ...(contaId && !cartaoId ? { conta_id: contaId } : {}),
+    ...(cartaoId ? { cartao_id: cartaoId } : {}),
+    ...(recorrenteId ? { recorrente_id: recorrenteId } : {}),
+  };
 
-    let primeiraData = input.data;
-    if (parcelas <= 1) {
-      const { error } = await supabase.from("lancamentos").insert({
+  let primeiraData = input.data;
+  let ids: string[] = [];
+  if (parcelas <= 1) {
+    const { data: inseridos, error } = await supabase
+      .from("lancamentos")
+      .insert({
         ...base,
         data: input.data,
         valor: input.valor,
         // No cartão, a compra fica a pagar até a fatura ser paga.
         data_pagamento: vencimentos?.[0] ?? (input.dataPagamento || input.data),
         status_pagamento: vencimentos ? "A Pagar" : input.statusPagamento,
-      });
-      if (error) return falha(msgErro(error, "Não foi possível salvar o lançamento."));
-    } else {
-      const dataCompra = new Date(`${input.data}T12:00:00`);
-      const dataPagamentoBase = input.dataPagamento
-        ? new Date(`${input.dataPagamento}T12:00:00`)
-        : undefined;
-      const grupo = crypto.randomUUID();
-      const rows = gerarParcelas(input.valor, parcelas, dataCompra, dataPagamentoBase).map((p, i) => ({
-        ...base,
-        data: p.data,
-        valor: p.valor,
-        data_pagamento: vencimentos?.[i] ?? p.dataPagamento,
-        status_pagamento: "A Pagar" as StatusPagamento,
-        parcela_grupo_id: grupo,
-        parcela_num: p.parcelaNum,
-        parcela_total: p.parcelaTotal,
-      }));
-      const { error } = await supabase.from("lancamentos").insert(rows);
-      if (error) return falha(msgErro(error, "Não foi possível salvar o lançamento."));
-      primeiraData = rows[0].data;
-    }
+      })
+      .select("id")
+      .returns<{ id: string }[]>();
+    if (error) return falha(msgErro(error, "Não foi possível salvar o lançamento."));
+    ids = (inseridos ?? []).map((l) => l.id);
+  } else {
+    const dataCompra = new Date(`${input.data}T12:00:00`);
+    const dataPagamentoBase = input.dataPagamento
+      ? new Date(`${input.dataPagamento}T12:00:00`)
+      : undefined;
+    const grupo = crypto.randomUUID();
+    const rows = gerarParcelas(input.valor, parcelas, dataCompra, dataPagamentoBase).map((p, i) => ({
+      ...base,
+      data: p.data,
+      valor: p.valor,
+      data_pagamento: vencimentos?.[i] ?? p.dataPagamento,
+      status_pagamento: "A Pagar" as StatusPagamento,
+      parcela_grupo_id: grupo,
+      parcela_num: p.parcelaNum,
+      parcela_total: p.parcelaTotal,
+    }));
+    const { data: inseridos, error } = await supabase.from("lancamentos").insert(rows).select("id").returns<{ id: string }[]>();
+    if (error) return falha(msgErro(error, "Não foi possível salvar o lançamento."));
+    ids = (inseridos ?? []).map((l) => l.id);
+    primeiraData = rows[0].data;
+  }
 
-    revalidatePath("/dashboard");
-    revalidatePath("/lancamentos");
-    revalidarProjetos();
-    redirect(extratoDoMes(primeiraData));
+  revalidatePath("/dashboard");
+  revalidatePath("/lancamentos");
+  revalidarProjetos();
+  return { ...OK, ids, primeiraData };
+}
+
+export async function criarLancamento(
+  _prevState: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  return comContexto(async (ctx, supabase) => {
+    const r = await gravarNovoLancamento(ctx, supabase, formData);
+    if (r.error) return falha(r.error);
+    redirect(extratoDoMes(r.primeiraData ?? hojeSP()));
   });
 }
+
+// Modal do "+": o mesmo caminho do formulário completo (cartão, fatura e parcelas inclusos), com as regras de cada forma
+// (lib/lancamento-rapido): o dinheiro sempre tem origem, conta ou cartão, para o saldo e a fatura baterem. Data, status e
+// vencimento saem daqui, nunca do pedido: hoje e pago; boleto agendado, a pagar no vencimento; débito automático que
+// repete vira fixo (0035) e o lançamento do mês nasce ligado a ele. Não redireciona: a pessoa fica onde estava e os ids
+// voltam para o "Desfazer". Receita, e quem está sozinho na família, é sempre de quem lançou.
+export async function criarLancamentoRapido(
+  formData: FormData,
+): Promise<ActionResult & { ids?: string[]; recorrenteId?: string; aviso?: string }> {
+  return comContexto(async (ctx, supabase) => {
+    const hoje = hojeSP();
+    const tipo: TipoLancamento = formData.get("tipo") === "Receita" ? "Receita" : "Despesa";
+    formData.set("tipo", tipo);
+    const formaId = texto(formData, "formaPagamentoId");
+    if (!ehUuid(formaId)) return falha("Forma de pagamento inválida.");
+    const contaId = opcional(formData, "contaId");
+    // A forma decide o que vale; a conta (se veio) tem de ser da família e estar em uso. As duas leituras vão juntas.
+    const [{ data: forma }, resConta] = await Promise.all([
+      supabase
+        .from("formas_pagamento")
+        .select("nome")
+        .eq("id", formaId)
+        .eq("household_id", ctx.householdId)
+        .maybeSingle<{ nome: string }>(),
+      contaId && ehUuid(contaId)
+        ? supabase
+            .from("contas")
+            .select("id")
+            .eq("id", contaId)
+            .eq("household_id", ctx.householdId)
+            .eq("arquivada", false)
+            .maybeSingle<{ id: string }>()
+        : null,
+    ]);
+    if (!forma) return falha("Forma de pagamento inválida.");
+    const regra = regraDaForma(forma.nome, tipo);
+
+    if (regra.origem === "cartao") {
+      if (!opcional(formData, "cartaoId")) return falha("Escolha o cartão.");
+      formData.delete("contaId");
+    } else {
+      if (!contaId) return falha(tipo === "Receita" ? "Escolha a conta onde entrou." : "Escolha a conta de onde saiu.");
+      if (!resConta?.data) return falha("Conta inválida.");
+      formData.delete("cartaoId");
+    }
+
+    const emCasal = tipo === "Despesa" && formData.get("respType") === "casal" && ctx.members.length > 1;
+    formData.set("respType", emCasal ? "casal" : "member");
+    if (emCasal) formData.set("splitPct", "50");
+    for (const campo of ["projetoId", "pago_por", "fatura", "data", "dataPagamento", "statusPagamento"]) formData.delete(campo);
+    if (!regra.podeParcelar) formData.set("parcelas", "1");
+
+    const agendar = regra.podeAgendar && formData.get("agendar") === "1";
+    const repetir = regra.podeRepetir && formData.get("repetir") === "1";
+    let dia = 0;
+    if (agendar) {
+      const vencimento = texto(formData, "vencimento");
+      if (!dataNaFaixa(vencimento)) return falha("Informe o vencimento.");
+      formData.set("data", hoje);
+      formData.set("dataPagamento", vencimento);
+      formData.set("statusPagamento", "A Pagar");
+    } else if (repetir) {
+      dia = Number(formData.get("dia"));
+      if (!Number.isInteger(dia) || dia < 1 || dia > 31) return falha("Dia do débito inválido.");
+      const [ano, mes] = hoje.split("-").map(Number);
+      const vencimento = vencimentoDoFixo(dia, mes, ano);
+      formData.set("data", vencimento);
+      formData.set("dataPagamento", vencimento);
+      formData.set("statusPagamento", statusDaFixa(forma.nome, vencimento, hoje));
+    } else {
+      formData.set("data", hoje);
+      formData.set("dataPagamento", hoje);
+      formData.set("statusPagamento", "Pago");
+    }
+
+    let recorrenteId: string | undefined;
+    if (repetir) {
+      // O fixo só nasce de um lançamento que passaria: as mesmas regras e referências, antes de gravar qualquer coisa.
+      // Nasce pausado e só liga depois do lançamento do mês gravado: a geração automática (outro aparelho, no mesmo
+      // instante) não o vê e não lança o mês em dobro.
+      const input = parseFormInput(formData, ctx.memberId);
+      const erro = validarLancamento(input) ?? (await conferirReferencias(supabase, ctx.householdId, input));
+      if (erro) return falha(erro);
+      const { data: fixo, error } = await supabase
+        .from("recorrentes")
+        .insert({
+          household_id: ctx.householdId,
+          descricao: input.descricao,
+          categoria_id: input.categoriaId,
+          forma_pagamento_id: input.formaPagamentoId,
+          valor: input.valor,
+          dia_vencimento: dia,
+          resp_type: input.respType,
+          resp_member_id: input.respType === "member" ? ctx.memberId : null,
+          split_pct: input.respType === "casal" ? input.splitPct : null,
+          pago_por: input.respType === "casal" ? ctx.memberId : null,
+          conta_id: contaId,
+          ativo: false,
+        })
+        .select("id")
+        .single<{ id: string }>();
+      if (error?.code === "PGRST204" || error?.code === "42703") {
+        return falha("Para repetir todo mês saindo de uma conta, falta a atualização do banco (0035). Lance só este mês por enquanto.");
+      }
+      if (error || !fixo) return falha(msgErro(error, "Não foi possível criar o fixo."));
+      recorrenteId = fixo.id;
+    }
+
+    const r = await gravarNovoLancamento(ctx, supabase, formData, recorrenteId);
+    if (r.error) {
+      // Sem o lançamento do mês, o fixo recém-criado não fica pela metade.
+      if (recorrenteId) await supabase.from("recorrentes").delete().eq("id", recorrenteId).eq("household_id", ctx.householdId);
+      return falha(r.error);
+    }
+    if (!recorrenteId) return { ...OK, ids: r.ids ?? [] };
+    const { error: erroAtivar } = await supabase
+      .from("recorrentes")
+      .update({ ativo: true })
+      .eq("id", recorrenteId)
+      .eq("household_id", ctx.householdId);
+    revalidatePath("/orcamento");
+    return {
+      ...OK,
+      ids: r.ids ?? [],
+      recorrenteId,
+      ...(erroAtivar ? { aviso: "O fixo ficou pausado: ative em Planejamento para repetir todo mês." } : {}),
+    };
+  });
+}
+
 
 // `voltar`: de onde a edição foi aberta (Divisão, Início, Projeto). Conferido contra uma lista fechada de destinos, porque
 // a action é chamável por qualquer cliente; fora dela, vale o Extrato do mês do lançamento.

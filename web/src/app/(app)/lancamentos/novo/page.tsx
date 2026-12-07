@@ -139,15 +139,19 @@ export default async function NovoLancamentoPage({
           valor: itemDaCasa.price && itemDaCasa.price > 0 ? itemDaCasa.price.toFixed(2) : undefined,
           categoriaId: categoriasDespesa.find((c) => /casa|moradia/i.test(`${c.nome} ${c.nivel1}`))?.id,
         }
-      : categoriaPedida
-        ? { descricao: typeof descricao === "string" ? descricao.slice(0, 60) : "", categoriaId: categoriaPedida }
-        : // "Detalhar" do + : leva o que já foi digitado. Só preenche; "casal" só com escolha explícita (padrão "eu", D6).
-          typeof valor === "string" || typeof descricao === "string"
-          ? {
-              descricao: typeof descricao === "string" ? descricao.slice(0, 200) : "",
-              valor: typeof valor === "string" && /^\d{1,9}(\.\d{1,2})?$/.test(valor) ? valor : undefined,
-              escopo: escopo === "casal" ? ("casal" as const) : ("member" as const),
-            }
+      : // "Detalhar" do + (sempre manda ?escopo): leva o que já foi escolhido. Só preenche; "casal" só com escolha
+        // explícita (padrão "eu", D6); a categoria só vale se for da família e servir ao tipo.
+        typeof escopo === "string"
+        ? {
+            descricao: typeof descricao === "string" ? descricao.slice(0, 200) : "",
+            valor: typeof valor === "string" && /^\d{1,9}(\.\d{1,2})?$/.test(valor) ? valor : undefined,
+            categoriaId: ehUuid(categoria)
+              ? categorias.find((c) => c.id === categoria && categoriaServeTipo(c.nivel1, tipoInicial ?? "Despesa"))?.id
+              : undefined,
+            escopo: escopo === "casal" ? ("casal" as const) : ("member" as const),
+          }
+        : categoriaPedida
+          ? { descricao: typeof descricao === "string" ? descricao.slice(0, 60) : "", categoriaId: categoriaPedida }
           : undefined;
 
   return (

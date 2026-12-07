@@ -245,6 +245,14 @@ describe("lancarFixosSozinhos", () => {
     expect(porId.e).not.toHaveProperty("pago_por");
   });
 
+  it("o lançamento leva a conta do fixo (0035); fixo sem conta (ou banco antes dela) segue sem conta", async () => {
+    estado.tabelas.recorrentes = { data: [fixo("a", 15, "Boleto", { conta_id: "k1" }), fixo("e", 16, "Boleto")] };
+    await lancarFixosSozinhos();
+    const porId = Object.fromEntries(estado.inserts.map((i) => [i.linha.recorrente_id as string, i.linha]));
+    expect(porId.a).toMatchObject({ conta_id: "k1" });
+    expect(porId.e).not.toHaveProperty("conta_id");
+  });
+
   it("um fixo que falha não trava os outros: o lote segue e o erro é devolvido no fim", async () => {
     estado.tabelas.recorrentes = { data: [fixo("a", 15, "Boleto"), fixo("e", 16, "Boleto"), fixo("g", 17, "Boleto")] };
     estado.insertErros = [{ code: "XX000", message: "queda" }];

@@ -16,6 +16,9 @@ const estado = vi.hoisted(() => ({
   filtrosDelete: [] as [string, unknown][],
   leituras: {} as Record<string, unknown>, // select por tabela (criar/editar); sem entrada, `lancamento`
   gravados: [] as { tabela: string; op: string; arg: unknown }[], // insert/update fora de recorrentes_pulados
+  retornoInsert: null as unknown, // o que o insert devolve (ids do .select("id"))
+  retornoPorTabela: {} as Record<string, unknown>, // idem, por tabela (o fixo criado pelo "+")
+  erroInsertPorTabela: {} as Record<string, Erro>,
 }));
 
 vi.mock("@/lib/household", () => ({ getHouseholdContext: async () => estado.ctx }));
@@ -52,7 +55,9 @@ vi.mock("@/lib/supabase/server", () => ({
               }
               if (operacao === "insert" || operacao === "update") {
                 estado.gravados.push({ tabela, op: operacao, arg: linha });
-                return Promise.resolve({ data: null, error: null }).then(ok, ko);
+                const erroInsert = operacao === "insert" ? (estado.erroInsertPorTabela[tabela] ?? null) : null;
+                const retorno = tabela in estado.retornoPorTabela ? estado.retornoPorTabela[tabela] : estado.retornoInsert;
+                return Promise.resolve({ data: operacao === "insert" && !erroInsert ? retorno : null, error: erroInsert }).then(ok, ko);
               }
               if (operacao === "delete") {
                 estado.eventos.push("excluir");
@@ -90,7 +95,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import { hojeSP } from "@/lib/periodo";
-import { criarLancamento, editarLancamento, excluirLancamento } from "./actions";
+import { criarLancamento, criarLancamentoRapido, editarLancamento, excluirLancamento } from "./actions";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const ctx = { userId: "u1", householdId: "h1", memberId: "m1", members: [{ id: "m1" }, { id: "m2" }] };
@@ -110,6 +115,9 @@ beforeEach(() => {
   estado.filtrosDelete = [];
   estado.leituras = {};
   estado.gravados = [];
+  estado.retornoInsert = null;
+  estado.retornoPorTabela = {};
+  estado.erroInsertPorTabela = {};
 });
 
 describe("excluirLancamento", () => {
@@ -412,5 +420,170 @@ describe("criarLancamento e editarLancamento: quem pagou", () => {
     estado.leituras.lancamentos = { categoria_id: CAT, tipo: "Despesa", status_pagamento: "A Pagar", data_pagamento: "2026-12-05", cartao_id: CARTAO };
     await editarLancamento(ID, undefined, { error: null }, form({ cartaoId: CARTAO, statusPagamento: "A Pagar", dataPagamento: "2026-12-05" }));
     expect(gravado()).toMatchObject({ data_pagamento: "2026-12-05" });
+  });
+});
+
+describe("criarLancamentoRapido (modal do +)", () => {
+  const CAT = "22222222-2222-4222-8222-222222222222";
+  const FORMA = "33333333-3333-4333-8333-333333333333";
+  const CARTAO = "44444444-4444-4444-8444-444444444444";
+  const CONTA = "55555555-5555-4555-8555-555555555555";
+  const form = (campos: Record<string, string> = {}) => {
+    const f = new FormData();
+    const base = { descricao: "Padaria", categoriaId: CAT, formaPagamentoId: FORMA, tipo: "Despesa", respType: "member", valor: "45.90", contaId: CONTA };
+    for (const [k, v] of Object.entries({ ...base, ...campos })) f.set(k, v);
+    return f;
+  };
+  const forma = (nome: string) => (estado.leituras.formas_pagamento = { id: FORMA, nome });
+  const lancamentos = () => estado.gravados.filter((g) => g.tabela === "lancamentos");
+  const gravado = () => lancamentos()[0]?.arg as Record<string, unknown>;
+
+  beforeEach(() => {
+    estado.leituras = { categorias: { nivel1: "Despesa Variável" }, contas: { id: CONTA } };
+    forma("Pix");
+    estado.retornoInsert = [{ id: "novo" }];
+  });
+
+  it("Pix: sai da conta escolhida, hoje, à vista e pago; sem redirecionar; devolve os ids para o Desfazer", async () => {
+    redirecionados.length = 0;
+    const r = await criarLancamentoRapido(form({ data: "2020-01-01", parcelas: "12", statusPagamento: "A Pagar" }));
+    expect(r).toEqual({ error: null, ids: ["novo"] });
+    expect(redirecionados).toEqual([]);
+    expect(estado.gravados).toHaveLength(1);
+    expect(gravado()).toMatchObject({
+      household_id: "h1",
+      created_by: "u1",
+      data: hojeSP(),
+      data_pagamento: hojeSP(),
+      status_pagamento: "Pago",
+      valor: 45.9,
+      conta_id: CONTA,
+      resp_type: "member",
+      resp_member_id: "m1",
+    });
+  });
+
+  it("forma de outra família ou inexistente: erro, nada gravado", async () => {
+    estado.leituras.formas_pagamento = null;
+    expect((await criarLancamentoRapido(form())).error).toBe("Forma de pagamento inválida.");
+    expect(estado.gravados).toEqual([]);
+  });
+
+  it("conta é obrigatória fora do crédito (gasto e receita): sem ela o saldo não bateria", async () => {
+    expect((await criarLancamentoRapido(form({ contaId: "" }))).error).toBe("Escolha a conta de onde saiu.");
+    estado.leituras.categorias = { nivel1: "Receita" };
+    expect((await criarLancamentoRapido(form({ tipo: "Receita", contaId: "" }))).error).toBe("Escolha a conta onde entrou.");
+    expect(estado.gravados).toEqual([]);
+  });
+
+  it("conta arquivada, de outra família ou id malformado: erro, nada gravado", async () => {
+    expect((await criarLancamentoRapido(form({ contaId: "nao-e-uuid" }))).error).toBe("Conta inválida.");
+    estado.leituras.contas = null;
+    expect((await criarLancamentoRapido(form())).error).toBe("Conta inválida.");
+    expect(estado.gravados).toEqual([]);
+  });
+
+  it("crédito: cartão obrigatório; entra na fatura, a pagar, sem conta", async () => {
+    forma("Crédito");
+    expect((await criarLancamentoRapido(form())).error).toBe("Escolha o cartão.");
+    estado.leituras.cartoes = { dia_fechamento: 1, dia_vencimento: 10 };
+    await criarLancamentoRapido(form({ cartaoId: CARTAO }));
+    expect(gravado()).toMatchObject({ cartao_id: CARTAO, status_pagamento: "A Pagar" });
+    expect(gravado()).not.toHaveProperty("conta_id");
+  });
+
+  it("crédito parcelado: N linhas que fecham o total, todas devolvidas para o Desfazer", async () => {
+    forma("Crédito");
+    estado.leituras.cartoes = { dia_fechamento: 1, dia_vencimento: 10 };
+    estado.retornoInsert = [{ id: "p1" }, { id: "p2" }, { id: "p3" }];
+    const r = await criarLancamentoRapido(form({ cartaoId: CARTAO, valor: "100", parcelas: "3" }));
+    expect(r).toMatchObject({ error: null, ids: ["p1", "p2", "p3"] });
+    const linhas = gravado() as unknown as Record<string, unknown>[];
+    expect(linhas.map((l) => l.valor)).toEqual([33.33, 33.33, 33.34]);
+    expect(linhas.every((l) => l.cartao_id === CARTAO)).toBe(true);
+  });
+
+  it("parcelas fora do crédito são ignoradas (Pix é à vista)", async () => {
+    await criarLancamentoRapido(form({ parcelas: "6" }));
+    expect(lancamentos()).toHaveLength(1);
+    expect(Array.isArray(gravado())).toBe(false);
+  });
+
+  it("boleto agendado: a pagar no vencimento, saindo da conta escolhida; sem vencimento, erro", async () => {
+    forma("Boleto");
+    expect((await criarLancamentoRapido(form({ agendar: "1" }))).error).toBe("Informe o vencimento.");
+    await criarLancamentoRapido(form({ agendar: "1", vencimento: "2027-01-15" }));
+    expect(gravado()).toMatchObject({ data: hojeSP(), data_pagamento: "2027-01-15", status_pagamento: "A Pagar", conta_id: CONTA });
+  });
+
+  it("agendar só vale para boleto: Pix com agendar sai pago hoje", async () => {
+    await criarLancamentoRapido(form({ agendar: "1", vencimento: "2027-01-15" }));
+    expect(gravado()).toMatchObject({ status_pagamento: "Pago", data_pagamento: hojeSP() });
+  });
+
+  it("débito automático que repete: cria o fixo com a conta e lança o do mês ligado a ele", async () => {
+    forma("Débito Automático");
+    estado.retornoPorTabela.recorrentes = { id: "rec1" };
+    const r = await criarLancamentoRapido(form({ descricao: "Luz", valor: "150", repetir: "1", dia: "5" }));
+    expect(r).toMatchObject({ error: null, ids: ["novo"], recorrenteId: "rec1" });
+    const fixoGravado = estado.gravados.find((g) => g.tabela === "recorrentes" && g.op === "insert")?.arg as Record<string, unknown>;
+    // Nasce pausado e só liga depois do lançamento do mês: a geração automática não o lança em dobro no meio.
+    expect(fixoGravado).toMatchObject({ ativo: false });
+    const ordem = estado.gravados.map((g) => `${g.tabela}:${g.op}`);
+    expect(ordem).toEqual(["recorrentes:insert", "lancamentos:insert", "recorrentes:update"]);
+    expect(estado.gravados[2].arg).toEqual({ ativo: true });
+    expect(fixoGravado).toMatchObject({
+      household_id: "h1",
+      descricao: "Luz",
+      valor: 150,
+      dia_vencimento: 5,
+      conta_id: CONTA,
+      resp_type: "member",
+      resp_member_id: "m1",
+    });
+    const [ano, mes] = hojeSP().split("-");
+    expect(gravado()).toMatchObject({ recorrente_id: "rec1", data: `${ano}-${mes}-05`, conta_id: CONTA });
+    // Débito automático: vencido (ou hoje) já saiu da conta; antes do dia, fica a pagar.
+    expect(gravado().status_pagamento).toBe(`${ano}-${mes}-05` <= hojeSP() ? "Pago" : "A Pagar");
+  });
+
+  it("repetir: dia inválido é recusado; repetir em forma que não é débito automático é ignorado", async () => {
+    forma("Débito Automático");
+    expect((await criarLancamentoRapido(form({ repetir: "1", dia: "32" }))).error).toBe("Dia do débito inválido.");
+    forma("Pix");
+    await criarLancamentoRapido(form({ repetir: "1", dia: "5" }));
+    expect(estado.gravados.some((g) => g.tabela === "recorrentes")).toBe(false);
+  });
+
+  it("repetir antes da 0035 (coluna ausente): diz o que falta e não grava nada", async () => {
+    forma("Débito Automático");
+    estado.erroInsertPorTabela.recorrentes = { code: "PGRST204", message: "Could not find the 'conta_id' column of 'recorrentes'" };
+    const r = await criarLancamentoRapido(form({ repetir: "1", dia: "5" }));
+    expect(r.error).toMatch(/atualização do banco/);
+    expect(lancamentos()).toEqual([]);
+  });
+
+  it("receita e quem está sozinho na família: sempre privado, mesmo que o pedido diga casal", async () => {
+    estado.leituras.categorias = { nivel1: "Receita" };
+    await criarLancamentoRapido(form({ tipo: "Receita", respType: "casal" }));
+    expect(gravado()).toMatchObject({ resp_type: "member", resp_member_id: "m1", split_pct: null });
+
+    estado.gravados = [];
+    estado.leituras.categorias = { nivel1: "Despesa Variável" };
+    estado.ctx = { ...ctx, members: [{ id: "m1" }] };
+    await criarLancamentoRapido(form({ respType: "casal" }));
+    expect(gravado()).toMatchObject({ resp_type: "member" });
+  });
+
+  it("gasto do casal: dividido, pago por quem lançou", async () => {
+    await criarLancamentoRapido(form({ respType: "casal" }));
+    expect(gravado()).toMatchObject({ resp_type: "casal", split_pct: 50, pago_por: "m1" });
+  });
+
+  it("valor inválido ou categoria de outra família: erro, nada gravado", async () => {
+    expect((await criarLancamentoRapido(form({ valor: "abc" }))).error).toBeTruthy();
+    estado.leituras.categorias = null;
+    expect((await criarLancamentoRapido(form())).error).toBe("Categoria inválida.");
+    expect(estado.gravados).toEqual([]);
   });
 });

@@ -94,6 +94,8 @@ export interface Recorrente {
   // Quem paga (0020): membro da família; só em fixo do casal; nulo = não definido.
   pago_por?: string | null;
   conta: string | null;
+  // Conta de onde sai (0035); ausente antes da migration. O lançamento gerado todo mês herda.
+  conta_id?: string | null;
   ativo: boolean;
 }
 

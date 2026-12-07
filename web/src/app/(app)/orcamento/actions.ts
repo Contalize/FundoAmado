@@ -293,6 +293,8 @@ function linhaLancamento(ctx: HouseholdContext, rec: RecorrenteComForma, data: s
     ...(rec.pago_por ? { pago_por: rec.pago_por } : {}),
     valor: valorDoProximo(rec.valor, valoresAnteriores(historico, rec.id, data)).valor,
     conta: rec.conta,
+    // Conta do fixo (0035): o lançamento do mês entra no saldo dela. O banco garante que ela serve ao fixo.
+    ...(rec.conta_id ? { conta_id: rec.conta_id } : {}),
     data_pagamento: data,
     status_pagamento: statusDaFixa(rec.formas_pagamento?.nome, data, hojeSP()),
     recorrente_id: rec.id,

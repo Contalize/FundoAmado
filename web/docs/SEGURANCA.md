@@ -44,6 +44,7 @@ Agente de IA / MCP ────────────────────�
 | **Acesso mínimo:** `anon` sem nada em `public`; `PUBLIC` e `anon` sem EXECUTE nas funções; `authenticated` sem TRUNCATE/REFERENCES/TRIGGER/MAINTAIN; sem escrita direta em `households`, `household_members`, `household_invites`; privilégios padrão futuros fechados; um usuário em uma família só (`unique (user_id)`); limite de nome; funções NOVAS também nascem sem `PUBLIC`/`anon`. Termina com um **autoteste** que desfaz a transação se alguma função do app perder o EXECUTE de `authenticated` ou se sobrar uma executável por `anon` | **0016** | **preparado** |
 | **Integridade entre famílias:** categoria e forma de pagamento de um registro têm de ser da mesma família (chaves compostas `(id, household_id)` que **substituem** as simples: duas chaves para a mesma tabela deixam o PostgREST em dúvida em `.select("*, formas_pagamento(nome)")`, que o app usa nos fixos); `created_by` exigido no INSERT e congelado no UPDATE em 6 tabelas | **0017** | **preparado** |
 | **Limites de texto e de datas** (descrição ≤ 200, obs ≤ 2000, datas 2000–2100, parcelas 1–48) | **0018** | **preparado** |
+| **Conta no fixo:** `recorrentes.conta_id` com FK composta para `contas` e gatilho `recorrentes_guard_conta` (fixo da família só em conta da família; fixo pessoal só em conta pessoal de quem paga), porque o fixo do casal é lançado por quem abrir o app e a conta pessoal só aceita lançamento do casal do dono | **0035** | **preparado** (provada em PGlite, 07/12) |
 
 ### Aplicação (Next.js)
 
@@ -54,6 +55,7 @@ Agente de IA / MCP ────────────────────�
 | IDs de URL e de formulário validados como UUID antes de consultar | `ehUuid` (`src/lib/form.ts`), usado em `convite-actions`, `lancamentos/actions`, `projetos/[id]/page` | em vigor |
 | Mês e ano da URL validados (1–12; 2000–2100) | `mesDaUrl`, `anoDaUrl` em `src/lib/periodo.ts` | em vigor |
 | Categoria de fixo/provisão/orçamento conferida contra a família antes de gravar | `orcamento/actions.ts` | em vigor |
+| Modal do "+": grava pelo caminho do formulário completo (`gravarNovoLancamento`); a forma é lida do banco e decide o que vale (conta obrigatória fora do crédito, cartão no crédito, parcelas só no crédito, agendar só boleto, repetir só débito automático); data, status e vencimento saem do servidor, nunca do pedido; receita e família de uma pessoa sempre privadas | `lancamentos/actions.ts` (`criarLancamentoRapido`), `src/lib/lancamento-rapido.ts` | em vigor |
 | Recuperação de senha: cookie **assinado** (HMAC-SHA256), preso ao usuário, expira em 10 min, só no caminho `/redefinir-senha`. Antes era o texto `1`, forjável | `src/lib/recovery-cookie.ts`, `auth/confirm/route.ts`, `(auth)/actions.ts` | em vigor |
 | Trocar ou redefinir a senha encerra as outras sessões (`signOut({ scope: "others" })`) | `(auth)/actions.ts`, `conta/actions.ts` | em vigor |
 | Onboarding recusa criar segunda família para quem já tem uma | `onboarding/actions.ts` | em vigor |

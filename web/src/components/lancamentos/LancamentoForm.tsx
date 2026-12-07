@@ -65,15 +65,16 @@ const initialState: ActionResult = { error: null };
 const PARCELAS_RAPIDAS = [1, 2, 3, 4, 6, 10, 12];
 
 const CHAVE_FORMA_RECENTE = "fundo:forma-pagamento-recente";
-const semAssinatura = () => () => {};
-function lerFormaRecente(): string {
+// Forma de pagamento da última compra: a mesma lembrança no formulário completo e no modal do "+".
+export const semAssinatura = () => () => {};
+export function lerFormaRecente(): string {
   try {
     return localStorage.getItem(CHAVE_FORMA_RECENTE) ?? "";
   } catch {
     return "";
   }
 }
-function guardarFormaRecente(id: string) {
+export function guardarFormaRecente(id: string) {
   try {
     localStorage.setItem(CHAVE_FORMA_RECENTE, id);
   } catch {

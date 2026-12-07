@@ -209,6 +209,17 @@ Só amplia a lista de tipos de `pet_cuidados`. Sem ela, o app grava a ração co
 
 Reverter a 0034 falha se já existir linha com `tipo = 'racao'`; reverter a 0033 (apagar as colunas) é inofensivo para o resto do app.
 
+## Migração 0035: conta no fixo (aplicar ANTES de publicar o modal do "+" de 07/12)
+Coluna nova e nula `recorrentes.conta_id` (FK composta para `contas`, `on delete set null (conta_id)`, exige Postgres 15+) e o gatilho `recorrentes_guard_conta`: fixo da família só sai de conta da família; fixo pessoal só de conta pessoal de quem paga. O lançamento que o fixo gera todo mês herda a conta e entra no saldo. Nenhuma linha existente muda. Sem a 0035, o "+" com Débito automático → "Repete todo mês" responde que falta a atualização do banco e não grava nada; o resto do modal funciona.
+
+1. Backup antes (ver `reference_backup_banco`).
+2. Colar `0035_conta_no_fixo.sql` inteiro no SQL Editor do projeto real e rodar. Termina com `notify pgrst, 'reload schema'`.
+3. Conferir: `select column_name from information_schema.columns where table_name = 'recorrentes' and column_name = 'conta_id';` (1 linha) e `select tgname from pg_trigger where tgname = 'recorrentes_guard_conta';` (1 linha).
+4. No app: "+" → Débito automático → Repete todo mês, numa conta sua → o fixo aparece em Planejamento e o lançamento do mês no Extrato, com a conta.
+5. Só depois: `supabase migration repair --status applied 0035`.
+
+Provada em PGlite (0001..0035 do zero, 11 checagens: as 4 combinações de escopo, conta de outra família, fixo sem conta, editar sem trocar a conta, trocar o escopo mantendo a conta, excluir a conta solta o fixo, reaplicar). Reverter: `drop trigger recorrentes_guard_conta on public.recorrentes; drop function public.recorrentes_guard_conta(); alter table public.recorrentes drop column conta_id;` (os lançamentos já gerados guardam a conta deles).
+
 ### Recuperação de senha (painel do Supabase, só o dono faz; roteiro completo em `ROTEIRO_ABERTURA.md`)
 O e-mail só abre o site certo se, em Authentication → URL Configuration: **Site URL** = `https://fundoamado.vercel.app` e **Redirect URLs** inclui `https://fundoamado.vercel.app/**` (tire `http://localhost:3000/**` do projeto de produção). Em Email Templates, "Reset Password" e "Confirm signup" apontam para `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery` (e `type=signup`). Confira também "Confirm email" ligado. O app já encaminha para `/auth/confirm` um `?code=` ou `?token_hash=` que caia na raiz ou em `/login`, mas isso não substitui o painel. Antes de abrir o cadastro a mais gente, configurar SMTP próprio (o remetente padrão do Supabase tem limite baixo e pode ir para o spam).
 

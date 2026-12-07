@@ -296,6 +296,15 @@ describe("interpretarTextoLivre", () => {
   const porDescricao = { uber: "c-transp", padaria: "c-merc" };
   const opcoes = { formas, categorias, porDescricao, tipo: "Despesa" as const };
 
+  it("semValor (valor já no campo): nenhum número do texto vira valor nem sai da descrição", () => {
+    expect(interpretarTextoLivre("2 pães pix", { ...opcoes, semValor: true })).toMatchObject({
+      descricao: "2 pães",
+      valor: null,
+      formaPagamentoId: "f-pix",
+    });
+    expect(interpretarTextoLivre("Presente R$ 50", { ...opcoes, semValor: true }).valor).toBeNull();
+  });
+
   it("interpreta 'mercado 87,50 pix' casando forma e categoria pelo nome", () => {
     expect(interpretarTextoLivre("mercado 87,50 pix", opcoes)).toEqual({
       descricao: "Mercado",

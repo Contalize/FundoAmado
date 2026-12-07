@@ -1,58 +1,39 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { falha, OK, type ActionResult, MSG_SEM_SESSAO } from "@/lib/actions";
-import { msgErro } from "@/lib/erros";
+import { ausenteNoBanco } from "@/lib/consulta";
 import { getHouseholdContext } from "@/lib/household";
-import {
-  categoriaServeTipo,
-  ehCredito,
-  interpretarTextoLivre,
-  normalizarDescricao,
-  sugestoesDeCategoria,
-  validarLancamento,
-} from "@/lib/lancamentos";
-import { numeroBR } from "@/lib/form";
-import { hojeSP } from "@/lib/periodo";
+import { contasDoHistorico } from "@/lib/lancamento-rapido";
+import { sugestoesDeCategoria, type SugestoesCategoria } from "@/lib/lancamentos";
 import { createClient } from "@/lib/supabase/server";
-import type { Categoria, FormaPagamento, Lancamento, TipoLancamento } from "@/lib/supabase/types";
+import type { Categoria, FormaPagamento, Lancamento, TipoConta } from "@/lib/supabase/types";
+import type { CartaoOpcao, ContaOpcao } from "@/components/lancamentos/LancamentoForm";
 
-export interface ResultadoLancamentoRapido extends ActionResult {
-  id?: string;
-  descricao?: string;
-  valor?: number;
-  categoria?: string;
-  // Recusado por ser compra no crédito: o modal oferece o formulário completo (que lança na fatura).
-  detalhar?: boolean;
+export interface DadosParaLancar extends SugestoesCategoria {
+  categorias: Categoria[];
+  formas: FormaPagamento[];
+  // O tipo acha a carteira (dinheiro).
+  contas: (ContaOpcao & { tipo: TipoConta })[];
+  cartoes: CartaoOpcao[];
+  // Conta usada por último com cada forma ("Pix → Nubank") e o último cartão: o modal já vem com eles marcados.
+  contaPorForma: Record<string, string>;
+  cartaoRecente: string | null;
 }
 
-// Valor do campo "Quanto?": só "45,90", "45.90", "1.234,56" ou "1234"; até 2 casas. Outra forma não é adivinhada.
-const VALOR_DO_CAMPO = /^([1-9]\d{0,2}(\.\d{3})+|\d+)(,\d{1,2})?$|^\d+\.\d{1,2}$/;
-
-// Quick Add em linha única ("Padaria 45,90", "Uber 24,50 pix"; com tipo "Receita": "Salário 5000"): interpreta descrição, valor, categoria e forma
-// de pagamento pelo histórico da família, aplica Smart Defaults (hoje, pago por mim, divisão padrão do casal)
-// e grava em 1 toque, devolvendo o ID para o botão "Desfazer" no Toast.
-export async function lancarGastoRapidoTextoLivre(
-  entradaBruta: string,
-  tipoBruto: TipoLancamento = "Despesa",
-  escopoBruto: "casal" | "meu" = "meu",
-  // Valor do campo próprio: quando vem, vale ele e nenhum número da descrição (sem ele, o texto ainda traz o valor).
-  valorBruto?: string,
-): Promise<ResultadoLancamentoRapido> {
-  const tipo: TipoLancamento = tipoBruto === "Receita" ? "Receita" : "Despesa";
+// O que o modal do "+" precisa para lançar como o formulário completo: categorias (com subcategoria), formas de
+// pagamento, contas e cartões da família, e os atalhos de categoria pelo histórico. Lido ao abrir o modal (não no
+// layout, que ficaria com a lista velha depois de cadastrar uma conta). A gravação vai por criarLancamentoRapido.
+export async function dadosParaLancar(): Promise<ActionResult & { dados?: DadosParaLancar }> {
   const ctx = await getHouseholdContext();
   if (!ctx) return falha(MSG_SEM_SESSAO);
-  const entrada = typeof entradaBruta === "string" ? entradaBruta.trim().slice(0, 300) : "";
-  const valorCampo = typeof valorBruto === "string" ? valorBruto.trim() : "";
-  if (valorCampo && !VALOR_DO_CAMPO.test(valorCampo)) return falha("Valor inválido. Use só números, ex.: 45,90.");
-  if (!entrada && !valorCampo) return falha("Digite a descrição e o valor (ex.: Padaria 45,90).");
-
   const supabase = await createClient();
-  const [resCategorias, resFormas, resRecentes] = await Promise.all([
+  const [resCategorias, resFormas, resContas, resCartoes, resRecentes] = await Promise.all([
     supabase
       .from("categorias")
       .select("id, household_id, nome, nivel1, nivel2")
       .eq("household_id", ctx.householdId)
+      .order("nivel1")
+      .order("nome")
       .returns<Categoria[]>(),
     supabase
       .from("formas_pagamento")
@@ -61,115 +42,45 @@ export async function lancarGastoRapidoTextoLivre(
       .order("nome")
       .returns<FormaPagamento[]>(),
     supabase
+      .from("contas")
+      .select("id, nome, tipo, resp_type, arquivada")
+      .eq("household_id", ctx.householdId)
+      .eq("arquivada", false)
+      .order("nome")
+      .returns<(ContaOpcao & { tipo: TipoConta })[]>(),
+    supabase
+      .from("cartoes")
+      .select("id, nome, dia_fechamento, dia_vencimento, resp_type, arquivado")
+      .eq("household_id", ctx.householdId)
+      .eq("arquivado", false)
+      .order("nome")
+      .returns<CartaoOpcao[]>(),
+    supabase
       .from("lancamentos")
-      .select("descricao, categoria_id, forma_pagamento_id, tipo, valor")
+      .select("descricao, categoria_id, tipo, forma_pagamento_id, conta_id, cartao_id")
       .eq("household_id", ctx.householdId)
       .order("created_at", { ascending: false })
       .limit(300)
-      .returns<Pick<Lancamento, "descricao" | "categoria_id" | "forma_pagamento_id" | "tipo" | "valor">[]>(),
+      .returns<Pick<Lancamento, "descricao" | "categoria_id" | "tipo" | "forma_pagamento_id" | "conta_id" | "cartao_id">[]>(),
   ]);
-  // Falha de leitura não pode virar "cadastre uma categoria" nem um lançamento com a categoria errada.
-  const erroLeitura = resCategorias.error ?? resFormas.error ?? resRecentes.error;
-  if (erroLeitura) return falha(msgErro(erroLeitura, "Não foi possível salvar o lançamento rápido."));
-  const categorias = resCategorias.data;
-  const formas = resFormas.data;
-  const recentes = resRecentes.data;
-
-  const catsDoTipo = (categorias ?? []).filter((c) => categoriaServeTipo(c.nivel1, tipo));
-  const listaFormas = formas ?? [];
-  if (catsDoTipo.length === 0 || listaFormas.length === 0) {
-    return falha("Cadastre ao menos uma categoria e forma de pagamento.");
+  // Falha de leitura não vira lista vazia: o modal mostraria "sem categorias" e a pessoa cadastraria de novo.
+  // Contas e cartões ausentes (banco antes da 0008/0028) seguem vazios, como no formulário completo.
+  const erroContas = ausenteNoBanco(resContas.error) ? null : resContas.error;
+  const erroCartoes = ausenteNoBanco(resCartoes.error) ? null : resCartoes.error;
+  if (resCategorias.error || resFormas.error || resRecentes.error || erroContas || erroCartoes) {
+    return falha("Não foi possível carregar as categorias e formas de pagamento.");
   }
-
-  const sugestoes = sugestoesDeCategoria(recentes ?? []);
-  const interpretado = interpretarTextoLivre(entrada, {
-    formas: listaFormas,
-    categorias: catsDoTipo,
-    porDescricao: sugestoes.porDescricao,
-    tipo,
-    semValor: !!valorCampo,
-  });
-  // Crédito escrito na hora ("Jantar cartão de crédito") precisa de cartão e fatura: só o formulário completo faz.
-  const formaDigitada = listaFormas.find((f) => f.id === interpretado.formaPagamentoId);
-  if (tipo === "Despesa" && ehCredito(formaDigitada?.nome)) {
-    return { ...falha("Compra no cartão de crédito vai pela fatura: use Detalhar."), detalhar: true };
-  }
-
-  const descricao = interpretado.descricao || (tipo === "Receita" ? "Receita" : "Gasto rápido");
-  const descChave = normalizarDescricao(descricao);
-  const ultimoMesmaDesc = (recentes ?? []).find(
-    (l) => l.tipo === tipo && normalizarDescricao(l.descricao) === descChave,
-  );
-
-  // Se não digitou valor mas o item já existe no histórico (ex.: "Luz"), sugere o último valor pago.
-  const bruto = valorCampo ? numeroBR(valorCampo) : (interpretado.valor ?? ultimoMesmaDesc?.valor ?? null);
-  if (!bruto || bruto <= 0) {
-    return falha("Digite o valor (ex.: 45,90).");
-  }
-  const valor = Math.round(bruto * 100) / 100;
-
-  const categoriaId =
-    interpretado.categoriaId ??
-    sugestoes.frequentes[tipo].find((id) => catsDoTipo.some((c) => c.id === id)) ??
-    catsDoTipo[0].id;
-
-  // Sem forma escrita, o padrão nunca é crédito: o rápido grava "Pago" hoje, sem cartão nem fatura.
-  const formasSemCredito = listaFormas.filter((f) => !ehCredito(f.nome));
-  const formaPagamentoId =
-    interpretado.formaPagamentoId ??
-    (ultimoMesmaDesc && formasSemCredito.some((f) => f.id === ultimoMesmaDesc.forma_pagamento_id)
-      ? ultimoMesmaDesc.forma_pagamento_id
-      : undefined) ??
-    formasSemCredito.find((f) => normalizarDescricao(f.nome).includes("pix"))?.id ??
-    formasSemCredito[0]?.id;
-  if (!formaPagamentoId) return falha("Cadastre uma forma de pagamento que não seja cartão de crédito.");
-
-  const hoje = hojeSP();
-  // Despesa: a pessoa escolhe no modal se é da casa (dividida 50/50, paga por quem lançou) ou só dela (o RLS esconde
-  // do parceiro). Receita, e qualquer lançamento de quem está sozinho na família, é sempre de quem lançou: "casal" sem
-  // a outra pessoa deixaria à vista dela, quando entrar, o que foi lançado como pessoal. Valor desconhecido = privado.
-  const emCasal = tipo === "Despesa" && ctx.members.length > 1 && escopoBruto === "casal";
-  // As mesmas regras do formulário completo (teto do valor, tamanho da descrição): nada é cortado em silêncio.
-  const erro = validarLancamento({
-    data: hoje,
-    descricao,
-    categoriaId,
-    formaPagamentoId,
-    tipo,
-    respType: emCasal ? "casal" : "member",
-    respMemberId: emCasal ? null : ctx.memberId,
-    splitPct: emCasal ? 50 : null,
-    valor,
-    dataPagamento: hoje,
-    statusPagamento: "Pago",
-    parcelas: 1,
-  });
-  if (erro) return falha(erro);
-
-  const { data: inserido, error } = await supabase
-    .from("lancamentos")
-    .insert({
-      household_id: ctx.householdId,
-      data: hoje,
-      data_pagamento: hoje,
-      descricao,
-      categoria_id: categoriaId,
-      forma_pagamento_id: formaPagamentoId,
-      tipo,
-      resp_type: emCasal ? "casal" : "member",
-      resp_member_id: emCasal ? null : ctx.memberId,
-      split_pct: emCasal ? 50 : null,
-      pago_por: emCasal ? ctx.memberId : null,
-      valor,
-      status_pagamento: "Pago",
-      created_by: ctx.userId,
-    })
-    .select("id")
-    .single<{ id: string }>();
-
-  if (error || !inserido) return falha(msgErro(error, "Não foi possível salvar o lançamento rápido."));
-
-  revalidatePath("/dashboard");
-  revalidatePath("/lancamentos");
-  return { ...OK, id: inserido.id, descricao, valor, categoria: catsDoTipo.find((c) => c.id === categoriaId)?.nome };
+  const usos = contasDoHistorico(resRecentes.data ?? []);
+  return {
+    ...OK,
+    dados: {
+      categorias: resCategorias.data ?? [],
+      formas: resFormas.data ?? [],
+      contas: resContas.data ?? [],
+      cartoes: resCartoes.data ?? [],
+      ...sugestoesDeCategoria(resRecentes.data ?? []),
+      contaPorForma: usos.porForma,
+      cartaoRecente: usos.cartao,
+    },
+  };
 }
