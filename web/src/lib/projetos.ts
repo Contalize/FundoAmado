@@ -50,6 +50,43 @@ export function proximaEtapaPorProjeto<T extends Pick<ProjetoEtapa, "projeto_id"
 export const prazoPassou = (p: Pick<Projeto, "status" | "data_limite">, hoje: string): boolean =>
   p.status === "Ativo" && !!p.data_limite && p.data_limite < hoje;
 
+// "Faz parte da viagem?" (0036): o projeto é sugerido ao gasto feito no seu período, de data_inicio a data_limite
+// (inclusive), se estiver ativo e tiver o mesmo escopo do gasto. Sem as duas datas, nunca: projeto antigo (sem início)
+// não aparece em todo lançamento. A sugestão é só um chip; ligar é sempre um toque da pessoa.
+export type ProjetoDoPeriodo = Pick<Projeto, "id" | "nome" | "status" | "resp_type" | "resp_member_id" | "data_limite"> &
+  Partial<Pick<Projeto, "icone" | "data_inicio">>;
+
+export function projetosDoPeriodo<T extends ProjetoDoPeriodo>(
+  projetos: T[],
+  data: string,
+  respType: "casal" | "member",
+  memberId: string,
+): T[] {
+  return projetos
+    .filter(
+      (p) =>
+        p.status === "Ativo" &&
+        !!p.data_inicio &&
+        !!p.data_limite &&
+        p.data_inicio <= data &&
+        data <= p.data_limite &&
+        projetoServeAoEscopo(p, respType, memberId),
+    )
+    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+}
+
+// Mesmo escopo do lançamento: de todos com de todos; o individual, só com o da mesma pessoa. É a regra do gatilho
+// guard_projeto_escopo (0004), conferida antes de gravar para a mensagem ser clara.
+export const projetoServeAoEscopo = (
+  p: Pick<Projeto, "resp_type" | "resp_member_id">,
+  respType: "casal" | "member",
+  respMemberId: string | null,
+): boolean => p.resp_type === respType && (respType === "casal" || p.resp_member_id === respMemberId);
+
+// Início depois do fim não é período (o banco também recusa, 0036).
+export const periodoInvalido = (inicio: string | null, fim: string | null): string | null =>
+  inicio && fim && inicio > fim ? "A data de início precisa ser no máximo a data final." : null;
+
 // Confirmação de excluir: diz qual projeto e o que vai junto (etapas e cotações saem em cascata) e o que fica.
 export function avisoExclusao(nome: string, qtd: { etapas: number; cotacoes: number; lancamentos: number }): string {
   const n = (q: number, um: string, varios: string) => `${q} ${q === 1 ? um : varios}`;

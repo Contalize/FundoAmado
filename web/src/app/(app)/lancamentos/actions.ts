@@ -24,6 +24,7 @@ import {
   type LancamentoFormInput,
 } from "@/lib/lancamentos";
 import { regraDaForma } from "@/lib/lancamento-rapido";
+import { projetoServeAoEscopo } from "@/lib/projetos";
 import { vencimentoDoFixo } from "@/lib/fixos";
 import { faturasPossiveis, vencimentoDaCompra, vencimentosDasParcelas } from "@/lib/cartoes";
 import type { ResponsavelTipo, StatusPagamento, TipoLancamento } from "@/lib/supabase/types";
@@ -89,6 +90,28 @@ async function conferirReferencias(
   return null;
 }
 
+// Projeto ligado ao lançamento: tem de existir para quem lança (a RLS esconde o privado do outro e o de outra família)
+// e ter o mesmo escopo do lançamento ("Só meu" × "De todos"). O gatilho guard_projeto_escopo (0004) também recusa; aqui
+// a recusa vem antes de gravar e com mensagem clara.
+async function conferirProjeto(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  householdId: string,
+  projetoId: string,
+  input: LancamentoFormInput,
+): Promise<string | null> {
+  const { data: projeto } = await supabase
+    .from("projetos")
+    .select("resp_type, resp_member_id")
+    .eq("id", projetoId)
+    .eq("household_id", householdId)
+    .maybeSingle<{ resp_type: ResponsavelTipo; resp_member_id: string | null }>();
+  if (!projeto) return "Projeto inválido.";
+  if (!projetoServeAoEscopo(projeto, input.respType, input.respType === "member" ? input.respMemberId : null)) {
+    return "Esse projeto é de outro escopo (“Só meu” × “De todos”). Escolha o mesmo do gasto.";
+  }
+  return null;
+}
+
 // Compra no cartão (0028): só gasto, só com a forma Crédito e com um cartão da família. Devolve o fechamento e o
 // vencimento do cartão, de onde sai a fatura. Quem confere se o cartão serve ao responsável é o gatilho do banco.
 async function conferirCartao(
@@ -147,11 +170,13 @@ async function gravarNovoLancamento(
   // formulário. O cartão vai ao banco no mesmo lote da categoria e da forma.
   const cartaoId = opcional(formData, "cartaoId");
   if (cartaoId && !ehUuid(cartaoId)) return falha("Cartão inválido.");
-  const [refErro, conferido] = await Promise.all([
+  const [refErro, conferido, projetoErro] = await Promise.all([
     conferirReferencias(supabase, ctx.householdId, input),
     cartaoId ? conferirCartao(supabase, ctx.householdId, cartaoId, input) : null,
+    projetoId ? conferirProjeto(supabase, ctx.householdId, projetoId, input) : null,
   ]);
   if (refErro) return falha(refErro);
+  if (projetoErro) return falha(projetoErro);
   // Receita não parcela (o form nem mostra o campo); aqui fecha a porta pra quem forjar o POST.
   const parcelas =
     input.tipo === "Receita" ? 1 : Math.max(1, Math.min(48, Math.floor(input.parcelas || 1)));
@@ -299,11 +324,14 @@ export async function criarLancamentoRapido(
     const emCasal = tipo === "Despesa" && formData.get("respType") === "casal" && ctx.members.length > 1;
     formData.set("respType", emCasal ? "casal" : "member");
     if (emCasal) formData.set("splitPct", "50");
-    for (const campo of ["projetoId", "pago_por", "fatura", "data", "dataPagamento", "statusPagamento"]) formData.delete(campo);
+    for (const campo of ["pago_por", "fatura", "data", "dataPagamento", "statusPagamento"]) formData.delete(campo);
     if (!regra.podeParcelar) formData.set("parcelas", "1");
 
     const agendar = regra.podeAgendar && formData.get("agendar") === "1";
     const repetir = regra.podeRepetir && formData.get("repetir") === "1";
+    // "Faz parte de…?" é só para o gasto avulso: receita não entra em projeto, e o fixo não guarda projeto (os meses
+    // seguintes nasceriam sem ele).
+    if (tipo === "Receita" || repetir) formData.delete("projetoId");
     let dia = 0;
     if (agendar) {
       const vencimento = texto(formData, "vencimento");
@@ -423,8 +451,12 @@ export async function editarLancamento(
         cartao_id?: string | null;
       }>();
     if (!existente) return falha("Lançamento não encontrado.");
-    const refErro = await conferirReferencias(supabase, ctx.householdId, input, existente);
+    const [refErro, projetoErro] = await Promise.all([
+      conferirReferencias(supabase, ctx.householdId, input, existente),
+      formData.has("projetoId") && projetoId ? conferirProjeto(supabase, ctx.householdId, projetoId, input) : null,
+    ]);
     if (refErro) return falha(refErro);
+    if (projetoErro) return falha(projetoErro);
 
     // Compra no cartão se paga com a fatura (Cartões): marcar "Pago" aqui baixaria o total sem debitar conta nenhuma.
     if (existente.cartao_id && existente.status_pagamento === "A Pagar" && input.statusPagamento === "Pago") {

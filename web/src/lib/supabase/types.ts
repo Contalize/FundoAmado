@@ -149,6 +149,8 @@ export interface Projeto {
   icone: string;
   orcamento_total: number;
   data_limite: string | null;
+  // Início do período (0036): com ele e o prazo, o gasto nesse intervalo sugere o projeto. Ausente antes da migração.
+  data_inicio?: string | null;
   status: "Ativo" | "Concluído";
   resp_type: ResponsavelTipo;
   resp_member_id: string | null;

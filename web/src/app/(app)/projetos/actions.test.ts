@@ -533,3 +533,51 @@ describe("modelo de projeto (Fase 2)", () => {
     });
   });
 });
+
+describe("data de início do projeto (0036)", () => {
+  const insercao = () => estado.chamadas.find((c) => c.tabela === "projetos" && c.op === "insert")?.arg as Record<string, unknown>;
+  const atualizacao = () => estado.chamadas.find((c) => c.tabela === "projetos" && c.op === "update")?.arg as Record<string, unknown>;
+
+  it("criar: grava o início; depois do fim, recusa sem gravar; vazio, nem manda a coluna", async () => {
+    estado.leitura = { id: PROJETO };
+    await criarProjeto(campos({ nome: "Viagem", orcamento: "0", escopo: "casal", dataInicio: "2027-01-10", dataLimite: "2027-01-20" }));
+    expect(insercao()).toMatchObject({ data_inicio: "2027-01-10", data_limite: "2027-01-20" });
+
+    estado.chamadas = [];
+    const r = await criarProjeto(campos({ nome: "Viagem", orcamento: "0", escopo: "casal", dataInicio: "2027-01-21", dataLimite: "2027-01-20" }));
+    expect(r.error).toBe("A data de início precisa ser no máximo a data final.");
+    expect(estado.chamadas).toEqual([]);
+
+    await criarProjeto(campos({ nome: "Casa", orcamento: "0", escopo: "casal" }));
+    expect(insercao()).not.toHaveProperty("data_inicio");
+  });
+
+  it("editar: com o campo, grava (vazio apaga); sem o campo (banco antes da 0036), não mexe", async () => {
+    const base = { nome: "Viagem", orcamento: "0", status: "Ativo", dataLimite: "2027-01-20" };
+    await editarProjeto(PROJETO, campos({ ...base, dataInicio: "2027-01-10" }));
+    expect(atualizacao()).toMatchObject({ data_inicio: "2027-01-10" });
+    estado.chamadas = [];
+    await editarProjeto(PROJETO, campos({ ...base, dataInicio: "" }));
+    expect(atualizacao()).toMatchObject({ data_inicio: null });
+    estado.chamadas = [];
+    await editarProjeto(PROJETO, campos(base));
+    expect(atualizacao()).not.toHaveProperty("data_inicio");
+    estado.chamadas = [];
+    expect((await editarProjeto(PROJETO, campos({ ...base, dataInicio: "2027-02-01" }))).error).toBe(
+      "A data de início precisa ser no máximo a data final.",
+    );
+    expect(estado.chamadas).toEqual([]);
+  });
+
+  it("banco antes da 0036 (coluna ausente): explica o que falta", async () => {
+    estado.erro = { code: "PGRST204", message: "Could not find the 'data_inicio' column of 'projetos' in the schema cache" };
+    const r = await criarProjeto(campos({ nome: "V", orcamento: "0", escopo: "casal", dataInicio: "2027-01-10" }));
+    expect(r.error).toBe("Para a data de início, falta a atualização do banco (0036). Crie sem ela por enquanto.");
+  });
+
+  it("data de início fora de 2000–2100 é recusada", async () => {
+    expect((await criarProjeto(campos({ nome: "V", orcamento: "0", escopo: "casal", dataInicio: "1999-01-01" }))).error).toBe(
+      "Informe uma data entre os anos 2000 e 2100.",
+    );
+  });
+});

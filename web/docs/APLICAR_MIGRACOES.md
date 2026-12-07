@@ -220,6 +220,17 @@ Coluna nova e nula `recorrentes.conta_id` (FK composta para `contas`, `on delete
 
 Provada em PGlite (0001..0035 do zero, 11 checagens: as 4 combinações de escopo, conta de outra família, fixo sem conta, editar sem trocar a conta, trocar o escopo mantendo a conta, excluir a conta solta o fixo, reaplicar). Reverter: `drop trigger recorrentes_guard_conta on public.recorrentes; drop function public.recorrentes_guard_conta(); alter table public.recorrentes drop column conta_id;` (os lançamentos já gerados guardam a conta deles).
 
+## Migração 0036: início do projeto (aplicar DEPOIS da 0035, antes de publicar "Faz parte da viagem?")
+Coluna nova e nula `projetos.data_inicio` e dois `check`: `projetos_periodo_ck` (início no máximo o fim, quando os dois existem) e `projetos_data_inicio_faixa_ck` (2000–2100, como a 0018). Nenhuma linha existente muda: projeto sem início nunca é sugerido no lançamento. O vínculo continua sendo um toque da pessoa, e o gatilho `guard_projeto_escopo` (0004) continua exigindo o mesmo escopo. Sem a 0036, a tela de projeto não mostra "Começa em" e o lançamento não sugere projeto; o resto funciona.
+
+1. Backup antes (ver `reference_backup_banco`), se não fez junto com a 0035.
+2. Colar `0036_inicio_do_projeto.sql` inteiro no SQL Editor do projeto real e rodar. Termina com `notify pgrst, 'reload schema'`.
+3. Conferir: `select column_name from information_schema.columns where table_name = 'projetos' and column_name = 'data_inicio';` (1 linha) e `select conname from pg_constraint where conname in ('projetos_periodo_ck', 'projetos_data_inicio_faixa_ck');` (2 linhas).
+4. No app: num projeto "De todos", "Editar projeto" → "Começa em" = hoje (com data limite depois) → no "+", gasto "De todos" mostra "Faz parte de …?"; trocar para "Só meu" o esconde.
+5. Só depois: `supabase migration repair --status applied 0036`.
+
+Provada em PGlite (0001..0035 do zero, projeto criado antes, 0036 por cima; 9 checagens: projeto antigo intacto, início antes/igual ao fim, só início, início depois do fim recusado, ano fora da faixa recusado, encurtar o prazo para antes do início recusado, reaplicar). Reverter: `alter table public.projetos drop constraint projetos_periodo_ck, drop constraint projetos_data_inicio_faixa_ck, drop column data_inicio;` (só perde as datas de início).
+
 ### Recuperação de senha (painel do Supabase, só o dono faz; roteiro completo em `ROTEIRO_ABERTURA.md`)
 O e-mail só abre o site certo se, em Authentication → URL Configuration: **Site URL** = `https://fundoamado.vercel.app` e **Redirect URLs** inclui `https://fundoamado.vercel.app/**` (tire `http://localhost:3000/**` do projeto de produção). Em Email Templates, "Reset Password" e "Confirm signup" apontam para `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery` (e `type=signup`). Confira também "Confirm email" ligado. O app já encaminha para `/auth/confirm` um `?code=` ou `?token_hash=` que caia na raiz ou em `/login`, mas isso não substitui o painel. Antes de abrir o cadastro a mais gente, configurar SMTP próprio (o remetente padrão do Supabase tem limite baixo e pode ir para o spam).
 

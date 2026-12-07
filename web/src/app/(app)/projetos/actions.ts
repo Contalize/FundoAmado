@@ -10,7 +10,7 @@ import { ehUuid, numero, opcional, texto, VALOR_MAXIMO } from "@/lib/form";
 import { dataNaFaixa } from "@/lib/lancamentos";
 import { argsDoModelo, ehModelo, problemaDaAncora } from "@/lib/modelos";
 import { hojeSP } from "@/lib/periodo";
-import { planoDePagamento } from "@/lib/projetos";
+import { periodoInvalido, planoDePagamento } from "@/lib/projetos";
 
 // Data opcional do formulário: vazia = sem data; fora de 2000–2100 (ou "infinity", que o Postgres aceita) barra a
 // ação. Sem isso o cartão mostraria "O prazo passou em undefined/infinity".
@@ -56,7 +56,10 @@ export async function criarProjeto(formData: FormData): Promise<ActionResult> {
     if (orcamento >= VALOR_MAXIMO) return falha("Valor acima do limite.");
     if (!escopo) return falha("Responsável inválido.");
     const dataLimite = dataOpcional(formData, "dataLimite");
-    if (dataLimite === undefined) return falha(DATA_INVALIDA);
+    const dataInicio = dataOpcional(formData, "dataInicio");
+    if (dataLimite === undefined || dataInicio === undefined) return falha(DATA_INVALIDA);
+    const periodo = periodoInvalido(dataInicio, dataLimite);
+    if (periodo) return falha(periodo);
     if (modelo && !dataLimite) return falha("Informe a data para montar o cronograma.");
     if (modelo && dataLimite) {
       const problema = problemaDaAncora(modelo, dataLimite);
@@ -71,12 +74,21 @@ export async function criarProjeto(formData: FormData): Promise<ActionResult> {
         icone: texto(formData, "icone") || "📁",
         orcamento_total: orcamento,
         data_limite: dataLimite,
+        // Só com início informado: sem ele o insert não depende da coluna (0036).
+        ...(dataInicio ? { data_inicio: dataInicio } : {}),
         created_by: ctx.userId,
         ...escopo,
       })
       .select("id")
       .single<{ id: string }>();
-    if (error) return falha(msgErro(error, "Não foi possível criar o projeto."));
+    if (error) {
+      return falha(
+        // Coluna que ainda não existe (banco antes da 0036): PostgREST responde PGRST204; o Postgres, 42703.
+        error.code === "PGRST204" || error.code === "42703"
+          ? "Para a data de início, falta a atualização do banco (0036). Crie sem ela por enquanto."
+          : msgErro(error, "Não foi possível criar o projeto."),
+      );
+    }
     if (!modelo || !dataLimite) {
       revalidarProjetos();
       return OK;
@@ -179,7 +191,11 @@ export async function editarProjeto(id: string, formData: FormData): Promise<Act
     if (orcamento >= VALOR_MAXIMO) return falha("Valor acima do limite.");
     if (status !== "Ativo" && status !== "Concluído") return falha("Status inválido.");
     const dataLimite = dataOpcional(formData, "dataLimite");
-    if (dataLimite === undefined) return falha(DATA_INVALIDA);
+    // Campo ausente = tela sem o campo (banco antes da 0036): não mexe. Presente e vazio = tira o início.
+    const dataInicio = dataOpcional(formData, "dataInicio");
+    if (dataLimite === undefined || dataInicio === undefined) return falha(DATA_INVALIDA);
+    const periodo = periodoInvalido(dataInicio, dataLimite);
+    if (periodo) return falha(periodo);
 
     const { data, error } = await supabase
       .from("projetos")
@@ -188,6 +204,7 @@ export async function editarProjeto(id: string, formData: FormData): Promise<Act
         icone: texto(formData, "icone") || "📁",
         orcamento_total: orcamento,
         data_limite: dataLimite,
+        ...(formData.has("dataInicio") ? { data_inicio: dataInicio } : {}),
         status,
       })
       .eq("id", id)

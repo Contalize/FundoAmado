@@ -25,10 +25,11 @@ export default async function NovoLancamentoPage({
     descricao?: string;
     escopo?: string;
     onde?: string;
+    projeto?: string;
   }>;
 }) {
   const ctx = await exigirHousehold();
-  const { copiar, compra, valor, tipo, item, status, categoria, descricao, escopo, onde } = await searchParams;
+  const { copiar, compra, valor, tipo, item, status, categoria, descricao, escopo, onde, projeto } = await searchParams;
   // "Lance a renda" (Início): ?tipo=Receita abre já em Receita. Só os dois tipos valem; qualquer outro se ignora.
   const tipoInicial = tipo === "Receita" || tipo === "Despesa" ? tipo : undefined;
   // "Lançar conta a pagar" (A pagar e receber): ?status=A%20Pagar abre em "Agendar" ("Vou receber" na receita).
@@ -64,7 +65,7 @@ export default async function NovoLancamentoPage({
       // Sem a 0004 aplicada a query falha e vira lista vazia (o select de projeto não aparece).
       supabase
         .from("projetos")
-        .select("id, nome, icone, resp_type, status")
+        .select("*") // "*": data_inicio só existe depois da 0036 (pedida pelo nome, derrubaria a leitura)
         .eq("household_id", ctx.householdId)
         .order("nome")
         .returns<ProjetoOpcao[]>(),
@@ -152,6 +153,8 @@ export default async function NovoLancamentoPage({
             escopo: escopo === "casal" ? ("casal" as const) : ("member" as const),
             // "Onde foi?" escolhido no modal; a action confere o limite de novo.
             fornecedor: typeof onde === "string" ? onde.trim().slice(0, 200) : undefined,
+            // "Faz parte de…?" marcado no modal. O formulário só o mantém se servir à data e ao escopo; a action confere.
+            projetoId: ehUuid(projeto) ? projeto : undefined,
           }
         : categoriaPedida
           ? { descricao: typeof descricao === "string" ? descricao.slice(0, 60) : "", categoriaId: categoriaPedida }

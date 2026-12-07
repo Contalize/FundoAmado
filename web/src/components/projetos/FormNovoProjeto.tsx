@@ -96,6 +96,16 @@ export function FormNovoProjeto({ familia }: { familia: string }) {
         />
       </div>
       <div className="form-group">
+        <label className="form-label" htmlFor="proj-inicio">
+          Começa em <span>(opcional)</span>
+        </label>
+        <input id="proj-inicio" name="dataInicio" type="date" aria-describedby="proj-inicio-dica" className="form-control" />
+        <p id="proj-inicio-dica" className="form-hint">
+          Com início e {modelo ? ANCORA[modelo].toLowerCase() : "data limite"}, o gasto feito nesse período pergunta
+          “Faz parte deste projeto?” ao lançar.
+        </p>
+      </div>
+      <div className="form-group">
         <label className="form-label" htmlFor="proj-limite">
           {modelo ? ANCORA[modelo] : "Data limite"} {!modelo && <span>(opcional)</span>}
         </label>

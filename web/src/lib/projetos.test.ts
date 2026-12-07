@@ -5,9 +5,12 @@ import {
   gastoPorProjeto,
   modeloDaChave,
   painelDoProjeto,
+  periodoInvalido,
   planoDePagamento,
   prazoPassou,
   prazoSugerido,
+  projetoServeAoEscopo,
+  projetosDoPeriodo,
   proximaEtapaPorProjeto,
   resumoDoPlano,
   situacaoDasCotacoes,
@@ -586,5 +589,64 @@ describe("painelDoProjeto", () => {
         orcamento: 0,
       });
     });
+  });
+});
+
+describe("projetosDoPeriodo (\"Faz parte da viagem?\")", () => {
+  const viagem = {
+    id: "v",
+    nome: "Viagem",
+    status: "Ativo" as const,
+    resp_type: "casal" as const,
+    resp_member_id: null,
+    data_inicio: "2027-01-10",
+    data_limite: "2027-01-20",
+  };
+  const minha = { ...viagem, id: "m", nome: "Curso", resp_type: "member" as const, resp_member_id: "m1" };
+
+  it("só o gasto dentro do período, inclusive o primeiro e o último dia", () => {
+    for (const data of ["2027-01-10", "2027-01-15", "2027-01-20"]) {
+      expect(projetosDoPeriodo([viagem], data, "casal", "m1").map((p) => p.id)).toEqual(["v"]);
+    }
+    expect(projetosDoPeriodo([viagem], "2027-01-09", "casal", "m1")).toEqual([]);
+    expect(projetosDoPeriodo([viagem], "2027-01-21", "casal", "m1")).toEqual([]);
+  });
+
+  it("mesmo escopo: projeto de todos só em gasto de todos; o seu, só em \"Só meu\" seu", () => {
+    expect(projetosDoPeriodo([viagem, minha], "2027-01-12", "member", "m1").map((p) => p.id)).toEqual(["m"]);
+    expect(projetosDoPeriodo([viagem, minha], "2027-01-12", "casal", "m1").map((p) => p.id)).toEqual(["v"]);
+    expect(projetosDoPeriodo([minha], "2027-01-12", "member", "m2")).toEqual([]);
+  });
+
+  it("projeto concluído, sem data de início ou sem data final não é sugerido", () => {
+    expect(projetosDoPeriodo([{ ...viagem, status: "Concluído" }], "2027-01-12", "casal", "m1")).toEqual([]);
+    expect(projetosDoPeriodo([{ ...viagem, data_inicio: null }], "2027-01-12", "casal", "m1")).toEqual([]);
+    // Antes da 0036 a coluna nem existe.
+    const { data_inicio: _sem, ...semColuna } = viagem;
+    void _sem;
+    expect(projetosDoPeriodo([semColuna], "2027-01-12", "casal", "m1")).toEqual([]);
+    expect(projetosDoPeriodo([{ ...viagem, data_limite: null }], "2027-01-12", "casal", "m1")).toEqual([]);
+  });
+
+  it("dois ao mesmo tempo: os dois, na ordem do nome", () => {
+    const outra = { ...viagem, id: "a", nome: "Aniversário" };
+    expect(projetosDoPeriodo([viagem, outra], "2027-01-12", "casal", "m1").map((p) => p.id)).toEqual(["a", "v"]);
+  });
+});
+
+describe("periodoInvalido e projetoServeAoEscopo", () => {
+  it("início depois do fim é recusado; mesmo dia, ou só uma das datas, vale", () => {
+    expect(periodoInvalido("2027-01-21", "2027-01-20")).toBe("A data de início precisa ser no máximo a data final.");
+    expect(periodoInvalido("2027-01-20", "2027-01-20")).toBeNull();
+    expect(periodoInvalido("2027-01-20", null)).toBeNull();
+    expect(periodoInvalido(null, "2027-01-20")).toBeNull();
+  });
+
+  it("o projeto serve ao lançamento só com o mesmo escopo (e, no individual, a mesma pessoa)", () => {
+    expect(projetoServeAoEscopo({ resp_type: "casal", resp_member_id: null }, "casal", "m1")).toBe(true);
+    expect(projetoServeAoEscopo({ resp_type: "casal", resp_member_id: null }, "member", "m1")).toBe(false);
+    expect(projetoServeAoEscopo({ resp_type: "member", resp_member_id: "m1" }, "casal", "m1")).toBe(false);
+    expect(projetoServeAoEscopo({ resp_type: "member", resp_member_id: "m1" }, "member", "m1")).toBe(true);
+    expect(projetoServeAoEscopo({ resp_type: "member", resp_member_id: "m2" }, "member", "m1")).toBe(false);
   });
 });

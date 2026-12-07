@@ -25,6 +25,7 @@ import { categoriaServeTipo, categoriaSugerida, ehCredito, interpretarTextoLivre
 import { hojeSP } from "@/lib/periodo";
 import type { TipoLancamento } from "@/lib/supabase/types";
 import { CategoriaPicker } from "./CategoriaPicker";
+import { projetosDoPeriodo } from "@/lib/projetos";
 import { Chips } from "./Chips";
 import { guardarFormaRecente, lerFormaRecente, semAssinatura } from "./LancamentoForm";
 
@@ -124,6 +125,8 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
   const [dia, setDia] = useState(String(Number(hoje.slice(8, 10))));
   // Padrão "Só meu" (D6, como o formulário completo): nada vai para o parceiro sem a pessoa escolher.
   const [escopo, setEscopo] = useState<Escopo>("meu");
+  // "Faz parte de…?": nunca marcado sozinho; trocar o escopo desmarca (o projeto de lá não serve aqui).
+  const [projetoEscolhido, setProjetoEscolhido] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const formaRecente = useSyncExternalStore(semAssinatura, lerFormaRecente, () => "");
 
@@ -191,12 +194,23 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
   const diaValido = Number.isInteger(diaNum) && diaNum >= 1 && diaNum <= 31;
   const vencimentoDoMes = diaValido ? vencimentoDoFixo(diaNum, Number(hoje.slice(5, 7)), Number(hoje.slice(0, 4))) : null;
 
+  // Projetos do período de hoje, do mesmo escopo, só em gasto avulso (o fixo não guarda projeto).
+  const projetosSugeridos =
+    !receita && !repetirAtivo && dados ? projetosDoPeriodo(dados.projetos, hoje, respType, dados.memberId) : [];
+  const projetoId = projetosSugeridos.some((p) => p.id === projetoEscolhido) ? projetoEscolhido : "";
+
+  function trocarEscopo(novo: Escopo) {
+    setEscopo(novo);
+    if (novo !== escopo) setProjetoEscolhido("");
+  }
+
   // "Detalhar": o formulário completo com o que já foi escolhido (forma pela lembrança da última). Só preenche.
   const params = new URLSearchParams({ tipo, escopo: respType === "casal" ? "casal" : "meu" });
   if (valorNum > 0) params.set("valor", valorNum.toFixed(2));
   if (descricao.trim()) params.set("descricao", descricao.trim());
   if (categoriaId) params.set("categoria", categoriaId);
   if (lugarAtivo) params.set("onde", lugarAtivo);
+  if (projetoId) params.set("projeto", projetoId);
   const hrefDetalhar = `/lancamentos/novo?${params}`;
 
   function escolherCategoria(id: string, criada = false) {
@@ -287,6 +301,7 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
     fd.set("formaPagamentoId", formaId);
     fd.set("respType", respType);
     if (lugarAtivo) fd.set("fornecedor", lugarAtivo);
+    if (projetoId) fd.set("projetoId", projetoId);
     if (contaId && regra.origem === "conta") fd.set("contaId", contaId);
     if (cartaoId) fd.set("cartaoId", cartaoId);
     if (regra.podeParcelar) fd.set("parcelas", String(parcelasAtivas));
@@ -624,8 +639,24 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
         </p>
       ) : (
         <Suspense fallback={null}>
-          <EscolhaDeEscopo emFamilia={emFamilia} escopo={escopo} setEscopo={setEscopo} />
+          <EscolhaDeEscopo emFamilia={emFamilia} escopo={escopo} setEscopo={trocarEscopo} />
         </Suspense>
+      )}
+
+      {projetosSugeridos.length > 0 && (
+        <div>
+          {projetosSugeridos.length > 1 && <span className="form-label">Faz parte de algum projeto?</span>}
+          <Chips
+            rotulo="Projeto do período"
+            opcoes={projetosSugeridos.map((p) => ({
+              id: p.id,
+              nome: projetosSugeridos.length === 1 ? `Faz parte de ${p.icone ?? ""} ${p.nome}?` : `${p.icone ?? ""} ${p.nome}`,
+            }))}
+            valor={projetoId}
+            // Tocar de novo desmarca.
+            onChange={(id) => setProjetoEscolhido(id === projetoId ? "" : id)}
+          />
+        </div>
       )}
 
       {erro && (

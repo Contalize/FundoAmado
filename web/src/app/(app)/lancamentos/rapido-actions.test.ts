@@ -42,6 +42,14 @@ beforeEach(() => {
     formas_pagamento: { data: [{ id: "f1", household_id: "h1", nome: "Pix" }], error: null },
     contas: { data: [{ id: "k1", nome: "Nubank", tipo: "corrente", resp_type: "member", arquivada: false }], error: null },
     cartoes: { data: [], error: null },
+    projetos: {
+      data: [
+        { id: "p1", nome: "Viagem", icone: "✈️", status: "Ativo", resp_type: "casal", resp_member_id: null, data_inicio: "2027-01-10", data_limite: "2027-01-20" },
+        // Sem início (ou antes da 0036, sem a coluna): nunca é sugerido, então nem vai para o modal.
+        { id: "p2", nome: "Reforma", icone: "🔨", status: "Ativo", resp_type: "casal", resp_member_id: null, data_limite: "2027-06-01" },
+      ],
+      error: null,
+    },
     lancamentos: {
       data: [
         { descricao: "Padaria", categoria_id: "c1", tipo: "Despesa", forma_pagamento_id: "f1", conta_id: "k1", cartao_id: null, fornecedor: "Pão Quente" },
@@ -79,6 +87,18 @@ describe("dadosParaLancar (modal do +)", () => {
     for (const tabela of ["categorias", "formas_pagamento", "contas", "cartoes", "lancamentos"]) {
       expect(estado.filtros).toContainEqual([tabela, "household_id", "h1"]);
     }
+  });
+
+  it("projetos com período (início e fim) vão para a sugestão; falha ao lê-los não impede lançar", async () => {
+    const r = await dadosParaLancar();
+    expect(r.dados?.projetos).toEqual([
+      { id: "p1", nome: "Viagem", icone: "✈️", status: "Ativo", resp_type: "casal", resp_member_id: null, data_inicio: "2027-01-10", data_limite: "2027-01-20" },
+    ]);
+    expect(estado.filtros).toContainEqual(["projetos", "household_id", "h1"]);
+    estado.leituras.projetos = { data: null, error: { code: "57014", message: "timeout" } };
+    const semProjetos = await dadosParaLancar();
+    expect(semProjetos.error).toBeNull();
+    expect(semProjetos.dados?.projetos).toEqual([]);
   });
 
   it("falha ao ler categorias ou formas: erro, sem lista vazia que pareça cadastro faltando", async () => {

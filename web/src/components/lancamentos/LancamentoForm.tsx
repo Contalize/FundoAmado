@@ -34,8 +34,11 @@ import { faturasPossiveis, vencimentosDasParcelas } from "@/lib/cartoes";
 import { CategoriaPicker } from "./CategoriaPicker";
 import { ChipsPagador } from "./ChipsPagador";
 import { Chips } from "./Chips";
+import { projetosDoPeriodo } from "@/lib/projetos";
 
-export type ProjetoOpcao = Pick<Projeto, "id" | "nome" | "icone" | "resp_type" | "status">;
+// data_inicio só existe depois da 0036: sem ela, nenhum projeto é sugerido pelo período.
+export type ProjetoOpcao = Pick<Projeto, "id" | "nome" | "icone" | "resp_type" | "resp_member_id" | "status" | "data_limite"> &
+  Partial<Pick<Projeto, "data_inicio">>;
 export type ContaOpcao = Pick<Conta, "id" | "nome" | "resp_type" | "arquivada">;
 export type CartaoOpcao = Pick<Cartao, "id" | "nome" | "dia_fechamento" | "dia_vencimento" | "resp_type" | "arquivado">;
 
@@ -54,7 +57,14 @@ interface Props {
   action: (state: ActionResult, formData: FormData) => Promise<ActionResult>;
   lancamento?: Lancamento;
   modelo?: Lancamento;
-  inicial?: { descricao: string; categoriaId?: string; valor?: string; escopo?: ResponsavelTipo; fornecedor?: string };
+  inicial?: {
+    descricao: string;
+    categoriaId?: string;
+    valor?: string;
+    escopo?: ResponsavelTipo;
+    fornecedor?: string;
+    projetoId?: string;
+  };
   tipoInicial?: TipoLancamento;
   statusInicial?: StatusPagamento;
   submitLabel: string;
@@ -170,7 +180,10 @@ export function LancamentoForm({
   // Sem modelo nem lista de origem, a categoria nasce vazia: o histórico da descrição preenche, ou a pessoa escolhe.
   // Marcar a mais usada sem avisar fazia "Pix de Uber" virar "Mercado" sem ninguém notar.
   const [categoriaId, setCategoriaId] = useState(base?.categoria_id ?? inicial?.categoriaId ?? "");
-  const [projetoEscolhido, setProjetoEscolhido] = useState(base?.projeto_id ?? "");
+  const [projetoEscolhido, setProjetoEscolhido] = useState(base?.projeto_id ?? inicial?.projetoId ?? "");
+  // Escolhido pelo chip "Faz parte de…?" (ou vindo dele, pelo "Detalhar"): só vale enquanto a data e o escopo servirem.
+  // Escolhido em "Mais opções", fica mesmo fora do período.
+  const [projetoPorSugestao, setProjetoPorSugestao] = useState(!base && !!inicial?.projetoId);
   const [contaEscolhida, setContaEscolhida] = useState(base?.conta_id ?? "");
   const [pagoPor, setPagoPor] = useState(lancamento ? (lancamento.pago_por ?? "") : meuMembroId);
   const [semValor, setSemValor] = useState(false);
@@ -232,7 +245,12 @@ export function LancamentoForm({
   const projetosDoEscopo = projetos.filter(
     (p) => p.resp_type === respType && (p.status === "Ativo" || p.id === lancamento?.projeto_id),
   );
-  const projetoId = projetosDoEscopo.some((p) => p.id === projetoEscolhido) ? projetoEscolhido : "";
+  const projetosSugeridos = tipo === "Despesa" ? projetosDoPeriodo(projetos, data, respType, meuMembroId) : [];
+  const projetoId =
+    projetosDoEscopo.some((p) => p.id === projetoEscolhido) &&
+    (!projetoPorSugestao || projetosSugeridos.some((p) => p.id === projetoEscolhido))
+      ? projetoEscolhido
+      : "";
   const contasDoEscopo = contas.filter(
     (c) => contaServeResp(c, respType) && (!c.arquivada || c.id === lancamento?.conta_id),
   );
@@ -535,6 +553,26 @@ export function LancamentoForm({
           <input type="hidden" name="data" value={data} />
         </div>
 
+        {/* "Faz parte da viagem?": projetos com período em que a data cai, do mesmo escopo. Nunca marcado sozinho. */}
+        {projetosSugeridos.length > 0 && (!projetoId || projetoPorSugestao) && (
+          <div className="form-group">
+            {projetosSugeridos.length > 1 && <span className="form-label">Faz parte de algum projeto?</span>}
+            <Chips
+              rotulo="Projeto do período"
+              opcoes={projetosSugeridos.map((p) => ({
+                id: p.id,
+                nome: projetosSugeridos.length === 1 ? `Faz parte de ${p.icone} ${p.nome}?` : `${p.icone} ${p.nome}`,
+              }))}
+              valor={projetoId}
+              onChange={(id) => {
+                // Tocar de novo desmarca.
+                setProjetoEscolhido(id === projetoId ? "" : id);
+                setProjetoPorSugestao(true);
+              }}
+            />
+          </div>
+        )}
+
         {/* Quem e como: o padrão (você, Pix) cabe numa linha; só abre sozinho no Crédito, que precisa de cartão e parcelas. */}
         {!noCredito && (
           <button
@@ -777,7 +815,10 @@ export function LancamentoForm({
                   ...projetosDoEscopo.map((p) => ({ id: p.id, nome: `${p.icone} ${p.nome}` })),
                 ]}
                 valor={projetoId}
-                onChange={setProjetoEscolhido}
+                onChange={(id) => {
+                  setProjetoEscolhido(id);
+                  setProjetoPorSugestao(false);
+                }}
               />
               <input type="hidden" name="projetoId" value={projetoId} />
             </div>

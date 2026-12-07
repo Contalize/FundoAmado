@@ -57,7 +57,7 @@ export default async function EditarLancamentoPage({
     // Sem a 0004 aplicada a query falha e vira lista vazia (o select de projeto não aparece).
     supabase
       .from("projetos")
-      .select("id, nome, icone, resp_type, status")
+      .select("*") // "*": data_inicio só existe depois da 0036 (pedida pelo nome, derrubaria a leitura)
       .eq("household_id", ctx.householdId)
       .order("nome")
       .returns<ProjetoOpcao[]>(),

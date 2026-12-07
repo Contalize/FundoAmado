@@ -5,8 +5,9 @@ import { ausenteNoBanco } from "@/lib/consulta";
 import { getHouseholdContext } from "@/lib/household";
 import { contasDoHistorico, lugaresDoHistorico } from "@/lib/lancamento-rapido";
 import { sugestoesDeCategoria, type SugestoesCategoria } from "@/lib/lancamentos";
+import type { ProjetoDoPeriodo } from "@/lib/projetos";
 import { createClient } from "@/lib/supabase/server";
-import type { Categoria, FormaPagamento, Lancamento, TipoConta } from "@/lib/supabase/types";
+import type { Categoria, FormaPagamento, Lancamento, Projeto, TipoConta } from "@/lib/supabase/types";
 import type { CartaoOpcao, ContaOpcao } from "@/components/lancamentos/LancamentoForm";
 
 export interface DadosParaLancar extends SugestoesCategoria {
@@ -20,6 +21,10 @@ export interface DadosParaLancar extends SugestoesCategoria {
   cartaoRecente: string | null;
   // "Onde foi?": os locais já usados em cada categoria, do mais usado ao menos (só das linhas que a RLS deixa ver).
   lugaresPorCategoria: Record<string, string[]>;
+  // "Faz parte da viagem?": projetos ativos com período (início e fim, 0036). O modal filtra pela data e pelo escopo.
+  projetos: ProjetoDoPeriodo[];
+  // Quem lança: o projeto "Só meu" sugerido é o desta pessoa.
+  memberId: string;
 }
 
 // O que o modal do "+" precisa para lançar como o formulário completo: categorias (com subcategoria), formas de
@@ -29,7 +34,7 @@ export async function dadosParaLancar(): Promise<ActionResult & { dados?: DadosP
   const ctx = await getHouseholdContext();
   if (!ctx) return falha(MSG_SEM_SESSAO);
   const supabase = await createClient();
-  const [resCategorias, resFormas, resContas, resCartoes, resRecentes] = await Promise.all([
+  const [resCategorias, resFormas, resContas, resCartoes, resRecentes, resProjetos] = await Promise.all([
     supabase
       .from("categorias")
       .select("id, household_id, nome, nivel1, nivel2")
@@ -66,6 +71,13 @@ export async function dadosParaLancar(): Promise<ActionResult & { dados?: DadosP
       .returns<
         Pick<Lancamento, "descricao" | "categoria_id" | "tipo" | "forma_pagamento_id" | "conta_id" | "cartao_id" | "fornecedor">[]
       >(),
+    // "*": antes da 0036 não há data_inicio, e pedir a coluna pelo nome derrubaria a leitura.
+    supabase
+      .from("projetos")
+      .select("*")
+      .eq("household_id", ctx.householdId)
+      .eq("status", "Ativo")
+      .returns<Projeto[]>(),
   ]);
   // Falha de leitura não vira lista vazia: o modal mostraria "sem categorias" e a pessoa cadastraria de novo.
   // Contas e cartões ausentes (banco antes da 0008/0028) seguem vazios, como no formulário completo.
@@ -86,6 +98,20 @@ export async function dadosParaLancar(): Promise<ActionResult & { dados?: DadosP
       contaPorForma: usos.porForma,
       cartaoRecente: usos.cartao,
       lugaresPorCategoria: lugaresDoHistorico(resRecentes.data ?? []),
+      memberId: ctx.memberId,
+      // Só uma sugestão: sem os projetos (falha de leitura), o modal lança do mesmo jeito.
+      projetos: (resProjetos.error ? [] : (resProjetos.data ?? []))
+        .filter((p) => p.data_inicio && p.data_limite)
+        .map((p) => ({
+          id: p.id,
+          nome: p.nome,
+          icone: p.icone,
+          status: p.status,
+          resp_type: p.resp_type,
+          resp_member_id: p.resp_member_id,
+          data_inicio: p.data_inicio,
+          data_limite: p.data_limite,
+        })),
     },
   };
 }

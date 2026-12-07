@@ -532,6 +532,25 @@ export default async function ProjetoPage({
                 className="form-control"
               />
             </div>
+            {/* Só depois da 0036 (a coluna vem no select "*"): antes, o campo nem vai e a edição não mexe nele. */}
+            {"data_inicio" in projeto && (
+              <div className="form-group">
+                <label className="form-label" htmlFor="ed-inicio">
+                  Começa em <span>(opcional)</span>
+                </label>
+                <input
+                  id="ed-inicio"
+                  name="dataInicio"
+                  type="date"
+                  defaultValue={projeto.data_inicio ?? ""}
+                  aria-describedby="ed-inicio-dica"
+                  className="form-control"
+                />
+                <p id="ed-inicio-dica" className="form-hint">
+                  Com início e data limite, o gasto feito nesse período pergunta “Faz parte deste projeto?” ao lançar.
+                </p>
+              </div>
+            )}
             <div className="form-group">
               <label className="form-label" htmlFor="ed-limite">
                 Data limite <span>(opcional)</span>

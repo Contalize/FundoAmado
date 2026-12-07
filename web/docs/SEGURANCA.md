@@ -45,6 +45,7 @@ Agente de IA / MCP ────────────────────�
 | **Integridade entre famílias:** categoria e forma de pagamento de um registro têm de ser da mesma família (chaves compostas `(id, household_id)` que **substituem** as simples: duas chaves para a mesma tabela deixam o PostgREST em dúvida em `.select("*, formas_pagamento(nome)")`, que o app usa nos fixos); `created_by` exigido no INSERT e congelado no UPDATE em 6 tabelas | **0017** | **preparado** |
 | **Limites de texto e de datas** (descrição ≤ 200, obs ≤ 2000, datas 2000–2100, parcelas 1–48) | **0018** | **preparado** |
 | **Conta no fixo:** `recorrentes.conta_id` com FK composta para `contas` e gatilho `recorrentes_guard_conta` (fixo da família só em conta da família; fixo pessoal só em conta pessoal de quem paga), porque o fixo do casal é lançado por quem abrir o app e a conta pessoal só aceita lançamento do casal do dono | **0035** | **preparado** (provada em PGlite, 07/12) |
+| **Projeto no lançamento:** a action confere antes de gravar que o projeto existe para quem lança (RLS esconde o privado do outro) e tem o mesmo escopo ("Só meu" × "De todos"), além do gatilho `guard_projeto_escopo` (0004); a sugestão por período ("Faz parte de…?") nunca liga sozinha. `projetos.data_inicio` com `check` de período e faixa | **0036** | **preparado** (provada em PGlite, 07/12) |
 
 ### Aplicação (Next.js)
 

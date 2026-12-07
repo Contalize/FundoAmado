@@ -192,6 +192,54 @@ describe("excluirLancamento", () => {
   });
 });
 
+describe("criarLancamento e editarLancamento: projeto do mesmo escopo", () => {
+  const CAT = "22222222-2222-4222-8222-222222222222";
+  const FORMA = "33333333-3333-4333-8333-333333333333";
+  const PROJ = "66666666-6666-4666-8666-666666666666";
+  const form = (campos: Record<string, string> = {}) => {
+    const f = new FormData();
+    const base = {
+      data: "2027-01-12",
+      descricao: "Hotel",
+      categoriaId: CAT,
+      formaPagamentoId: FORMA,
+      tipo: "Despesa",
+      respType: "casal",
+      splitPct: "50",
+      valor: "300",
+      statusPagamento: "Pago",
+      projetoId: PROJ,
+    };
+    for (const [k, v] of Object.entries({ ...base, ...campos })) f.set(k, v);
+    return f;
+  };
+
+  beforeEach(() => {
+    estado.leituras = { categorias: { nivel1: "Despesa Variável" }, formas_pagamento: { id: FORMA, nome: "Pix" } };
+  });
+
+  it("criar: projeto de todos em gasto de todos grava; privado em gasto de todos, recusa", async () => {
+    estado.leituras.projetos = { resp_type: "casal", resp_member_id: null };
+    await criarLancamento({ error: null }, form());
+    expect(estado.gravados[0]?.arg).toMatchObject({ projeto_id: PROJ, resp_type: "casal" });
+
+    estado.gravados = [];
+    estado.leituras.projetos = { resp_type: "member", resp_member_id: "m1" };
+    expect((await criarLancamento({ error: null }, form())).error).toMatch(/outro escopo/);
+    expect(estado.gravados).toEqual([]);
+  });
+
+  it("editar: trocar o escopo sem trocar o projeto, recusa; sem projeto, grava", async () => {
+    estado.leituras.lancamentos = { categoria_id: CAT, tipo: "Despesa", status_pagamento: "Pago", data_pagamento: "2027-01-12", cartao_id: null };
+    estado.leituras.projetos = { resp_type: "casal", resp_member_id: null };
+    const r = await editarLancamento(ID, undefined, { error: null }, form({ respType: "member" }));
+    expect(r.error).toMatch(/outro escopo/);
+    expect(estado.gravados).toEqual([]);
+    await editarLancamento(ID, undefined, { error: null }, form({ respType: "member", projetoId: "" }));
+    expect(estado.gravados[0]?.arg).toMatchObject({ projeto_id: null });
+  });
+});
+
 describe("criarLancamento e editarLancamento: quem pagou", () => {
   const CAT = "22222222-2222-4222-8222-222222222222";
   const FORMA = "33333333-3333-4333-8333-333333333333";
@@ -592,6 +640,35 @@ describe("criarLancamentoRapido (modal do +)", () => {
   it("gasto do casal: dividido, pago por quem lançou", async () => {
     await criarLancamentoRapido(form({ respType: "casal" }));
     expect(gravado()).toMatchObject({ resp_type: "casal", split_pct: 50, pago_por: "m1" });
+  });
+
+  it("\"Faz parte de…?\": liga ao projeto do mesmo escopo; de outro escopo, inexistente ou invisível, recusa", async () => {
+    const PROJ = "66666666-6666-4666-8666-666666666666";
+    estado.leituras.projetos = { resp_type: "member", resp_member_id: "m1" };
+    await criarLancamentoRapido(form({ projetoId: PROJ }));
+    expect(gravado()).toMatchObject({ projeto_id: PROJ, resp_type: "member" });
+
+    estado.gravados.length = 0;
+    // Projeto de todos num gasto "Só meu" (e o contrário): não grava.
+    estado.leituras.projetos = { resp_type: "casal", resp_member_id: null };
+    expect((await criarLancamentoRapido(form({ projetoId: PROJ }))).error).toBe(
+      "Esse projeto é de outro escopo (“Só meu” × “De todos”). Escolha o mesmo do gasto.",
+    );
+    estado.leituras.projetos = { resp_type: "member", resp_member_id: "m1" };
+    expect((await criarLancamentoRapido(form({ projetoId: PROJ, respType: "casal" }))).error).toMatch(/outro escopo/);
+    // Projeto de outra família ou o privado do outro (a RLS esconde): não existe.
+    estado.leituras.projetos = null;
+    expect((await criarLancamentoRapido(form({ projetoId: PROJ }))).error).toBe("Projeto inválido.");
+    expect((await criarLancamentoRapido(form({ projetoId: "nao-e-uuid" }))).error).toBe("Projeto inválido.");
+    expect(lancamentos()).toEqual([]);
+  });
+
+  it("receita e fixo (\"repete todo mês\") não levam projeto", async () => {
+    const PROJ = "66666666-6666-4666-8666-666666666666";
+    estado.leituras.projetos = { resp_type: "member", resp_member_id: "m1" };
+    estado.leituras.categorias = { nivel1: "Receita" };
+    await criarLancamentoRapido(form({ tipo: "Receita", projetoId: PROJ }));
+    expect(gravado()).not.toHaveProperty("projeto_id");
   });
 
   it("valor inválido ou categoria de outra família: erro, nada gravado", async () => {
