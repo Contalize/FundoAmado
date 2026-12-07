@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  CATEGORIAS_SUGERIDAS,
+  categoriaDeMesmoNome,
   ehGrupoCategoria,
   formaEhCredito,
   grupoDaNova,
@@ -9,6 +11,7 @@ import {
   porCategoria,
   prefixoDaCategoria,
   prefixoDe,
+  sugeridasQueFaltam,
 } from "./cadastros";
 
 describe("subcategoria", () => {
@@ -80,5 +83,42 @@ describe("formaEhCredito", () => {
     expect(formaEhCredito("Crédito")).toBe(true);
     expect(formaEhCredito("  crédito ")).toBe(true);
     expect(formaEhCredito("Débito")).toBe(false);
+  });
+});
+
+describe("categoriaDeMesmoNome (não duplica com outra grafia)", () => {
+  const cats = [
+    { id: "a", nome: "Transporte - Pedágio" },
+    { id: "b", nome: "Farmácia" },
+  ];
+
+  it("ignora maiúsculas, acentos e espaços", () => {
+    expect(categoriaDeMesmoNome(cats, "transporte -  pedagio ")?.id).toBe("a");
+    expect(categoriaDeMesmoNome(cats, "FARMACIA")?.id).toBe("b");
+  });
+
+  it("nome diferente não casa (\"Pedágio\" solto não é \"Transporte - Pedágio\")", () => {
+    expect(categoriaDeMesmoNome(cats, "Pedágio")).toBeUndefined();
+    expect(categoriaDeMesmoNome(cats, "Farmácias")).toBeUndefined();
+  });
+});
+
+describe("sugeridasQueFaltam", () => {
+  it("as três sugeridas, em Transporte, quando nenhuma existe", () => {
+    expect(sugeridasQueFaltam([]).map((c) => c.nome)).toEqual([
+      "Transporte - Pedágio",
+      "Transporte - Manutenção do carro",
+      "Transporte - Seguro/IPVA",
+    ]);
+    expect(CATEGORIAS_SUGERIDAS.every((c) => c.nivel2 === "Transporte" && c.nivel1 === "Despesa Variável")).toBe(true);
+  });
+
+  it("pula a que já existe, com outra grafia ou dentro de outra categoria", () => {
+    const faltam = sugeridasQueFaltam([{ nome: "transporte - pedagio" }, { nome: "Carro - SEGURO/IPVA" }]);
+    expect(faltam.map((c) => c.nome)).toEqual(["Transporte - Manutenção do carro"]);
+  });
+
+  it("todas já existem: nada a adicionar", () => {
+    expect(sugeridasQueFaltam(CATEGORIAS_SUGERIDAS)).toEqual([]);
   });
 });

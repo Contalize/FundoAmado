@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const estado = vi.hoisted(() => ({
-  rpc: vi.fn(async () => ({ error: null })),
+  rpc: vi.fn(async (): Promise<{ data?: unknown; error: null }> => ({ error: null })),
+  insert: vi.fn(async (chamada: { tabela: string; linhas: unknown }) => ({ error: null, chamada })),
   aceite: vi.fn(async () => null),
   nome: vi.fn(async () => null),
   familia: null as null | Record<string, unknown>,
@@ -15,6 +16,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     rpc: estado.rpc,
+    from: (tabela: string) => ({ insert: (linhas: unknown) => estado.insert({ tabela, linhas }) }),
     auth: { getClaims: async () => ({ data: { claims: { sub: "user-1" } } }) },
   }),
 }));
@@ -32,6 +34,7 @@ const formulario = (campos: Record<string, string>) => {
 
 beforeEach(() => {
   estado.rpc.mockClear();
+  estado.insert.mockClear();
   estado.aceite.mockClear();
   estado.nome.mockClear();
   estado.familia = null;
@@ -78,6 +81,21 @@ describe("criarFamilia", () => {
       criarFamilia({ error: null }, formulario({ displayName: "Afonso", familyName: "Afonso & Mariana" })),
     ).rejects.toThrow("REDIRECT /dashboard");
     expect(estado.rpc).toHaveBeenCalledWith("create_household", { household_name: "Afonso & Mariana" });
+  });
+
+  it("família nova já ganha as categorias sugeridas (Pedágio, Manutenção do carro, Seguro/IPVA)", async () => {
+    estado.rpc.mockResolvedValueOnce({ data: "h-nova", error: null });
+    await expect(criarFamilia({ error: null }, formulario({ displayName: "Afonso", solo: "1" }))).rejects.toThrow(
+      "REDIRECT /dashboard",
+    );
+    expect(estado.insert).toHaveBeenCalledWith({
+      tabela: "categorias",
+      linhas: [
+        { household_id: "h-nova", nome: "Transporte - Pedágio", nivel1: "Despesa Variável", nivel2: "Transporte" },
+        { household_id: "h-nova", nome: "Transporte - Manutenção do carro", nivel1: "Despesa Variável", nivel2: "Transporte" },
+        { household_id: "h-nova", nome: "Transporte - Seguro/IPVA", nivel1: "Despesa Variável", nivel2: "Transporte" },
+      ],
+    });
   });
 
   it("sem 'Só eu' e sem nome do espaço, recusa e não cria nada", async () => {

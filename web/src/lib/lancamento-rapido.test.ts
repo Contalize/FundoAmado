@@ -48,6 +48,14 @@ describe("Onde foi? (local do gasto, gravado em fornecedor)", () => {
     const muitos = Array.from({ length: 12 }, (_, i) => `Mercado ${i + 1}`);
     expect(lugaresParaEscolher("Alimentação - Supermercado", muitos)).toHaveLength(8);
   });
+
+  it("o local já escolhido continua à vista numa categoria que ainda não o tem (ex.: categoria recém-criada)", () => {
+    expect(lugaresParaEscolher("Alimentação - Lanche", [], "iFood")).toEqual(["iFood"]);
+    const muitos = Array.from({ length: 12 }, (_, i) => `Mercado ${i + 1}`);
+    expect(lugaresParaEscolher("Alimentação - Supermercado", muitos, "Feira")).toHaveLength(8);
+    expect(lugaresParaEscolher("Alimentação - Supermercado", muitos, "Feira")[0]).toBe("Feira");
+    expect(lugaresParaEscolher("Alimentação - Delivery", [], "Rappi").filter((n) => n === "Rappi")).toHaveLength(1);
+  });
 });
 
 describe("regraDaForma", () => {

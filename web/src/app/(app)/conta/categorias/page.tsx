@@ -4,7 +4,8 @@ import { ChevronLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
 import { unwrap } from "@/lib/consulta";
-import { GRUPOS_CATEGORIA, ehGrupoCategoria, nomeCurto, porCategoria } from "@/lib/cadastros";
+import { GRUPOS_CATEGORIA, ehGrupoCategoria, nomeCurto, porCategoria, sugeridasQueFaltam } from "@/lib/cadastros";
+import { AdicionarSugeridas } from "@/components/AdicionarSugeridas";
 import { ActionForm } from "@/components/ActionForm";
 import { LinhaCadastro } from "@/components/LinhaCadastro";
 import { PageHead } from "@/components/PageHead";
@@ -49,6 +50,7 @@ export default async function CategoriasPage() {
     despesas: s.titulo === "Despesas",
     grupos: porCategoria(categorias.filter((c) => s.serve(c.nivel1))),
   })).filter((s) => s.grupos.length > 0);
+  const faltam = sugeridasQueFaltam(categorias).map((c) => nomeCurto(c.nome));
 
   return (
     <>
@@ -56,6 +58,8 @@ export default async function CategoriasPage() {
         <ChevronLeft size={18} aria-hidden /> Conta
       </Link>
       <PageHead titulo="Categorias" />
+
+      {faltam.length > 0 && <AdicionarSugeridas faltam={faltam} />}
 
       <details className="card">
         <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Nova categoria</summary>

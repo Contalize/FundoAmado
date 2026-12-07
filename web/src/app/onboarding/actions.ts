@@ -8,6 +8,7 @@ import { texto } from "@/lib/form";
 import { getHouseholdContext } from "@/lib/household";
 import { falha, type ActionResult } from "@/lib/actions";
 import { registrarAceite } from "@/lib/termos";
+import { CATEGORIAS_SUGERIDAS } from "@/lib/cadastros";
 
 export async function criarFamilia(
   _prevState: ActionResult,
@@ -33,8 +34,13 @@ export async function criarFamilia(
   const nomeErro = await salvarNomeExibicao(supabase, data.claims.sub, displayName);
   if (nomeErro) return falha(nomeErro);
 
-  const { error } = await supabase.rpc("create_household", { household_name: familyName });
+  const { data: householdId, error } = await supabase.rpc("create_household", { household_name: familyName });
   if (error) return falha(msgErro(error, "Não foi possível criar a família."));
+  // As sugeridas (Pedágio, Manutenção do carro, Seguro/IPVA) entram junto com o cadastro padrão da 0001. Falhar aqui
+  // não impede a família: o botão "Adicionar sugeridas" da tela de categorias faz o mesmo depois.
+  if (typeof householdId === "string") {
+    await supabase.from("categorias").insert(CATEGORIAS_SUGERIDAS.map((c) => ({ household_id: householdId, ...c })));
+  }
 
   redirect("/dashboard");
 }

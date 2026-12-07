@@ -142,7 +142,7 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
   const perguntaLugar = perguntaDoLugar(categoria?.nome);
   const lugaresOferecidos =
     !receita && categoria && dados
-      ? lugaresParaEscolher(categoria.nome, dados.lugaresPorCategoria[categoria.id] ?? [])
+      ? lugaresParaEscolher(categoria.nome, dados.lugaresPorCategoria[categoria.id] ?? [], livreAtivo ? "" : lugarAtivo)
       : [];
 
   // Receita não cai em Crédito. Sem escolha: a da última compra, senão Pix, senão a primeira.
@@ -199,10 +199,12 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
   if (lugarAtivo) params.set("onde", lugarAtivo);
   const hrefDetalhar = `/lancamentos/novo?${params}`;
 
-  function escolherCategoria(id: string) {
+  function escolherCategoria(id: string, criada = false) {
     setCategoriaEscolhida(id);
     setCategoriaTocada(true);
     setErro(null);
+    // Categoria criada agora (ou a mesma com outra grafia): o "Onde foi?" já escolhido vai junto, não se perde.
+    if (criada && lugarDaCategoria) setLugarCategoria(id);
     // Criada agora no "Outra…": ainda não está na lista lida ao abrir.
     if (!categorias.some((c) => c.id === id)) onRecarregar();
   }

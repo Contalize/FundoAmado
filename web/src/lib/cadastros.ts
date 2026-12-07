@@ -1,5 +1,7 @@
 // Cadastros que a família edita sozinha: categorias e formas de pagamento.
 
+import { normalizarDescricao } from "@/lib/lancamentos";
+
 // Os 4 grupos (nivel1) que o app entende: é o grupo que decide em que tipo de lançamento a categoria
 // aparece (categoriaServeTipo). Por isso a tela de edição não deixa trocar o grupo de uma categoria
 // que já tem lançamentos: um gasto não pode virar "Receita" por baixo dos panos.
@@ -42,6 +44,27 @@ export function porCategoria<T extends { nome: string; nivel2: string }>(itens: 
       categoria,
       itens: lista.sort((a, b) => nomeCurto(a.nome).localeCompare(nomeCurto(b.nome), "pt-BR")),
     }));
+}
+
+// A categoria que já existe com o mesmo nome em outra grafia ("transporte - pedagio" = "Transporte - Pedágio"). O banco
+// só barra o nome idêntico; esta comparação evita a quase-duplicata que ele deixaria passar.
+export function categoriaDeMesmoNome<T extends { nome: string }>(categorias: T[], nome: string): T | undefined {
+  const chave = normalizarDescricao(nome);
+  return categorias.find((c) => normalizarDescricao(c.nome) === chave);
+}
+
+// Sugeridas do dia a dia que o cadastro padrão (0001) não tem. Famílias novas já as ganham; as antigas, pelo botão
+// "Adicionar sugeridas" na tela de categorias.
+export const CATEGORIAS_SUGERIDAS: { nome: string; nivel1: GrupoCategoria; nivel2: string }[] = [
+  { nome: "Transporte - Pedágio", nivel1: "Despesa Variável", nivel2: "Transporte" },
+  { nome: "Transporte - Manutenção do carro", nivel1: "Despesa Variável", nivel2: "Transporte" },
+  { nome: "Transporte - Seguro/IPVA", nivel1: "Despesa Variável", nivel2: "Transporte" },
+];
+
+// As sugeridas que a família ainda não tem. Já ter "Pedágio" em outra categoria (ou com outra grafia) conta como ter.
+export function sugeridasQueFaltam(existentes: { nome: string }[]): typeof CATEGORIAS_SUGERIDAS {
+  const curtos = new Set(existentes.map((c) => normalizarDescricao(nomeCurto(c.nome))));
+  return CATEGORIAS_SUGERIDAS.filter((s) => !curtos.has(normalizarDescricao(nomeCurto(s.nome))));
 }
 
 // Tipo de uma categoria criada no meio de um lançamento. Investimento aparece em gasto e em receita, então a

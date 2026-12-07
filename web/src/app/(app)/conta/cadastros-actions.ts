@@ -5,12 +5,15 @@ import { comContexto, falha, OK, type ActionResult } from "@/lib/actions";
 import { ehUuid, texto } from "@/lib/form";
 import { msgErro } from "@/lib/erros";
 import {
+  categoriaDeMesmoNome,
   ehGrupoCategoria,
   formaEhCredito,
   nomeComPrefixo,
+  nomeCurto,
   nomeDeCadastro,
   prefixoDaCategoria,
   prefixoDe,
+  sugeridasQueFaltam,
 } from "@/lib/cadastros";
 
 // Categorias e formas aparecem em quase todas as telas: renova o app todo.
@@ -24,8 +27,11 @@ const EM_USO =
 
 // ── Categorias ──────────────────────────────────────────────────
 // Sem `pai`, cria uma categoria nova (ela é o próprio grupo); com `pai`, uma subcategoria dentro dele. Devolve o id para
-// o lançamento já sair com a categoria criada escolhida.
-export async function criarCategoria(formData: FormData): Promise<ActionResult & { id?: string }> {
+// o lançamento já sair com a categoria criada escolhida. A mesma categoria com outra grafia ("pedagio" × "Pedágio") não
+// é criada de novo: no lançamento (`usarExistente`) volta a existente para ser escolhida; na tela de categorias, recusa.
+export async function criarCategoria(
+  formData: FormData,
+): Promise<ActionResult & { id?: string; existente?: { nome: string; nivel1: string } }> {
   return comContexto(async (ctx, supabase) => {
     const pai = texto(formData, "pai");
     const grupo = texto(formData, "grupo");
@@ -45,6 +51,21 @@ export async function criarCategoria(formData: FormData): Promise<ActionResult &
       if (!mae) return falha("Categoria não encontrada. Atualize a página.");
     }
 
+    const { data: atuais, error: erroLer } = await supabase
+      .from("categorias")
+      .select("id, nome, nivel1, nivel2")
+      .eq("household_id", ctx.householdId)
+      .returns<{ id: string; nome: string; nivel1: string; nivel2: string }[]>();
+    if (erroLer) return falha(msgErro(erroLer, "Não foi possível criar a categoria."));
+    const igual = categoriaDeMesmoNome(atuais ?? [], nome);
+    if (igual) {
+      if (texto(formData, "usarExistente") === "1") {
+        return { ...OK, id: igual.id, existente: { nome: igual.nome, nivel1: igual.nivel1 } };
+      }
+      const curto = nomeCurto(igual.nome);
+      return falha(`Já existe “${curto}”${curto === igual.nivel2 ? "" : ` em ${igual.nivel2}`}.`);
+    }
+
     const { data: criada, error } = await supabase
       .from("categorias")
       .insert({ household_id: ctx.householdId, nome, nivel1: grupo, nivel2: pai || nome })
@@ -53,6 +74,33 @@ export async function criarCategoria(formData: FormData): Promise<ActionResult &
     if (error) return falha(error.code === "23505" ? JA_EXISTE : msgErro(error, "Não foi possível criar a categoria."));
     revalidar();
     return { ...OK, id: criada.id };
+  });
+}
+
+// "Adicionar sugeridas": só as que a família ainda não tem. Tocar duas vezes não duplica: a segunda leitura já as acha,
+// e se as duas chegarem juntas o banco ignora o nome repetido (unique household_id + nome).
+export async function adicionarCategoriasSugeridas(): Promise<ActionResult & { adicionadas?: string[] }> {
+  return comContexto(async (ctx, supabase) => {
+    const { data: atuais, error: erroLer } = await supabase
+      .from("categorias")
+      .select("nome")
+      .eq("household_id", ctx.householdId)
+      .returns<{ nome: string }[]>();
+    if (erroLer) return falha(msgErro(erroLer, "Não foi possível adicionar as sugeridas."));
+    const faltam = sugeridasQueFaltam(atuais ?? []);
+    if (faltam.length === 0) return { ...OK, adicionadas: [] };
+
+    const { data, error } = await supabase
+      .from("categorias")
+      .upsert(
+        faltam.map((c) => ({ household_id: ctx.householdId, ...c })),
+        { onConflict: "household_id,nome", ignoreDuplicates: true },
+      )
+      .select("nome")
+      .returns<{ nome: string }[]>();
+    if (error) return falha(msgErro(error, "Não foi possível adicionar as sugeridas."));
+    revalidar();
+    return { ...OK, adicionadas: (data ?? []).map((c) => nomeCurto(c.nome)) };
   });
 }
 

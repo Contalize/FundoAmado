@@ -146,7 +146,9 @@ export function lugaresDoHistorico(
 }
 
 // Chips do "Onde foi?": os do histórico primeiro, depois os apps conhecidos que ainda não estão lá; no máximo 8.
-export function lugaresParaEscolher(categoriaNome: string | undefined, doHistorico: string[]): string[] {
+// `ativo`, o local já escolhido, entra na frente se a lista não o tem (a categoria acabou de ser criada, por exemplo):
+// escolhido e fora da tela, ele seria gravado sem ninguém ver.
+export function lugaresParaEscolher(categoriaNome: string | undefined, doHistorico: string[], ativo = ""): string[] {
   const vistos = new Set<string>();
   const saida: string[] = [];
   for (const nome of [...doHistorico, ...appsConhecidos(categoriaNome)]) {
@@ -155,5 +157,6 @@ export function lugaresParaEscolher(categoriaNome: string | undefined, doHistori
     vistos.add(chave);
     saida.push(nome);
   }
-  return saida.slice(0, MAX_LUGARES);
+  const lista = saida.slice(0, MAX_LUGARES);
+  return ativo && !lista.includes(ativo) ? [ativo, ...lista].slice(0, MAX_LUGARES) : lista;
 }
