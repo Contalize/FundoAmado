@@ -427,6 +427,7 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
               </span>
               <Chips
                 rotulo={perguntaLugar}
+                comMarca
                 opcoes={lugaresOferecidos.map((nome) => ({ id: nome, nome }))}
                 valor={livreAtivo ? "" : lugarAtivo}
                 onChange={(nome) => escolherLugar(nome)}
@@ -476,6 +477,7 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
                 {cartoesDoEscopo.length > 0 ? (
                   <Chips
                     rotulo="Cartão"
+                    comMarca
                     opcoes={cartoesDoEscopo.map((c) => ({ id: c.id, nome: c.nome }))}
                     valor={cartaoId}
                     onChange={(id) => {
@@ -592,6 +594,7 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
                 {contasPermitidas.length > 0 ? (
                   <Chips
                     rotulo={receita ? "Conta onde entrou" : "Conta de onde saiu"}
+                    comMarca
                     opcoes={contasPermitidas.map((c) => ({ id: c.id, nome: c.nome }))}
                     valor={contaId}
                     onChange={(id) => {

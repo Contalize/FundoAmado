@@ -619,6 +619,7 @@ export function LancamentoForm({
             <label className="form-label">Qual cartão?</label>
             <Chips
               rotulo="Cartão"
+              comMarca
               opcoes={[...(lancamento ? [{ id: "", nome: "Sem cartão" }] : []), ...cartoesDoEscopo]}
               valor={cartaoId}
               onChange={(id) => {
@@ -666,6 +667,7 @@ export function LancamentoForm({
             {contasDoEscopo.length > 0 ? (
               <Chips
                 rotulo="Conta"
+                comMarca
                 opcoes={[{ id: "", nome: "Sem conta" }, ...contasDoEscopo]}
                 valor={contaId}
                 onChange={setContaEscolhida}

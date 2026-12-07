@@ -3,7 +3,8 @@ import Link from "next/link";
 import { ArrowLeftRight, ArrowRight, Check, Clock, Paperclip } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
-import { ausenteNoBanco, carregarContas, todasAsLinhas, unwrap } from "@/lib/consulta";
+import { ausenteNoBanco, carregarCartoes, carregarContas, todasAsLinhas, unwrap } from "@/lib/consulta";
+import { Monograma } from "@/components/Monograma";
 import { rangeDoMes, periodoAtual, mesDaUrl, anoDaUrl, hojeSP, somarDias } from "@/lib/periodo";
 import { fmtBRL, fmtDataBR, MONTH_NAMES } from "@/lib/format";
 import { parcelaTexto, totaisDaLista } from "@/lib/lancamentos";
@@ -60,7 +61,7 @@ export default async function LancamentosPage({
           .returns<Pick<Lancamento, "tipo" | "valor">[]>(),
       ).catch(() => [])
     : null;
-  const [todos, resCategorias, resFormasPagamento, resProjetos, resTransferencias, resContas] =
+  const [todos, resCategorias, resFormasPagamento, resProjetos, resTransferencias, resContas, resCartoes] =
     await Promise.all([
       todasAsLinhas<Lancamento>((de, ate) =>
         supabase
@@ -98,10 +99,12 @@ export default async function LancamentosPage({
         .order("data", { ascending: false })
         .returns<Transferencia[]>(),
       carregarContas(supabase, ctx.householdId),
+      carregarCartoes(supabase, ctx.householdId),
     ]);
 
   const transferencias = ausenteNoBanco(resTransferencias.error) ? [] : unwrap(resTransferencias);
   const contaPorId = new Map(resContas.contas.map((c) => [c.id, c.nome]));
+  const cartaoPorId = new Map(resCartoes.cartoes.map((c) => [c.id, c.nome]));
   const contasAtivas = resContas.contas.filter((c) => !c.arquivada).length;
   const projetoPorId = new Map(unwrap(resProjetos).map((p) => [p.id, p.nome]));
   const categoriaPorId = new Map(unwrap(resCategorias).map((c) => [c.id, c]));
@@ -186,6 +189,11 @@ export default async function LancamentosPage({
     const parcela = parcelaTexto(l.parcela_num, l.parcela_total);
     const projeto = l.projeto_id ? projetoPorId.get(l.projeto_id) : undefined;
     const pago = l.status_pagamento === "Pago";
+    // Por onde passou o dinheiro, com as iniciais da marca: o local ("Onde foi?"), senão o cartão, senão a conta.
+    const onde =
+      l.fornecedor?.trim() ||
+      (l.cartao_id ? cartaoPorId.get(l.cartao_id) : undefined) ||
+      (l.conta_id ? contaPorId.get(l.conta_id) : undefined);
     return (
       <div className="lanc-row" key={l.id}>
         <div className="list-main">
@@ -199,6 +207,13 @@ export default async function LancamentosPage({
           </div>
           <div className="list-meta">
             {[nomeResponsavel(l), forma?.nome].filter(Boolean).join(" · ")}
+            {onde && (
+              <>
+                {" · "}
+                <Monograma nome={onde} />
+                {onde}
+              </>
+            )}
           </div>
         </div>
         <div className="lanc-side">

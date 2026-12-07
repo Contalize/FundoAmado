@@ -21,6 +21,7 @@ import { AbasExtrato } from "@/components/AbasExtrato";
 import { GraficoMeses } from "@/components/GraficoMeses";
 import { MonthSelector } from "@/components/MonthSelector";
 import { PageHead } from "@/components/PageHead";
+import { Monograma } from "@/components/Monograma";
 import type { Categoria } from "@/lib/supabase/types";
 
 const CATEGORIAS_VISIVEIS = 8;
@@ -203,7 +204,7 @@ export default async function AnalisesPage({
               ) : (
                 <>
                   {[
-                    ...ondeCategoria.lugares,
+                    ...ondeCategoria.lugares.map((l) => ({ ...l, marca: true })),
                     ...(ondeCategoria.outros
                       ? [{ nome: `e mais ${ondeCategoria.outros.n} ${ondeCategoria.outros.n === 1 ? "local" : "locais"}`, valor: ondeCategoria.outros.valor }]
                       : []),
@@ -213,7 +214,10 @@ export default async function AnalisesPage({
                     return (
                       <div key={l.nome} className="bar-row">
                         <div className="bar-head">
-                          <span className="bar-head-nome">{l.nome}</span>
+                          <span className="bar-head-nome">
+                            {"marca" in l && <Monograma nome={l.nome} />}
+                            {l.nome}
+                          </span>
                           <span className="bar-head-valor">
                             {fmtBRL(l.valor)} <span>· {Math.round(pct)}%</span>
                           </span>

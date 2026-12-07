@@ -69,6 +69,7 @@ Regras: use sempre `var(--token)`; hex novo só com contraste medido (AA: 4,5:1 
 | Gráfico | `.grafico`, `GraficoMeses.tsx` | 6 meses em grade; despesa terracota, receita azul; sempre com legenda (`.amostra`) e valor acessível em texto |
 | Tabela/lista | linhas em `.card`, `LinhaCadastro.tsx` | Mobile: lista empilhada, não tabela larga; sem rolagem horizontal |
 | Avisos | `Avisos.tsx` | Mensagem curta com o que fazer |
+| Monograma | `.monograma`, `Monograma.tsx`, `src/lib/monograma.ts` | Iniciais com a cor aproximada da marca (bancos, cartões e apps da lista em `monograma.ts`) ou cor estável da paleta para o resto. Só CSS e texto, nunca logo nem imagem externa. Decorativo (`aria-hidden`), sempre ao lado do nome. Texto branco ou `--ink` pelo maior contraste; o teste exige ≥ 4,5:1 em todas as cores (iFood escurecido para `#dc1e2b`; terracota fora da paleta, 4,4:1) |
 
 Antes de criar componente: procure em `src/components/` e em `globals.css`. Estilo novo = classe em `globals.css` com tokens, junto da família similar.
 

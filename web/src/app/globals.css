@@ -1067,6 +1067,28 @@ body {
 .chip:active {
   transform: scale(0.97);
 }
+/* Iniciais com a cor da marca (Monograma.tsx): no chip de conta, cartão e local, no extrato e no "Por onde". */
+.monograma {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.list-meta .monograma {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  font-size: 9px;
+  vertical-align: -4px;
+  margin-right: 4px;
+}
 .chip[aria-pressed="true"],
 .chip[aria-current="true"],
 .chip[aria-current="page"],
