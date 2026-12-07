@@ -23,10 +23,11 @@ export default async function NovoLancamentoPage({
     status?: string;
     categoria?: string;
     descricao?: string;
+    escopo?: string;
   }>;
 }) {
   const ctx = await exigirHousehold();
-  const { copiar, compra, valor, tipo, item, status, categoria, descricao } = await searchParams;
+  const { copiar, compra, valor, tipo, item, status, categoria, descricao, escopo } = await searchParams;
   // "Lance a renda" (Início): ?tipo=Receita abre já em Receita. Só os dois tipos valem; qualquer outro se ignora.
   const tipoInicial = tipo === "Receita" || tipo === "Despesa" ? tipo : undefined;
   // "Lançar conta a pagar" (A pagar e receber): ?status=A%20Pagar abre em "Agendar" ("Vou receber" na receita).
@@ -140,7 +141,14 @@ export default async function NovoLancamentoPage({
         }
       : categoriaPedida
         ? { descricao: typeof descricao === "string" ? descricao.slice(0, 60) : "", categoriaId: categoriaPedida }
-        : undefined;
+        : // "Detalhar" do + : leva o que já foi digitado. Só preenche; "casal" só com escolha explícita (padrão "eu", D6).
+          typeof valor === "string" || typeof descricao === "string"
+          ? {
+              descricao: typeof descricao === "string" ? descricao.slice(0, 200) : "",
+              valor: typeof valor === "string" && /^\d{1,9}(\.\d{1,2})?$/.test(valor) ? valor : undefined,
+              escopo: escopo === "casal" ? ("casal" as const) : ("member" as const),
+            }
+          : undefined;
 
   return (
     <LancamentoForm

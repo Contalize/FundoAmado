@@ -54,7 +54,7 @@ interface Props {
   action: (state: ActionResult, formData: FormData) => Promise<ActionResult>;
   lancamento?: Lancamento;
   modelo?: Lancamento;
-  inicial?: { descricao: string; categoriaId?: string; valor?: string };
+  inicial?: { descricao: string; categoriaId?: string; valor?: string; escopo?: ResponsavelTipo };
   tipoInicial?: TipoLancamento;
   statusInicial?: StatusPagamento;
   submitLabel: string;
@@ -108,8 +108,10 @@ export function LancamentoForm({
 
   const [tipo, setTipo] = useState<TipoLancamento>(base?.tipo ?? tipoInicial ?? "Despesa");
   // Padrão "eu" (decisão D6): o que é privado não vai para o parceiro sem a pessoa escolher. `inicial` vem de uma lista da
-  // casa (ex.: compra do Mercado), que já é da família.
-  const [respType, setRespType] = useState<ResponsavelTipo>(base?.resp_type ?? (inicial ? "casal" : "member"));
+  // casa (ex.: compra do Mercado), que já é da família; o "Detalhar" do + traz o escopo que a pessoa escolheu.
+  const [respType, setRespType] = useState<ResponsavelTipo>(
+    base?.resp_type ?? inicial?.escopo ?? (inicial ? "casal" : "member"),
+  );
   // A divisão do casal não alimenta nenhum número do app (a Divisão da casa usa a parte combinada de cada um): não se
   // pergunta. Ela segue no envio porque o banco a exige em todo gasto do casal: novo = 50/50 (100 se estiver sozinho na
   // família); numa edição, o que já estava gravado.

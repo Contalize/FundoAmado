@@ -35,6 +35,8 @@ Rejeitado, não repetir: par índigo × verde em gráficos (reprovou daltonismo/
 
 Regras: use sempre `var(--token)`; hex novo só com contraste medido (AA: 4,5:1 texto, 3:1 componente) e registrado aqui. Cor nunca é o único sinal (acompanha ícone, sinal +/−, rótulo). Despesa × receita = terracota × azul, nunca vermelho × verde.
 
+**Divergência aberta (07/12):** `.tipo-btn.active-receita` (`globals.css`) ainda é **verde** (`#d1fae5`/`#047857`), contra a regra acima. Usado no formulário completo e no "+" (`FabAcoesRapidas`). Ajuste separado: trocar para o azul de receita, medindo o contraste. `.active-receita` também marca "Já paguei/recebi" no formulário; conferir esse uso antes.
+
 ## 3. Tipografia
 
 - Família: **Inter** (`next/font/google`, pesos 300–900), fallback `-apple-system, BlinkMacSystemFont, sans-serif`. Uma só família.

@@ -6,11 +6,13 @@ import { msgErro } from "@/lib/erros";
 import { getHouseholdContext } from "@/lib/household";
 import {
   categoriaServeTipo,
+  ehCredito,
   interpretarTextoLivre,
   normalizarDescricao,
   sugestoesDeCategoria,
   validarLancamento,
 } from "@/lib/lancamentos";
+import { numeroBR } from "@/lib/form";
 import { hojeSP } from "@/lib/periodo";
 import { createClient } from "@/lib/supabase/server";
 import type { Categoria, FormaPagamento, Lancamento, TipoLancamento } from "@/lib/supabase/types";
@@ -20,7 +22,12 @@ export interface ResultadoLancamentoRapido extends ActionResult {
   descricao?: string;
   valor?: number;
   categoria?: string;
+  // Recusado por ser compra no crédito: o modal oferece o formulário completo (que lança na fatura).
+  detalhar?: boolean;
 }
+
+// Valor do campo "Quanto?": só "45,90", "45.90", "1.234,56" ou "1234"; até 2 casas. Outra forma não é adivinhada.
+const VALOR_DO_CAMPO = /^([1-9]\d{0,2}(\.\d{3})+|\d+)(,\d{1,2})?$|^\d+\.\d{1,2}$/;
 
 // Quick Add em linha única ("Padaria 45,90", "Uber 24,50 pix"; com tipo "Receita": "Salário 5000"): interpreta descrição, valor, categoria e forma
 // de pagamento pelo histórico da família, aplica Smart Defaults (hoje, pago por mim, divisão padrão do casal)
@@ -29,12 +36,16 @@ export async function lancarGastoRapidoTextoLivre(
   entradaBruta: string,
   tipoBruto: TipoLancamento = "Despesa",
   escopoBruto: "casal" | "meu" = "meu",
+  // Valor do campo próprio: quando vem, vale ele e nenhum número da descrição (sem ele, o texto ainda traz o valor).
+  valorBruto?: string,
 ): Promise<ResultadoLancamentoRapido> {
   const tipo: TipoLancamento = tipoBruto === "Receita" ? "Receita" : "Despesa";
   const ctx = await getHouseholdContext();
   if (!ctx) return falha(MSG_SEM_SESSAO);
-  const entrada = entradaBruta.trim();
-  if (!entrada) return falha("Digite a descrição e o valor (ex.: Padaria 45,90).");
+  const entrada = typeof entradaBruta === "string" ? entradaBruta.trim().slice(0, 300) : "";
+  const valorCampo = typeof valorBruto === "string" ? valorBruto.trim() : "";
+  if (valorCampo && !VALOR_DO_CAMPO.test(valorCampo)) return falha("Valor inválido. Use só números, ex.: 45,90.");
+  if (!entrada && !valorCampo) return falha("Digite a descrição e o valor (ex.: Padaria 45,90).");
 
   const supabase = await createClient();
   const [resCategorias, resFormas, resRecentes] = await Promise.all([
@@ -76,7 +87,13 @@ export async function lancarGastoRapidoTextoLivre(
     categorias: catsDoTipo,
     porDescricao: sugestoes.porDescricao,
     tipo,
+    semValor: !!valorCampo,
   });
+  // Crédito escrito na hora ("Jantar cartão de crédito") precisa de cartão e fatura: só o formulário completo faz.
+  const formaDigitada = listaFormas.find((f) => f.id === interpretado.formaPagamentoId);
+  if (tipo === "Despesa" && ehCredito(formaDigitada?.nome)) {
+    return { ...falha("Compra no cartão de crédito vai pela fatura: use Detalhar."), detalhar: true };
+  }
 
   const descricao = interpretado.descricao || (tipo === "Receita" ? "Receita" : "Gasto rápido");
   const descChave = normalizarDescricao(descricao);
@@ -85,7 +102,7 @@ export async function lancarGastoRapidoTextoLivre(
   );
 
   // Se não digitou valor mas o item já existe no histórico (ex.: "Luz"), sugere o último valor pago.
-  const bruto = interpretado.valor ?? ultimoMesmaDesc?.valor ?? null;
+  const bruto = valorCampo ? numeroBR(valorCampo) : (interpretado.valor ?? ultimoMesmaDesc?.valor ?? null);
   if (!bruto || bruto <= 0) {
     return falha("Digite o valor (ex.: 45,90).");
   }
@@ -96,13 +113,16 @@ export async function lancarGastoRapidoTextoLivre(
     sugestoes.frequentes[tipo].find((id) => catsDoTipo.some((c) => c.id === id)) ??
     catsDoTipo[0].id;
 
+  // Sem forma escrita, o padrão nunca é crédito: o rápido grava "Pago" hoje, sem cartão nem fatura.
+  const formasSemCredito = listaFormas.filter((f) => !ehCredito(f.nome));
   const formaPagamentoId =
     interpretado.formaPagamentoId ??
-    (ultimoMesmaDesc && listaFormas.some((f) => f.id === ultimoMesmaDesc.forma_pagamento_id)
+    (ultimoMesmaDesc && formasSemCredito.some((f) => f.id === ultimoMesmaDesc.forma_pagamento_id)
       ? ultimoMesmaDesc.forma_pagamento_id
       : undefined) ??
-    listaFormas.find((f) => normalizarDescricao(f.nome).includes("pix"))?.id ??
-    listaFormas[0].id;
+    formasSemCredito.find((f) => normalizarDescricao(f.nome).includes("pix"))?.id ??
+    formasSemCredito[0]?.id;
+  if (!formaPagamentoId) return falha("Cadastre uma forma de pagamento que não seja cartão de crédito.");
 
   const hoje = hojeSP();
   // Despesa: a pessoa escolhe no modal se é da casa (dividida 50/50, paga por quem lançou) ou só dela (o RLS esconde

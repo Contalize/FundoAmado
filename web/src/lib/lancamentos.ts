@@ -182,6 +182,8 @@ export function interpretarTextoLivre(
     categorias: { id: string; nome: string; nivel1: string }[];
     porDescricao: Record<string, string>;
     tipo: TipoLancamento;
+    // O valor veio de campo próprio: nenhum número do texto é valor ("2 pães" segue "2 pães").
+    semValor?: boolean;
   },
 ): TextoLivreInterpretado {
   // Vários números ("2 pães 12,50"): vale o que tem R$ ou casas decimais/milhar. Sem essa pista e com mais de um
@@ -190,8 +192,9 @@ export function interpretarTextoLivre(
     const n = numeroBR(m[1]);
     return Number.isFinite(n) && n > 0;
   });
-  const escolhido =
-    candidatos.find((m) => /^r\$/i.test(m[0])) ??
+  const escolhido = opcoes.semValor
+    ? undefined
+    : candidatos.find((m) => /^r\$/i.test(m[0])) ??
     candidatos.find((m) => /[.,]\d{1,2}$|\d\.\d{3}/.test(m[1])) ??
     (candidatos.length === 1 ? candidatos[0] : undefined);
 
