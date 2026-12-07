@@ -295,7 +295,7 @@ export function validarLancamento(input: Partial<LancamentoFormInput>): string |
   // Os mesmos limites do banco (migration 0018).
   if (input.descricao.length > 200) return "A descrição pode ter até 200 caracteres.";
   if ((input.obs?.length ?? 0) > 2000) return "A observação pode ter até 2000 caracteres.";
-  if ((input.fornecedor?.length ?? 0) > 200) return "O fornecedor pode ter até 200 caracteres.";
+  if ((input.fornecedor?.length ?? 0) > 200) return "“Onde foi?” pode ter até 200 caracteres.";
   if ((input.conta?.length ?? 0) > 200) return 'O campo "Cartão / banco" pode ter até 200 caracteres.';
   if (!input.categoriaId) return "Selecione uma categoria.";
   if (!input.formaPagamentoId) return "Selecione a forma de pagamento.";

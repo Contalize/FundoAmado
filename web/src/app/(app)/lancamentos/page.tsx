@@ -275,7 +275,7 @@ export default async function LancamentosPage({
               name="q"
               type="search"
               className="form-control"
-              placeholder="Descrição ou fornecedor"
+              placeholder="Descrição ou onde foi"
               defaultValue={q}
               maxLength={80}
               autoComplete="off"

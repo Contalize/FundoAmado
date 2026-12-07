@@ -1,3 +1,5 @@
+import { agruparLugares } from "@/lib/lancamento-rapido";
+
 // Números da aba Análises do Extrato. Mesma regra do Início: o mês de um lançamento é a data dele
 // (competência), e "despesa" é tudo que não é receita.
 
@@ -187,6 +189,33 @@ export function serieDaCategoria(
     n,
   );
   return { serie, media: serie.reduce((s, m) => s + m.despesa, 0) / n };
+}
+
+// "Por onde": o gasto de UMA categoria no mês, por local (lancamentos.fornecedor), com grafias iguais juntas
+// ("iFood", "ifood "). Os 5 maiores aparecem; o resto vira "e mais N"; o que não tem local fica em semLocal. Tudo em
+// centavos inteiros: as linhas somam exatamente o total da categoria no mês.
+export function porOnde(
+  lancamentos: { data: string; valor: number; tipo: string; categoria_id: string; fornecedor?: string | null }[],
+  categoriaId: string,
+  mes: number,
+  ano: number,
+  max = 5,
+) {
+  const doMes = `${ano}-${String(mes).padStart(2, "0")}`;
+  const linhas = lancamentos.filter((l) => l.categoria_id === categoriaId && l.tipo !== "Receita" && l.data.startsWith(doMes));
+  const centavos = (v: number) => Math.round(v * 100);
+  const total = linhas.reduce((s, l) => s + centavos(l.valor), 0);
+  const grupos = agruparLugares(linhas, (l) => l.fornecedor, (l) => centavos(l.valor)).sort(
+    (a, b) => b.total - a.total || a.nome.localeCompare(b.nome),
+  );
+  const comLocal = grupos.reduce((s, g) => s + g.total, 0);
+  const resto = grupos.slice(max);
+  return {
+    lugares: grupos.slice(0, max).map((g) => ({ nome: g.nome, valor: g.total / 100 })),
+    outros: resto.length > 0 ? { n: resto.length, valor: resto.reduce((s, g) => s + g.total, 0) / 100 } : null,
+    semLocal: (total - comLocal) / 100,
+    total: total / 100,
+  };
 }
 
 // `ateDia`: quando o mês ainda está em andamento, comparar 9 dias com um mês inteiro enganaria ("92% a

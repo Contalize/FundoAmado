@@ -3,9 +3,52 @@ import {
   contaSugerida,
   contasDoHistorico,
   contasQueServem,
+  lugaresDoHistorico,
+  lugaresParaEscolher,
+  perguntaDoLugar,
   previaDoParcelamento,
   regraDaForma,
 } from "./lancamento-rapido";
+
+describe("Onde foi? (local do gasto, gravado em fornecedor)", () => {
+  it("Delivery e transporte por aplicativo perguntam o app; o resto, onde foi", () => {
+    expect(perguntaDoLugar("Alimentação - Delivery")).toBe("Qual app?");
+    expect(perguntaDoLugar("Transporte - Aplicativo")).toBe("Qual app?");
+    expect(perguntaDoLugar("Alimentação - Supermercado")).toBe("Onde foi?");
+    expect(perguntaDoLugar("Transporte - Combustível")).toBe("Onde foi?");
+    expect(perguntaDoLugar(undefined)).toBe("Onde foi?");
+  });
+
+  it("histórico: por categoria, do mais usado ao menos; grafias iguais juntas, com a mais usada", () => {
+    const h = [
+      { categoria_id: "c1", fornecedor: "iFood" },
+      { categoria_id: "c1", fornecedor: "Rappi" },
+      { categoria_id: "c1", fornecedor: "ifood " },
+      { categoria_id: "c1", fornecedor: "iFood" },
+      { categoria_id: "c1", fornecedor: null },
+      { categoria_id: "c1", fornecedor: "  " },
+      { categoria_id: "c2", fornecedor: "Posto Shell" },
+    ];
+    expect(lugaresDoHistorico(h)).toEqual({ c1: ["iFood", "Rappi"], c2: ["Posto Shell"] });
+  });
+
+  it("chips: os do histórico primeiro, depois os apps conhecidos que faltam, sem repetir grafia", () => {
+    expect(lugaresParaEscolher("Alimentação - Delivery", ["Rappi", "Marmita da Ana"])).toEqual([
+      "Rappi",
+      "Marmita da Ana",
+      "iFood",
+      "99Food",
+      "UaiRango",
+      "aiqfome",
+      "Zé Delivery",
+    ]);
+    expect(lugaresParaEscolher("Transporte - Aplicativo", ["uber"])).toEqual(["uber", "99", "inDrive"]);
+    // Sem lista conhecida: só o histórico, no máximo 8.
+    expect(lugaresParaEscolher("Alimentação - Supermercado", [])).toEqual([]);
+    const muitos = Array.from({ length: 12 }, (_, i) => `Mercado ${i + 1}`);
+    expect(lugaresParaEscolher("Alimentação - Supermercado", muitos)).toHaveLength(8);
+  });
+});
 
 describe("regraDaForma", () => {
   it("crédito em gasto sai do cartão e parcela; o resto sai de uma conta", () => {

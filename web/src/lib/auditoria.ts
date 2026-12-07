@@ -121,12 +121,13 @@ function valorLegivel(v: unknown): string | null {
 }
 
 // "valor: 100 → 120", "conta" (quando o valor é só uma referência). Só para alterações.
-export function camposAlterados(e: Pick<Auditoria, "acao" | "antes" | "depois">): string[] {
+export function camposAlterados(e: Pick<Auditoria, "acao" | "antes" | "depois"> & { tabela?: string }): string[] {
   if (e.acao !== "UPDATE" || !e.depois) return [];
   const vistos = new Set<string>();
   const linhas: string[] = [];
   for (const chave of Object.keys(e.depois)) {
-    const rotulo = CAMPO[chave] ?? chave;
+    // O local do lançamento é "onde foi" na tela; na cotação de projeto, fornecedor é mesmo o fornecedor.
+    const rotulo = (chave === "fornecedor" && e.tabela === "lancamentos" ? "onde foi" : CAMPO[chave]) ?? chave;
     if (vistos.has(rotulo)) continue; // resp_type e resp_member_id viram uma linha só
     vistos.add(rotulo);
     if (SEM_VALOR.has(chave)) {

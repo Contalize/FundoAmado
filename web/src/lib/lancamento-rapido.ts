@@ -89,3 +89,71 @@ export function previaDoParcelamento(p: {
   const vencimentos = vencimentosDasParcelas(p.primeiraFatura, p.parcelas, p.diaVencimento);
   return valores.map((valor, i) => ({ valor, vencimento: vencimentos[i] }));
 }
+
+// ── "Onde foi?": o local do gasto (iFood, Posto Shell), gravado em lancamentos.fornecedor ─────────────────────────
+// Apps conhecidos de cada subcategoria: só o nome, em texto (sem logo nem nada de fora). Aparecem depois do histórico.
+const APPS_DELIVERY = ["iFood", "99Food", "Rappi", "UaiRango", "aiqfome", "Zé Delivery"];
+const APPS_TRANSPORTE = ["Uber", "99", "inDrive"];
+const MAX_LUGARES = 8;
+
+function appsConhecidos(categoriaNome: string | undefined): string[] {
+  const n = normalizarDescricao(categoriaNome ?? "");
+  if (n.includes("delivery")) return APPS_DELIVERY;
+  if (n.includes("transporte") && n.includes("aplicativo")) return APPS_TRANSPORTE;
+  return [];
+}
+
+// Delivery e transporte por aplicativo perguntam "Qual app?"; o resto, "Onde foi?".
+export function perguntaDoLugar(categoriaNome: string | undefined): "Qual app?" | "Onde foi?" {
+  return appsConhecidos(categoriaNome).length > 0 ? "Qual app?" : "Onde foi?";
+}
+
+// Do mais usado ao menos, juntando grafias iguais ("iFood", "ifood "), exibidas na mais usada. Vazios ficam de fora.
+export function agruparLugares<T>(itens: T[], nomeDe: (i: T) => string | null | undefined, peso: (i: T) => number = () => 1) {
+  const grupos = new Map<string, { total: number; grafias: Map<string, number> }>();
+  for (const item of itens) {
+    const nome = nomeDe(item)?.trim();
+    if (!nome) continue;
+    const chave = normalizarDescricao(nome);
+    const g = grupos.get(chave) ?? { total: 0, grafias: new Map<string, number>() };
+    g.total += peso(item);
+    g.grafias.set(nome, (g.grafias.get(nome) ?? 0) + 1);
+    grupos.set(chave, g);
+  }
+  return [...grupos.values()].map((g) => ({
+    // A grafia mais usada; no empate, a primeira vista.
+    nome: [...g.grafias].reduce((a, b) => (b[1] > a[1] ? b : a))[0],
+    total: g.total,
+  }));
+}
+
+// Locais já usados em cada categoria, do mais usado ao menos (histórico mais novo primeiro, lido sob a RLS).
+export function lugaresDoHistorico(
+  historico: { categoria_id: string; fornecedor?: string | null }[],
+): Record<string, string[]> {
+  const porCategoria = new Map<string, typeof historico>();
+  for (const l of historico) {
+    if (!l.fornecedor?.trim()) continue;
+    porCategoria.set(l.categoria_id, [...(porCategoria.get(l.categoria_id) ?? []), l]);
+  }
+  const saida: Record<string, string[]> = {};
+  for (const [categoria, linhas] of porCategoria) {
+    saida[categoria] = agruparLugares(linhas, (l) => l.fornecedor)
+      .sort((a, b) => b.total - a.total)
+      .map((g) => g.nome);
+  }
+  return saida;
+}
+
+// Chips do "Onde foi?": os do histórico primeiro, depois os apps conhecidos que ainda não estão lá; no máximo 8.
+export function lugaresParaEscolher(categoriaNome: string | undefined, doHistorico: string[]): string[] {
+  const vistos = new Set<string>();
+  const saida: string[] = [];
+  for (const nome of [...doHistorico, ...appsConhecidos(categoriaNome)]) {
+    const chave = normalizarDescricao(nome);
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    saida.push(nome);
+  }
+  return saida.slice(0, MAX_LUGARES);
+}

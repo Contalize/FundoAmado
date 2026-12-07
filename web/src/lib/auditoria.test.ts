@@ -23,6 +23,12 @@ describe("camposAlterados", () => {
     ).toEqual(["valor: 100 → 120", "situação: A Pagar → Pago"]);
   });
 
+  it("o local do lançamento aparece como “onde foi”; na cotação de projeto segue “fornecedor”", () => {
+    const mudanca = { acao: "UPDATE" as const, antes: { fornecedor: "iFood" }, depois: { fornecedor: "Rappi" } };
+    expect(camposAlterados({ ...mudanca, tabela: "lancamentos" })).toEqual(["onde foi: iFood → Rappi"]);
+    expect(camposAlterados({ ...mudanca, tabela: "projeto_fornecedores" })).toEqual(["fornecedor: iFood → Rappi"]);
+  });
+
   it("referência (uuid) vira só o nome do campo, sem mostrar o id", () => {
     const antigo = "11111111-1111-4111-8111-111111111111";
     const novo = "22222222-2222-4222-8222-222222222222";

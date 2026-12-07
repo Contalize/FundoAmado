@@ -13,7 +13,14 @@ import { contaServeResp } from "@/lib/contas";
 import { vencimentoDoFixo } from "@/lib/fixos";
 import { moedaParaNumero } from "@/lib/form";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
-import { contaSugerida, contasQueServem, previaDoParcelamento, regraDaForma } from "@/lib/lancamento-rapido";
+import {
+  contaSugerida,
+  contasQueServem,
+  lugaresParaEscolher,
+  perguntaDoLugar,
+  previaDoParcelamento,
+  regraDaForma,
+} from "@/lib/lancamento-rapido";
 import { categoriaServeTipo, categoriaSugerida, ehCredito, interpretarTextoLivre, statusDaFixa } from "@/lib/lancamentos";
 import { hojeSP } from "@/lib/periodo";
 import type { TipoLancamento } from "@/lib/supabase/types";
@@ -100,6 +107,12 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
   const [descricao, setDescricao] = useState("");
   const [categoriaEscolhida, setCategoriaEscolhida] = useState("");
   const [categoriaTocada, setCategoriaTocada] = useState(false);
+  // "Onde foi?": o local vale para a categoria em que foi escolhido (trocar a categoria o descarta).
+  const [lugar, setLugar] = useState("");
+  const [lugarCategoria, setLugarCategoria] = useState("");
+  const [lugarLivre, setLugarLivre] = useState(false);
+  // Descrição preenchida pelo toque num local: trocar de local a troca junto; editada à mão, fica.
+  const [descricaoAuto, setDescricaoAuto] = useState<string | null>(null);
   const [formaEscolhida, setFormaEscolhida] = useState<string | null>(null);
   const [contaEscolhida, setContaEscolhida] = useState("");
   const [cartaoEscolhido, setCartaoEscolhido] = useState("");
@@ -122,6 +135,15 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
   const sugerida = !categoriaTocada && dados ? categoriaSugerida(dados.porDescricao, descricao.trim()) : null;
   const categoriaId = [sugerida, categoriaEscolhida].find((id) => id && categoriasDoTipo.some((c) => c.id === id)) ?? "";
   const categoria = categoriasDoTipo.find((c) => c.id === categoriaId);
+  // Receita não tem "Onde foi?" (a origem já é o "De onde veio?").
+  const lugarDaCategoria = !receita && !!categoriaId && lugarCategoria === categoriaId;
+  const lugarAtivo = lugarDaCategoria ? lugar.trim() : "";
+  const livreAtivo = lugarDaCategoria && lugarLivre;
+  const perguntaLugar = perguntaDoLugar(categoria?.nome);
+  const lugaresOferecidos =
+    !receita && categoria && dados
+      ? lugaresParaEscolher(categoria.nome, dados.lugaresPorCategoria[categoria.id] ?? [])
+      : [];
 
   // Receita não cai em Crédito. Sem escolha: a da última compra, senão Pix, senão a primeira.
   const formasDoTipo = (dados?.formas ?? []).filter((f) => !receita || !ehCredito(f.nome));
@@ -174,6 +196,7 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
   if (valorNum > 0) params.set("valor", valorNum.toFixed(2));
   if (descricao.trim()) params.set("descricao", descricao.trim());
   if (categoriaId) params.set("categoria", categoriaId);
+  if (lugarAtivo) params.set("onde", lugarAtivo);
   const hrefDetalhar = `/lancamentos/novo?${params}`;
 
   function escolherCategoria(id: string) {
@@ -184,10 +207,28 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
     if (!categorias.some((c) => c.id === id)) onRecarregar();
   }
 
+  // Toque num local (ou o texto do "Outro…"): fixa a categoria em que foi escolhido e, se a descrição está vazia ou
+  // veio de outro toque, ela acompanha ("iFood" → "Rappi"). Tocar de novo no mesmo local desmarca.
+  function escolherLugar(nome: string, livre = false) {
+    const desmarcar = !livre && nome === lugarAtivo;
+    const novo = desmarcar ? "" : nome;
+    setLugar(novo);
+    setLugarCategoria(categoriaId);
+    setLugarLivre(livre);
+    setCategoriaEscolhida(categoriaId);
+    setCategoriaTocada(true);
+    setErro(null);
+    if (!descricao.trim() || descricao === descricaoAuto) {
+      setDescricao(novo);
+      setDescricaoAuto(novo);
+    }
+  }
+
   // "Uber 24,50 pix" (digitado ou falado): o valor, a forma e a categoria saem do texto e aparecem nos campos antes de
   // lançar. Com o valor já no campo, nenhum número do texto é valor ("2 pães" segue "2 pães").
   function aplicarTexto(texto: string) {
-    if (!dados || !texto.trim()) return;
+    // Descrição que veio do toque num local ("99") não é texto a interpretar (viraria o valor).
+    if (!dados || !texto.trim() || texto === descricaoAuto) return;
     const temValor = valorNum > 0;
     const lido = interpretarTextoLivre(texto, {
       formas: formasDoTipo,
@@ -243,6 +284,7 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
     fd.set("categoriaId", categoria.id);
     fd.set("formaPagamentoId", formaId);
     fd.set("respType", respType);
+    if (lugarAtivo) fd.set("fornecedor", lugarAtivo);
     if (contaId && regra.origem === "conta") fd.set("contaId", contaId);
     if (cartaoId) fd.set("cartaoId", cartaoId);
     if (regra.podeParcelar) fd.set("parcelas", String(parcelasAtivas));
@@ -375,6 +417,42 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
               </p>
             )}
           </div>
+
+          {categoria && !receita && (
+            <div>
+              <span className="form-label">
+                {perguntaLugar} <span>(opcional)</span>
+              </span>
+              <Chips
+                rotulo={perguntaLugar}
+                opcoes={lugaresOferecidos.map((nome) => ({ id: nome, nome }))}
+                valor={livreAtivo ? "" : lugarAtivo}
+                onChange={(nome) => escolherLugar(nome)}
+              >
+                <button
+                  type="button"
+                  className="chip"
+                  aria-pressed={livreAtivo}
+                  onClick={() => escolherLugar(lugaresOferecidos.includes(lugarAtivo) ? "" : lugarAtivo, true)}
+                >
+                  Outro…
+                </button>
+              </Chips>
+              {livreAtivo && (
+                <input
+                  className="form-control"
+                  style={{ marginTop: 6 }}
+                  aria-label={perguntaLugar === "Qual app?" ? "Nome do app" : "Nome do local"}
+                  placeholder={perguntaLugar === "Qual app?" ? "Ex.: James Delivery" : "Ex.: Padaria do Zé"}
+                  value={lugar}
+                  onChange={(e) => escolherLugar(e.target.value, true)}
+                  maxLength={200}
+                  autoComplete="off"
+                  autoFocus
+                />
+              )}
+            </div>
+          )}
 
           <div>
             <span className="form-label">{receita ? "Como recebeu" : "Como pagou"}</span>

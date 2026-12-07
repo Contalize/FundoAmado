@@ -184,7 +184,7 @@ describe("validarLancamento", () => {
     expect(validarLancamento({ ...base, descricao: "x".repeat(200) })).toBeNull();
     expect(validarLancamento({ ...base, descricao: "x".repeat(201) })).toBe("A descrição pode ter até 200 caracteres.");
     expect(validarLancamento({ ...base, obs: "x".repeat(2001) })).toBe("A observação pode ter até 2000 caracteres.");
-    expect(validarLancamento({ ...base, fornecedor: "x".repeat(201) })).toBe("O fornecedor pode ter até 200 caracteres.");
+    expect(validarLancamento({ ...base, fornecedor: "x".repeat(201) })).toBe("“Onde foi?” pode ter até 200 caracteres.");
     expect(validarLancamento({ ...base, conta: "x".repeat(201) })).toMatch(/até 200 caracteres/);
   });
 

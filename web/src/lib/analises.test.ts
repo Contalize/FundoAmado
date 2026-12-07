@@ -4,6 +4,7 @@ import {
   filtrarPorVisao,
   historicoTresBaldesAnual,
   mesesDaSerie,
+  porOnde,
   resumirJornadaMes,
   serieDaCategoria,
   serieMensal,
@@ -285,5 +286,62 @@ describe("historicoTresBaldesAnual", () => {
     expect(res.totalDespesasAno).toBe(5500);
     expect(res.totalPoupadoAno).toBe(0);
     expect(res.mediaTaxaPoupanca).toBe(0);
+  });
+});
+
+describe("porOnde (gasto de uma categoria no mês, por local)", () => {
+  const D = "cat-delivery";
+  const l = (valor: number, fornecedor: string | null, extra: Record<string, unknown> = {}) => ({
+    data: "2026-12-05",
+    valor,
+    tipo: "Despesa",
+    categoria_id: D,
+    fornecedor,
+    ...extra,
+  });
+
+  it("agrupa grafias iguais, ordena pelo valor e põe o que não tem local numa linha própria", () => {
+    const r = porOnde(
+      [
+        l(30.1, "iFood"),
+        l(20.2, "ifood "),
+        l(45, "Rappi"),
+        l(12.35, null),
+        l(7.65, "  "),
+        l(99, "iFood", { categoria_id: "outra" }),
+        l(99, "iFood", { data: "2026-11-30" }),
+        l(99, "iFood", { tipo: "Receita" }),
+      ],
+      D,
+      12,
+      2026,
+    );
+    expect(r.lugares).toEqual([
+      { nome: "iFood", valor: 50.3 },
+      { nome: "Rappi", valor: 45 },
+    ]);
+    expect(r.outros).toBeNull();
+    expect(r.semLocal).toBe(20);
+    expect(r.total).toBe(115.3);
+  });
+
+  it("as linhas somam o total da categoria em centavos, mesmo com valores quebrados e mais de 5 lugares", () => {
+    const linhas = [
+      ...Array.from({ length: 7 }, (_, i) => l(0.1 + i * 0.01, `Lugar ${i + 1}`)),
+      l(0.07, null),
+      l(1 / 3, "Lugar 1"),
+    ];
+    const r = porOnde(linhas, D, 12, 2026);
+    expect(r.lugares).toHaveLength(5);
+    expect(r.outros?.n).toBe(2);
+    const centavos = (v: number) => Math.round(v * 100);
+    const soma = r.lugares.reduce((s, x) => s + centavos(x.valor), 0) + centavos(r.outros!.valor) + centavos(r.semLocal);
+    expect(soma).toBe(centavos(r.total));
+    expect(centavos(r.total)).toBe(linhas.reduce((s, x) => s + centavos(x.valor), 0));
+  });
+
+  it("categoria sem nenhum local informado: tudo em semLocal, nenhum lugar", () => {
+    const r = porOnde([l(10, null), l(5, "")], D, 12, 2026);
+    expect(r).toEqual({ lugares: [], outros: null, semLocal: 15, total: 15 });
   });
 });

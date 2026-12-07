@@ -3,7 +3,7 @@
 import { falha, OK, type ActionResult, MSG_SEM_SESSAO } from "@/lib/actions";
 import { ausenteNoBanco } from "@/lib/consulta";
 import { getHouseholdContext } from "@/lib/household";
-import { contasDoHistorico } from "@/lib/lancamento-rapido";
+import { contasDoHistorico, lugaresDoHistorico } from "@/lib/lancamento-rapido";
 import { sugestoesDeCategoria, type SugestoesCategoria } from "@/lib/lancamentos";
 import { createClient } from "@/lib/supabase/server";
 import type { Categoria, FormaPagamento, Lancamento, TipoConta } from "@/lib/supabase/types";
@@ -18,6 +18,8 @@ export interface DadosParaLancar extends SugestoesCategoria {
   // Conta usada por último com cada forma ("Pix → Nubank") e o último cartão: o modal já vem com eles marcados.
   contaPorForma: Record<string, string>;
   cartaoRecente: string | null;
+  // "Onde foi?": os locais já usados em cada categoria, do mais usado ao menos (só das linhas que a RLS deixa ver).
+  lugaresPorCategoria: Record<string, string[]>;
 }
 
 // O que o modal do "+" precisa para lançar como o formulário completo: categorias (com subcategoria), formas de
@@ -57,11 +59,13 @@ export async function dadosParaLancar(): Promise<ActionResult & { dados?: DadosP
       .returns<CartaoOpcao[]>(),
     supabase
       .from("lancamentos")
-      .select("descricao, categoria_id, tipo, forma_pagamento_id, conta_id, cartao_id")
+      .select("descricao, categoria_id, tipo, forma_pagamento_id, conta_id, cartao_id, fornecedor")
       .eq("household_id", ctx.householdId)
       .order("created_at", { ascending: false })
       .limit(300)
-      .returns<Pick<Lancamento, "descricao" | "categoria_id" | "tipo" | "forma_pagamento_id" | "conta_id" | "cartao_id">[]>(),
+      .returns<
+        Pick<Lancamento, "descricao" | "categoria_id" | "tipo" | "forma_pagamento_id" | "conta_id" | "cartao_id" | "fornecedor">[]
+      >(),
   ]);
   // Falha de leitura não vira lista vazia: o modal mostraria "sem categorias" e a pessoa cadastraria de novo.
   // Contas e cartões ausentes (banco antes da 0008/0028) seguem vazios, como no formulário completo.
@@ -81,6 +85,7 @@ export async function dadosParaLancar(): Promise<ActionResult & { dados?: DadosP
       ...sugestoesDeCategoria(resRecentes.data ?? []),
       contaPorForma: usos.porForma,
       cartaoRecente: usos.cartao,
+      lugaresPorCategoria: lugaresDoHistorico(resRecentes.data ?? []),
     },
   };
 }

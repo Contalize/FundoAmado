@@ -24,10 +24,11 @@ export default async function NovoLancamentoPage({
     categoria?: string;
     descricao?: string;
     escopo?: string;
+    onde?: string;
   }>;
 }) {
   const ctx = await exigirHousehold();
-  const { copiar, compra, valor, tipo, item, status, categoria, descricao, escopo } = await searchParams;
+  const { copiar, compra, valor, tipo, item, status, categoria, descricao, escopo, onde } = await searchParams;
   // "Lance a renda" (Início): ?tipo=Receita abre já em Receita. Só os dois tipos valem; qualquer outro se ignora.
   const tipoInicial = tipo === "Receita" || tipo === "Despesa" ? tipo : undefined;
   // "Lançar conta a pagar" (A pagar e receber): ?status=A%20Pagar abre em "Agendar" ("Vou receber" na receita).
@@ -149,6 +150,8 @@ export default async function NovoLancamentoPage({
               ? categorias.find((c) => c.id === categoria && categoriaServeTipo(c.nivel1, tipoInicial ?? "Despesa"))?.id
               : undefined,
             escopo: escopo === "casal" ? ("casal" as const) : ("member" as const),
+            // "Onde foi?" escolhido no modal; a action confere o limite de novo.
+            fornecedor: typeof onde === "string" ? onde.trim().slice(0, 200) : undefined,
           }
         : categoriaPedida
           ? { descricao: typeof descricao === "string" ? descricao.slice(0, 60) : "", categoriaId: categoriaPedida }

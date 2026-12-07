@@ -44,8 +44,8 @@ beforeEach(() => {
     cartoes: { data: [], error: null },
     lancamentos: {
       data: [
-        { descricao: "Padaria", categoria_id: "c1", tipo: "Despesa", forma_pagamento_id: "f1", conta_id: "k1", cartao_id: null },
-        { descricao: "Padaria", categoria_id: "c1", tipo: "Despesa", forma_pagamento_id: "f2", conta_id: null, cartao_id: "v1" },
+        { descricao: "Padaria", categoria_id: "c1", tipo: "Despesa", forma_pagamento_id: "f1", conta_id: "k1", cartao_id: null, fornecedor: "Pão Quente" },
+        { descricao: "Padaria", categoria_id: "c1", tipo: "Despesa", forma_pagamento_id: "f2", conta_id: null, cartao_id: "v1", fornecedor: null },
       ],
       error: null,
     },
@@ -73,6 +73,8 @@ describe("dadosParaLancar (modal do +)", () => {
       // "Pix → Nubank" e o último cartão: a conta já vem marcada no modal.
       contaPorForma: { f1: "k1" },
       cartaoRecente: "v1",
+      // "Onde foi?": os locais já usados em cada categoria (só das linhas que a pessoa pode ver).
+      lugaresPorCategoria: { c1: ["Pão Quente"] },
     });
     for (const tabela of ["categorias", "formas_pagamento", "contas", "cartoes", "lancamentos"]) {
       expect(estado.filtros).toContainEqual([tabela, "household_id", "h1"]);

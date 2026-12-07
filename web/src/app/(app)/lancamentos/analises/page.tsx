@@ -9,6 +9,7 @@ import {
   filtrarPorVisao,
   historicoTresBaldesAnual,
   mesesDaSerie,
+  porOnde,
   resumirJornadaMes,
   serieDaCategoria,
   type VisaoAnalise,
@@ -35,6 +36,7 @@ interface Linha {
   split_pct?: number | null;
   recorrente_id?: string | null;
   projeto_id?: string | null;
+  fornecedor?: string | null;
 }
 
 export const metadata: Metadata = { title: "Análises" };
@@ -66,7 +68,9 @@ export default async function AnalisesPage({
     todasAsLinhas<Linha>((de, ate) =>
       supabase
         .from("lancamentos")
-        .select("data, valor, tipo, categoria_id, descricao, resp_type, resp_member_id, split_pct, recorrente_id, projeto_id")
+        .select(
+          "data, valor, tipo, categoria_id, descricao, resp_type, resp_member_id, split_pct, recorrente_id, projeto_id, fornecedor",
+        )
         .eq("household_id", ctx.householdId)
         .gte("data", inicio)
         .lt("data", fimExclusivo)
@@ -118,6 +122,8 @@ export default async function AnalisesPage({
   const categoriaId = ehUuid(sp.categoria) && nomeCategoria.has(sp.categoria) ? sp.categoria : null;
   const daCategoria = categoriaId ? serieDaCategoria(linhas, categoriaId, mes, ano) : null;
   const noMesCategoria = daCategoria ? daCategoria.serie[daCategoria.serie.length - 1].despesa : 0;
+  // "Por onde": o mês da categoria por local (iFood, Rappi), das mesmas linhas e na mesma visão; soma o total exato.
+  const ondeCategoria = categoriaId ? porOnde(linhas, categoriaId, mes, ano) : null;
   // Mês em andamento contra a média de meses inteiros enganaria ("90% abaixo"): aí só os dois valores.
   const pctDaMedia =
     daCategoria && daCategoria.media > 0 && ateDia === undefined
@@ -184,6 +190,43 @@ export default async function AnalisesPage({
                     : `, ${Math.abs(pctDaMedia)}% ${pctDaMedia > 0 ? "acima" : "abaixo"} da média.`}
               </div>
             </>
+          )}
+          {ondeCategoria && ondeCategoria.total > 0 && (
+            <div style={{ marginTop: 14 }}>
+              <div className="card-title" style={{ fontSize: 15 }}>
+                Por onde em {nomeMes}
+              </div>
+              {ondeCategoria.lugares.length === 0 ? (
+                <p className="list-meta">
+                  Nenhum local informado ({fmtBRL(ondeCategoria.semLocal)}). Ao lançar, toque em “Onde foi?”.
+                </p>
+              ) : (
+                <>
+                  {[
+                    ...ondeCategoria.lugares,
+                    ...(ondeCategoria.outros
+                      ? [{ nome: `e mais ${ondeCategoria.outros.n} ${ondeCategoria.outros.n === 1 ? "local" : "locais"}`, valor: ondeCategoria.outros.valor }]
+                      : []),
+                    ...(ondeCategoria.semLocal > 0 ? [{ nome: "Sem local informado", valor: ondeCategoria.semLocal }] : []),
+                  ].map((l) => {
+                    const pct = (l.valor / ondeCategoria.total) * 100;
+                    return (
+                      <div key={l.nome} className="bar-row">
+                        <div className="bar-head">
+                          <span className="bar-head-nome">{l.nome}</span>
+                          <span className="bar-head-valor">
+                            {fmtBRL(l.valor)} <span>· {Math.round(pct)}%</span>
+                          </span>
+                        </div>
+                        <div className="budget-bar">
+                          <div className="budget-fill casal" style={{ width: `${pct.toFixed(0)}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </>
+              )}
+            </div>
           )}
           <Link href={semFiltro} className="card-link">
             Ver todas as categorias

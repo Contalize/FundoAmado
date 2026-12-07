@@ -463,6 +463,20 @@ describe("criarLancamentoRapido (modal do +)", () => {
     });
   });
 
+  it("“Onde foi?”: o local escolhido vai para fornecedor (sem espaços nas pontas); acima de 200 letras, recusa", async () => {
+    await criarLancamentoRapido(form({ fornecedor: "  iFood " }));
+    expect(gravado()).toMatchObject({ fornecedor: "iFood" });
+    estado.gravados.length = 0;
+    const r = await criarLancamentoRapido(form({ fornecedor: "x".repeat(201) }));
+    expect(r.error).toBe("“Onde foi?” pode ter até 200 caracteres.");
+    expect(estado.gravados).toEqual([]);
+  });
+
+  it("sem local: fornecedor nulo", async () => {
+    await criarLancamentoRapido(form());
+    expect(gravado()).toMatchObject({ fornecedor: null });
+  });
+
   it("forma de outra família ou inexistente: erro, nada gravado", async () => {
     estado.leituras.formas_pagamento = null;
     expect((await criarLancamentoRapido(form())).error).toBe("Forma de pagamento inválida.");

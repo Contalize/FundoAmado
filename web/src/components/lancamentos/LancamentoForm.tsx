@@ -54,7 +54,7 @@ interface Props {
   action: (state: ActionResult, formData: FormData) => Promise<ActionResult>;
   lancamento?: Lancamento;
   modelo?: Lancamento;
-  inicial?: { descricao: string; categoriaId?: string; valor?: string; escopo?: ResponsavelTipo };
+  inicial?: { descricao: string; categoriaId?: string; valor?: string; escopo?: ResponsavelTipo; fornecedor?: string };
   tipoInicial?: TipoLancamento;
   statusInicial?: StatusPagamento;
   submitLabel: string;
@@ -180,7 +180,8 @@ export function LancamentoForm({
   const [semCartao, setSemCartao] = useState(false);
   const [faturaEscolhida, setFaturaEscolhida] = useState("");
   const [categoriaTocada, setCategoriaTocada] = useState(!!base || !!inicial?.categoriaId);
-  const [detalhesAbertos, setDetalhesAbertos] = useState(!!lancamento);
+  // Abre já aberto na edição e quando o "Detalhar" do + trouxe o local (para a pessoa ver o que vai salvar).
+  const [detalhesAbertos, setDetalhesAbertos] = useState(!!lancamento || !!inicial?.fornecedor);
   const [quemComoAberto, setQuemComoAberto] = useState(!!base);
 
   const formaSelecionada = formasPagamento.find((f) => f.id === formaPagamentoId);
@@ -757,7 +758,7 @@ export function LancamentoForm({
           aria-controls="lancamento-detalhes"
           onClick={() => setDetalhesAbertos((aberto) => !aberto)}
         >
-          <span className="detalhes-titulo">Mais opções (projeto, {tipo === "Receita" ? "origem" : "fornecedor"}, observação)</span>
+          <span className="detalhes-titulo">Mais opções (projeto, {tipo === "Receita" ? "origem" : "onde foi"}, observação)</span>
           {detalhesAbertos ? <ChevronUp size={18} aria-hidden /> : <ChevronDown size={18} aria-hidden />}
         </button>
 
@@ -785,14 +786,16 @@ export function LancamentoForm({
 
           <div className="form-group">
             <label className="form-label" htmlFor="fornecedor">
-              {tipo === "Receita" ? "Origem" : "Fornecedor"} <span>(opcional)</span>
+              {tipo === "Receita" ? "Origem" : "Onde foi?"} <span>(opcional)</span>
             </label>
             <input
               id="fornecedor"
               name="fornecedor"
               type="text"
               className="form-control"
-              defaultValue={base?.fornecedor ?? ""}
+              defaultValue={base?.fornecedor ?? inicial?.fornecedor ?? ""}
+              placeholder={tipo === "Receita" ? undefined : "Ex.: iFood, Posto Shell, Padaria do Zé"}
+              maxLength={200}
               list="sugestoes-fornecedor"
               autoComplete="off"
             />
