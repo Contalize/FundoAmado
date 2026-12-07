@@ -86,4 +86,61 @@ describe("lancarGastoRapidoTextoLivre", () => {
     await lancarGastoRapidoTextoLivre("Luz");
     expect(estado.inserts[0]).toMatchObject({ valor: 120.3 });
   });
+
+  it("valor do campo próprio vale, mesmo com outro R$ na descrição (o botão mostra o que se grava)", async () => {
+    const r = await lancarGastoRapidoTextoLivre("Presente R$ 50 pra mãe", "Despesa", "meu", "30");
+    expect(r).toMatchObject({ error: null, valor: 30 });
+    expect(estado.inserts[0]).toMatchObject({ valor: 30 });
+    // Número da descrição não é comido quando o valor vem do campo: "2 pães" segue "2 pães".
+    await lancarGastoRapidoTextoLivre("2 pães", "Despesa", "meu", "10,50");
+    expect(estado.inserts[1]).toMatchObject({ valor: 10.5, descricao: "2 pães" });
+  });
+
+  it("valor malformado no campo é recusado, não vira outro número", async () => {
+    for (const v of ["1,2,3", "0,001", "abc", "-5", "1.2.3,4", "012.345"]) {
+      expect((await lancarGastoRapidoTextoLivre("Uber 24", "Despesa", "meu", v)).error).toBe(
+        "Valor inválido. Use só números, ex.: 45,90.",
+      );
+    }
+    expect(estado.inserts).toEqual([]);
+    await lancarGastoRapidoTextoLivre("Aluguel", "Despesa", "meu", "1.234,56");
+    expect(estado.inserts[0]).toMatchObject({ valor: 1234.56 });
+  });
+
+  it("compra no crédito escrita na hora é recusada e aponta para o Detalhar (sem fatura no rápido)", async () => {
+    estado.leituras.formas_pagamento = {
+      data: [
+        { id: "f1", household_id: "h1", nome: "Pix" },
+        { id: "f2", household_id: "h1", nome: "Cartão de crédito" },
+      ],
+      error: null,
+    };
+    const r = await lancarGastoRapidoTextoLivre("Jantar cartão de crédito", "Despesa", "meu", "80");
+    expect(r.error).toBe("Compra no cartão de crédito vai pela fatura: use Detalhar.");
+    expect(r).toMatchObject({ detalhar: true });
+    expect(estado.inserts).toEqual([]);
+  });
+
+  it("crédito só no histórico não trava: cai numa forma que não é de cartão", async () => {
+    estado.leituras.formas_pagamento = {
+      data: [
+        { id: "f2", household_id: "h1", nome: "Cartão de crédito" },
+        { id: "f3", household_id: "h1", nome: "Dinheiro" },
+      ],
+      error: null,
+    };
+    estado.leituras.lancamentos = {
+      data: [{ descricao: "Jantar", categoria_id: "c1", forma_pagamento_id: "f2", tipo: "Despesa", valor: 80 }],
+      error: null,
+    };
+    const r = await lancarGastoRapidoTextoLivre("Jantar", "Despesa", "meu", "80");
+    expect(r.error).toBeNull();
+    expect(estado.inserts[0]).toMatchObject({ forma_pagamento_id: "f3" });
+  });
+
+  it("entrada que não é texto volta com erro em vez de estourar", async () => {
+    const r = await lancarGastoRapidoTextoLivre(42 as unknown as string);
+    expect(r.error).toBe("Digite a descrição e o valor (ex.: Padaria 45,90).");
+    expect(estado.inserts).toEqual([]);
+  });
 });
