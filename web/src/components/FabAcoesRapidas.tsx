@@ -92,7 +92,7 @@ export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) 
           if (falhou?.error) avisar(falhou.error);
         });
       },
-    });
+    }, "ok");
   }
 
   // 2. Quick Add da Lista de Compras ("2 Leite Integral 5,90", "3kg Frango")
@@ -122,7 +122,7 @@ export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) 
               if (falha?.error) avisar(falha.error);
             });
           },
-        });
+        }, "ok");
       }
     });
   }
@@ -152,7 +152,7 @@ export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) 
               if (error) avisar(error);
             });
           },
-        });
+        }, "ok");
       }
     });
   }
@@ -342,7 +342,7 @@ export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) 
                       if (falha?.error) avisar(falha.error);
                     });
                   },
-                });
+                }, "ok");
               }
             });
           } else {

@@ -30,6 +30,13 @@
   --amber: #b45309; /* 5,0:1 no branco (o #d97706 dava 3,2:1 como texto) */
   --red: #dc2626;
   --red-bg: rgba(220, 38, 38, 0.09);
+  /* Dinheiro em texto (DESIGN.md §2, "Semântica do dinheiro"). Os hex dos gráficos (#2a78d6, #b0645a) não passam
+     de 4,5:1 como texto; estes passam: 5,94 e 5,86 no branco, 5,38 e 5,31 no --surface. */
+  --receita-txt: #1f63b8;
+  --receita-bg: rgba(31, 99, 184, 0.1);
+  --despesa-txt: #9a4f46;
+  /* Série de gráfico e barra de despesa (só forma, não texto). */
+  --despesa-serie: #b0645a;
   --purple: #7c3aed;
 
   /* ── Layout ── */
@@ -1038,9 +1045,15 @@ body {
   border-color: var(--teal-dk);
 }
 .tipo-btn.active-receita {
-  background: #d1fae5;
-  color: #047857;
-  border-color: #059669;
+  background: var(--receita-bg);
+  color: var(--receita-txt);
+  border-color: var(--receita-txt);
+}
+/* Estado escolhido que não é tipo de dinheiro ("Já paguei" / "Agendar"): o mesmo destaque neutro da marca. */
+.tipo-btn.active-escolhido {
+  background: #f3e6e3;
+  color: #6e423d;
+  border-color: var(--teal-dk);
 }
 
 /* Escolha entre poucas opções (categorias mais usadas, forma de pagamento): tudo à vista. */
@@ -1273,10 +1286,10 @@ body {
   margin-top: 6px;
 }
 .kpi.receita .kpi-val {
-  color: #047857;
+  color: var(--receita-txt);
 }
 .kpi.despesa .kpi-val {
-  color: var(--red);
+  color: var(--despesa-txt);
 }
 .kpi.amber .kpi-val {
   color: var(--amber);
@@ -1629,7 +1642,7 @@ body {
   margin: 4px 0 2px;
 }
 .resumo-valor.positivo {
-  color: #047857;
+  color: var(--receita-txt);
 }
 .resumo-valor.negativo {
   color: var(--red);
@@ -1722,7 +1735,7 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
   white-space: nowrap;
 }
 .inicio-ind-valor.positivo {
-  color: #047857;
+  color: var(--receita-txt);
 }
 .inicio-ind-sub {
   font-size: 13px;
@@ -1970,10 +1983,10 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
   white-space: nowrap;
 }
 .extrato-totais .receita strong {
-  color: var(--casal);
+  color: var(--receita-txt);
 }
 .extrato-totais .despesa strong {
-  color: var(--red);
+  color: var(--despesa-txt);
 }
 /* Cabeçalho de cada dia na lista do Extrato e do Fluxo de caixa (negativo: o saldo do dia fica no vermelho). */
 .dia-cab {
@@ -2065,7 +2078,7 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
   font-variant-numeric: tabular-nums;
 }
 .list-amount.receita {
-  color: #047857;
+  color: var(--receita-txt);
 }
 .list-amount.atrasada {
   color: var(--red);
@@ -2416,7 +2429,7 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
    validate_palette.js do guia de dataviz (daltonismo e contraste); rosé escuro × verde reprovava. */
 .amostra.despesa,
 .barra.despesa {
-  background: #b0645a;
+  background: var(--despesa-serie);
 }
 .amostra.receita,
 .barra.receita {
@@ -2775,8 +2788,10 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
 .compra-mercado-linha strong {
   color: var(--ink);
 }
-.compra-mercado-linha .atrasada {
-  color: var(--red);
+.compra-mercado-linha .acima,
+.list-meta.acima {
+  /* Passou do orçamento: informação, não erro (DESIGN.md §2). */
+  color: var(--despesa-txt);
   font-weight: 600;
 }
 .compra-mercado-link {
@@ -2924,7 +2939,7 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
   font-variant-numeric: tabular-nums;
 }
 .importar-valor.receita {
-  color: #047857;
+  color: var(--receita-txt);
 }
 .importar-categoria {
   margin-top: 8px;
@@ -2960,6 +2975,32 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
 .aviso span {
   flex: 1;
   overflow-wrap: anywhere;
+}
+/* Entrada curta (≤ 200 ms) só em resposta a uma ação; o ✓ da confirmação dá um "pulo" pequeno (DESIGN.md §2). */
+.aviso {
+  animation: avisoEntra 0.18s ease-out both;
+}
+.aviso-ok {
+  flex: none;
+  color: #fff;
+  animation: avisoOk 0.2s ease-out both;
+}
+@keyframes avisoEntra {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes avisoOk {
+  from {
+    transform: scale(0.6);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aviso,
+  .aviso-ok {
+    animation: none;
+  }
 }
 .aviso-acao {
   flex: none;

@@ -30,12 +30,32 @@ Rejeitado, não repetir: par índigo × verde em gráficos (reprovou daltonismo/
 | `--amber` | `#b45309` | Atenção (5,0:1) |
 | `--red` / `--red-bg` | `#dc2626` / 9% | Erro, destrutivo |
 | `--purple` | `#7c3aed` | Acento pontual |
-| Série **despesa** | `#b0645a` terracota | Gráficos (`.barra.despesa`, `.amostra.despesa`) |
-| Série **receita** | `#2a78d6` azul | Gráficos (`.barra.receita`) |
+| Série **despesa** | `#b0645a` terracota | Só gráficos (`.barra.despesa`, `.amostra.despesa`): 3,95:1 no `--surface`, **não serve como texto** |
+| Série **receita** | `#2a78d6` azul | Só gráficos (`.barra.receita`): 4,00:1 no `--surface`, **não serve como texto** |
+| `--receita-txt` | `#1f63b8` | Texto de receita e de resultado ≥ 0 (5,94:1 no branco, 5,38:1 no `--surface`) |
+| `--receita-bg` | `rgba(31,99,184,.10)` | Fundo do botão "Receita" escolhido |
+| `--despesa-txt` | `#9a4f46` | Texto de **total** de despesa e de "acima do teto" (5,86:1 no branco, 5,31:1 no `--surface`) |
 
 Regras: use sempre `var(--token)`; hex novo só com contraste medido (AA: 4,5:1 texto, 3:1 componente) e registrado aqui. Cor nunca é o único sinal (acompanha ícone, sinal +/−, rótulo). Despesa × receita = terracota × azul, nunca vermelho × verde.
 
-**Divergência aberta (07/12):** `.tipo-btn.active-receita` (`globals.css`) ainda é **verde** (`#d1fae5`/`#047857`), contra a regra acima. Usado no formulário completo e no "+" (`FabAcoesRapidas`). Ajuste separado: trocar para o azul de receita, medindo o contraste. `.active-receita` também marca "Já paguei/recebi" no formulário; conferir esse uso antes.
+### Semântica do dinheiro e tom (08/12)
+
+Base: `docs/MOTOR_E_PSICOLOGIA.md` Ψ8 (o app não dá bronca) e a votação de 08/12.
+
+| O quê | Como aparece |
+|---|---|
+| Despesa **em linha** (Extrato, listas) | `--ink` com sinal "−". Quase toda linha é despesa: colori-las pesa a tela e apaga a exceção |
+| Receita em linha | `--receita-txt` com sinal "+" |
+| **Total** de despesa (KPI, totais do Extrato) | `--despesa-txt` |
+| Total de receita, sobra/saldo ≥ 0 | `--receita-txt` |
+| Saldo negativo, atraso, vencido, cheque especial, erro | `--red` (só em fundo branco de cartão: 4,83:1) — risco real pede atenção |
+| Passou do orçamento/teto | `--despesa-txt` + texto "R$ X acima do teto" (não é erro, é informação) |
+| Atenção sem urgência (repor estoque, falta pouco) | `--amber` |
+| Compartilhado / casal | `--casal` (verde) — **só** esse sentido em código novo; usos antigos como "pago/positivo" serão migrados (A20/A23) |
+
+Vermelho nunca marca despesa comum nem "estourou". Verde nunca marca receita. Estado escolhido em botão de status ("Já paguei" / "Agendar") usa a aparência neutra `.tipo-btn.active-escolhido`, não a cor de um tipo de dinheiro.
+
+Movimento de confirmação (aviso de sucesso com ✓): ≤ 200 ms, só em resposta a uma ação, desligado com `prefers-reduced-motion`.
 
 ## 3. Tipografia
 

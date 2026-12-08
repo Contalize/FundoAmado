@@ -250,10 +250,10 @@ async function AbaOrcamento({ ctx, mes, ano }: { ctx: HouseholdContext } & Perio
                 <label htmlFor={`orc_${l.id}`} style={{ fontWeight: 600 }}>
                   {l.nome}
                 </label>
-                <span style={{ color: estourou ? "var(--red)" : "var(--ink-3)", fontWeight: 600 }}>
+                <span style={{ color: estourou ? "var(--despesa-txt)" : "var(--ink-3)", fontWeight: 600 }}>
                   {fmtBRL(l.realizado)}
                   {l.orcado > 0 && ` de ${fmtBRL(l.orcado)}`}
-                  {estourou && " · estourou"}
+                  {estourou && ` · ${fmtBRL(l.realizado - l.orcado)} acima do teto`}
                 </span>
               </div>
               {l.orcado > 0 && (
@@ -262,7 +262,7 @@ async function AbaOrcamento({ ctx, mes, ano }: { ctx: HouseholdContext } & Perio
                     className="budget-fill casal"
                     style={{
                       width: `${pct.toFixed(0)}%`,
-                      background: estourou ? "var(--red)" : undefined,
+                      background: estourou ? "var(--despesa-serie)" : undefined,
                     }}
                   />
                 </div>

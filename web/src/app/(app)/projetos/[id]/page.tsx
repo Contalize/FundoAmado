@@ -899,11 +899,11 @@ export default async function ProjetoPage({
                 <div
                   style={{
                     fontWeight: 700,
-                    color: l.tipo === "Receita" ? "var(--casal)" : "var(--red)",
+                    color: l.tipo === "Receita" ? "var(--receita-txt)" : undefined,
                     flexShrink: 0,
                   }}
                 >
-                  {l.tipo === "Receita" ? "+" : "-"}
+                  {l.tipo === "Receita" ? "+" : "−"}
                   {fmtBRL(l.valor)}
                 </div>
               </Link>

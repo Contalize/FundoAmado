@@ -342,7 +342,7 @@ export default async function AnalisesPage({
                 <div style={{ fontSize: 12, color: "var(--ink-3)", fontWeight: 600 }}>Taxa de poupança</div>
                 {/* Sem receita no mês não há taxa: "0%" em verde passaria por resultado. */}
                 {baldeMesAtual && baldeMesAtual.receita > 0 ? (
-                  <div style={{ fontSize: 16, fontWeight: 800, marginTop: 2, color: baldeMesAtual.taxaPoupancaPct >= 0 ? "var(--casal)" : "var(--amber)" }}>
+                  <div style={{ fontSize: 16, fontWeight: 800, marginTop: 2, color: baldeMesAtual.taxaPoupancaPct >= 0 ? "var(--receita-txt)" : "var(--amber)" }}>
                     {baldeMesAtual.taxaPoupancaPct}%
                   </div>
                 ) : (
@@ -354,7 +354,7 @@ export default async function AnalisesPage({
             <div style={{ fontSize: 12, color: "var(--ink-3)", borderTop: "1px solid var(--border-subtle)", paddingTop: 10 }}>
               {baldesHistorico.totalReceitaAno > 0 ? (
                 <>
-                  Acumulado em 12 meses: receitas <strong>{fmtBRL(baldesHistorico.totalReceitaAno)}</strong> · Despesas <strong>{fmtBRL(baldesHistorico.totalDespesasAno)}</strong> · Poupança Líquida: <strong style={{ color: baldesHistorico.totalPoupadoAno >= 0 ? "var(--casal)" : "var(--amber)" }}>{fmtBRL(baldesHistorico.totalPoupadoAno)}</strong> (Média {baldesHistorico.mediaTaxaPoupanca}%/mês)
+                  Acumulado em 12 meses: receitas <strong>{fmtBRL(baldesHistorico.totalReceitaAno)}</strong> · Despesas <strong>{fmtBRL(baldesHistorico.totalDespesasAno)}</strong> · Poupança Líquida: <strong style={{ color: baldesHistorico.totalPoupadoAno >= 0 ? "var(--receita-txt)" : "var(--amber)" }}>{fmtBRL(baldesHistorico.totalPoupadoAno)}</strong> (Média {baldesHistorico.mediaTaxaPoupanca}%/mês)
                 </>
               ) : (
                 // Sem receita lançada, "poupança = −despesas" seria um prejuízo que não existe.

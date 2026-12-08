@@ -472,7 +472,7 @@ export function LancamentoForm({
             <div className="tipo-grid" role="group" aria-label={tipo === "Receita" ? "Recebimento" : "Pagamento"}>
               <button
                 type="button"
-                className={`tipo-btn ${statusPagamento === "Pago" ? "active-receita" : ""}`}
+                className={`tipo-btn ${statusPagamento === "Pago" ? "active-escolhido" : ""}`}
                 aria-pressed={statusPagamento === "Pago"}
                 onClick={() => setStatusPagamento("Pago")}
               >
@@ -480,7 +480,7 @@ export function LancamentoForm({
               </button>
               <button
                 type="button"
-                className={`tipo-btn ${statusPagamento === "A Pagar" ? "active-despesa" : ""}`}
+                className={`tipo-btn ${statusPagamento === "A Pagar" ? "active-escolhido" : ""}`}
                 aria-pressed={statusPagamento === "A Pagar"}
                 onClick={() => {
                   setStatusPagamento("A Pagar");

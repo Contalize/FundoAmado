@@ -218,7 +218,7 @@ export default async function LancamentosPage({
         </div>
         <div className="lanc-side">
           <div className={`list-amount${l.tipo === "Receita" ? " receita" : ""}`}>
-            {l.tipo === "Receita" ? "+" : "-"}
+            {l.tipo === "Receita" ? "+" : "−"}
             {fmtBRL(l.valor)}
           </div>
           <div className={`status ${pago ? "pago" : "pendente"}`}>

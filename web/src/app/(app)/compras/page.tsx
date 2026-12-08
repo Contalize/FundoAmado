@@ -100,7 +100,7 @@ function LinhaDoMercado({ mercado, estimado, mes }: { mercado: Mercado; estimado
           Mercado em {nomeDoMes}: <strong>{fmtBRL(gasto)}</strong>
           {orcado > 0 && ` de ${fmtBRL(orcado)}`}
           {orcado > 0 && (
-            <span className={s.estourou ? "atrasada" : undefined}>
+            <span className={s.estourou ? "acima" : undefined}>
               {s.estourou ? ` · passou ${fmtBRL(-s.restante)}` : ` · restam ${fmtBRL(s.restante)}`}
             </span>
           )}
@@ -115,14 +115,14 @@ function LinhaDoMercado({ mercado, estimado, mes }: { mercado: Mercado; estimado
           role="img"
           aria-label={`${s.pct.toFixed(0)}% do orçamento do mercado já foi gasto`}
         >
-          <div className="budget-fill casal" style={{ width: `${s.pct}%`, background: s.estourou ? "var(--red)" : undefined }} />
+          <div className="budget-fill casal" style={{ width: `${s.pct}%`, background: s.estourou ? "var(--despesa-serie)" : undefined }} />
           {estimado > 0 && (
             <div className="budget-fill estimado" style={{ width: `${Math.max(0, s.pctComLista - s.pct)}%` }} />
           )}
         </div>
       )}
       {orcado > 0 && estimado > 0 && (
-        <p className={`list-meta${s.estouraComLista ? " atrasada" : ""}`}>
+        <p className={`list-meta${s.estouraComLista ? " acima" : ""}`}>
           {s.estouraComLista
             ? `Esta lista (≈ ${fmtBRL(estimado)}) passa ${fmtBRL(-s.aposALista)} do orçamento.`
             : `Esta lista (≈ ${fmtBRL(estimado)}) ainda deixa ${fmtBRL(s.aposALista)}.`}

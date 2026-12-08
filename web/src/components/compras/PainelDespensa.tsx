@@ -72,7 +72,7 @@ export function PainelDespensa({ listaId, itens }: { listaId: string; itens: Ite
         <Package size={16} aria-hidden />
         <span>Despensa e reposição rápida ({itens.length})</span>
         {alertas.length > 0 && (
-          <span style={{ color: "var(--red)", fontSize: 12, marginLeft: "auto" }}>
+          <span style={{ color: "var(--amber)", fontSize: 12, marginLeft: "auto" }}>
             <AlertTriangle size={14} style={{ display: "inline", verticalAlign: "middle" }} aria-hidden />{" "}
             {alertas.length} para repor
           </span>
@@ -141,7 +141,7 @@ export function PainelDespensa({ listaId, itens }: { listaId: string; itens: Ite
               >
                 <span style={{ flex: 1, fontSize: 14, fontWeight: 600 }}>
                   {i.name}
-                  <span className="compra-qtd" style={{ color: baixo ? "var(--red)" : undefined }}>
+                  <span className="compra-qtd" style={{ color: baixo ? "var(--amber)" : undefined }}>
                     {" "}
                     · {repostosIds.includes(i.id) ? "0" : i.quantity} {i.unit ?? "un"}
                     {baixo && " · repor"}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { CircleCheck, X } from "lucide-react";
 import { EVENTO_AVISO, type Aviso } from "@/lib/avisos";
 
 const DURACAO_MS = 7000;
@@ -10,6 +10,8 @@ const DURACAO_MS = 7000;
 // texto muda. Um aviso novo substitui o anterior em vez de empilhar.
 export function Avisos() {
   const [aviso, setAviso] = useState<Aviso | null>(null);
+  // Cada aviso novo remonta o bloco: a entrada (globals.css, .aviso) roda de novo mesmo com o mesmo texto.
+  const [vez, setVez] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // O tempo para enquanto o dedo, o mouse ou o foco está no aviso (dá tempo de ler e de tocar no Desfazer) e
   // recomeça do zero quando sai.
@@ -22,6 +24,7 @@ export function Avisos() {
   useEffect(() => {
     const aoAvisar = (e: Event) => {
       setAviso((e as CustomEvent<Aviso>).detail);
+      setVez((n) => n + 1);
       contar();
     };
     window.addEventListener(EVENTO_AVISO, aoAvisar);
@@ -35,7 +38,8 @@ export function Avisos() {
     <div className="aviso-area" role="alert">
       {aviso && (
         <div
-          className="aviso"
+          key={vez}
+          className={`aviso${aviso.tipo === "ok" ? " ok" : ""}`}
           onPointerEnter={parar}
           onPointerLeave={contar}
           onFocus={parar}
@@ -43,6 +47,7 @@ export function Avisos() {
             if (!e.currentTarget.contains(e.relatedTarget)) contar();
           }}
         >
+          {aviso.tipo === "ok" && <CircleCheck size={20} className="aviso-ok" aria-hidden />}
           <span>{aviso.mensagem}</span>
           {aviso.acao && (
             <button
