@@ -18,7 +18,17 @@
       "mcp__claude_ai_Supabase__apply_migration",
       "mcp__claude_ai_Supabase__execute_sql",
       "mcp__claude_ai_Supabase__deploy_edge_function",
-      "mcp__claude_ai_Supabase__create_edge_function_secret"
+      "mcp__claude_ai_Supabase__create_edge_function_secret",
+      "Bash(npx supabase db reset*)",
+      "Bash(supabase db reset*)",
+      "Bash(npx supabase migration down*)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "PowerShell(npx supabase db reset*)",
+      "PowerShell(supabase db reset*)",
+      "PowerShell(npx supabase migration down*)",
+      "PowerShell(git push --force*)",
+      "PowerShell(git push -f*)"
     ],
     "ask": [
       "mcp__supabase__apply_migration",
@@ -43,8 +53,6 @@
       "Bash(npx clasp deploy *)",
       "Bash(supabase db *)",
       "Bash(supabase migration *)",
-      "Bash(npx supabase db *)",
-      "Bash(npx supabase migration *)",
       "PowerShell(clasp push *)",
       "PowerShell(npx clasp push *)",
       "PowerShell(npm run push *)",
@@ -52,8 +60,26 @@
       "PowerShell(npx clasp deploy *)",
       "PowerShell(supabase db *)",
       "PowerShell(supabase migration *)",
-      "PowerShell(npx supabase db *)",
-      "PowerShell(npx supabase migration *)"
+      "Bash(npx supabase db push --remote*)",
+      "Bash(npx supabase db query --remote --yes*)",
+      "Bash(npx supabase migration repair*)",
+      "Bash(npx supabase migration up*)",
+      "Bash(git push *)",
+      "PowerShell(npx supabase db push --remote*)",
+      "PowerShell(npx supabase db query --remote --yes*)",
+      "PowerShell(npx supabase migration repair*)",
+      "PowerShell(npx supabase migration up*)",
+      "PowerShell(git push *)"
+    ],
+    "allow": [
+      "Bash(npx supabase migration list --remote*)",
+      "Bash(npx supabase db query --remote --read-only *)",
+      "Bash(npx supabase db push --dry-run *)",
+      "Bash(npx supabase db dump --remote *)",
+      "PowerShell(npx supabase migration list --remote*)",
+      "PowerShell(npx supabase db query --remote --read-only *)",
+      "PowerShell(npx supabase db push --dry-run *)",
+      "PowerShell(npx supabase db dump --remote *)"
     ]
   }
 }

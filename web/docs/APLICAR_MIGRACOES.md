@@ -1,4 +1,17 @@
-# Roteiro de bolso: aplicar as migrações 0016 a 0020
+# Aplicar migrações no banco real
+
+> **Caminho padrão desde 08/12/2026: o Claude aplica pela CLI, depois do "aprovado" do dono.** Nada de SQL Editor
+> nem `migration repair` manual. Esteira completa e pontos de aborto: skill `release-management`; regras: `CLAUDE.md`.
+> Em resumo (em `web/`): backup `npx supabase db dump --remote` (Docker aberto) → `npx supabase db push --dry-run --remote`
+> → `npx supabase db push --remote --yes` → conferência com `migration list --remote` e
+> `npx supabase db query --remote --read-only "<sql>"`. O `db push` grava a versão `NNNN` no histórico
+> (`supabase_migrations.schema_migrations`). O MCP do Supabase fica só para leitura: o `apply_migration` dele
+> grava a versão por data e hora, diferente do nome do arquivo.
+>
+> O roteiro abaixo (SQL Editor + `migration repair`) fica como **alternativa** e registro histórico de como
+> migrações anteriores foram aplicadas (as 0023–0028 já foram por `db push`, em 13/11).
+
+# Roteiro de bolso (histórico): aplicar as migrações 0016 a 0020
 
 Para o Afonso. Preparado em 03/11/2026 sobre o commit `4d4372d` (as três migrações exatamente como estão hoje no repositório).
 Tempo: uns 45 minutos com calma. As migrações em si levam menos de 1 segundo cada (no teste local com 37 lançamentos: 19, 17 e 5 milissegundos).

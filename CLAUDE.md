@@ -20,13 +20,15 @@ Next.js 16 (App Router, `src/proxy.ts` no lugar de middleware), React 19, TypeSc
 Doc de produto: `web/docs/VISAO_PRODUTO.md` (ler antes de módulo de projeto/divisão). **Regra de fase:** nova fase só com a anterior em uso real pelas duas pessoas por 3 semanas (`web/docs/DIAGNOSTICO_GERAL_2026-11.md`).
 
 ## Regras críticas (não negociáveis)
-- **Banco real = produção.** Real: `rbgqwkzutixygbuwzcpa` (é o vínculo de `web/supabase/`). Teste: `pcqloubofvswgyaeaxud` (`web/.env.local`, `.env.staging` e o `.mcp.json`, este com `read_only=true`). Nunca `supabase link/db push/migration up|repair/db reset` nem MCP de escrita no real sem autorização do dono **naquele turno**. Aplicar migração no real é ação do dono (SQL Editor + `migration repair`). Detalhes: skill `supabase-database`.
+- **Banco real = produção.** Real: `rbgqwkzutixygbuwzcpa` (é o vínculo de `web/supabase/`). Teste: `pcqloubofvswgyaeaxud` (`web/.env.local`, `.env.staging` e o `.mcp.json`, este com `read_only=true`). Detalhes: skill `supabase-database`; esteira: skill `release-management`.
+- **Migração no real: o Claude aplica, depois de um "aprovado" do dono no turno** (desde 08/12). Só pela CLI, em `web/`: backup `npx supabase db dump --remote` (Docker aberto, arquivo > 0) → `npx supabase db push --dry-run --remote` (lista só os arquivos esperados) → `npx supabase db push --remote --yes` → conferência só de leitura (`migration list --remote`, `db query --remote --read-only`). Só migração **aditiva** já provada no PGlite. O `db push` registra a versão `NNNN`: nada de `migration repair`. MCP do Supabase só para **leitura** (o `apply_migration` dele grava versão por data/hora e bagunça o histórico).
+- **Proibido sempre, mesmo com "aprovado":** `db reset` remoto; `DROP TABLE/COLUMN/POLICY/FUNCTION` de objeto que o mesmo arquivo não recria; `TRUNCATE`; `DELETE`/`UPDATE` sem `WHERE`; `migration repair` sem diagnóstico escrito (o que está no banco × no histórico); `git push --force`. Exceção: `drop … if exists X` seguido da recriação de X no mesmo arquivo, dentro de `begin/commit`, citando as duas linhas no plano aprovado.
 - **Migração aplicada nunca se edita**; mudança = arquivo novo `NNNN_nome.sql`. Nunca apagar tabela/dado/policy/função para simplificar.
 - **Server actions** (`"use server"`): começam com `getHouseholdContext()`, escopam toda query com `.eq("household_id", ctx.householdId)`, `created_by` vem do contexto. Toda tabela nova: RLS + policy `using`/`with check` via `is_household_member`/`can_see_resp`. A validação que vale é a do banco.
 - **Dinheiro:** `numeric(12,2)`; rateios/parcelas fecham em centavos; nada duplica nem se perde.
 - **Segredos:** só a chave publishable no código; nunca `service_role`, token ou `.env*` em arquivo versionado, log ou doc.
 - **ERP antigo** (`.gs`/`.html` da raiz, `Código.gs`): em produção, **não tocar** na migração. Deploy dele (`clasp push/deploy`) sempre pede confirmação à parte.
-- **Publicar** (Vercel, push, deploy) só com autorização explícita.
+- **Publicar** (Vercel, push, deploy) só com autorização explícita. A Vercel está ligada ao GitHub: **push na `main` = deploy de produção** automático; push de outra branch gera Prévia, que hoje usa as variáveis do banco **real**. Ordem: banco primeiro, código depois. Voltar: `vercel rollback` para o deploy anterior.
 
 ## Skills (carregue só as que a tarefa pede)
 | Tarefa | Skills |
