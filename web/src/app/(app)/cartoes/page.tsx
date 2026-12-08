@@ -1,6 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
 import { carregarCartoes, carregarContas, todasAsLinhas } from "@/lib/consulta";
@@ -10,6 +8,7 @@ import { hojeSP } from "@/lib/periodo";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
+import { AbasExtrato } from "@/components/AbasExtrato";
 import { PageHead } from "@/components/PageHead";
 import type { Cartao, Lancamento } from "@/lib/supabase/types";
 import { arquivarCartao, criarCartao, editarCartao, excluirCartao, pagarFatura } from "../conta/cartoes-actions";
@@ -100,10 +99,8 @@ export default async function CartoesPage() {
 
   return (
     <>
-      <Link href="/conta" className="voltar">
-        <ChevronLeft size={18} aria-hidden /> Conta
-      </Link>
       <PageHead titulo="Cartões e faturas" />
+      <AbasExtrato atual="cartoes" mes={Number(hoje.slice(5, 7))} ano={Number(hoje.slice(0, 4))} comDivisao={ctx.members.length > 1} />
 
       {!disponivel ? (
         <div className="card">
@@ -152,9 +149,11 @@ export default async function CartoesPage() {
                         <div className="list-main">
                           <div className="list-title">Fatura que vence {fmtDataBR(f.vencimento)}</div>
                           <div className="list-meta">
-                            {situacao === "aberta"
-                              ? `Aberta: ainda recebe compras até ${fmtDataBR(fechamento)}`
-                              : situacao === "fechada"
+                            {situacao === "aberta" ? (
+                              <>
+                                Acumulado até hoje · fecha em <strong>{fmtDataBR(fechamento)}</strong>, e depois disso não entra mais compra
+                              </>
+                            ) : situacao === "fechada"
                                 ? "Fechada: o valor não muda mais"
                                 : "Atrasada: o vencimento já passou"}
                           </div>

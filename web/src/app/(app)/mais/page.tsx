@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SlidersHorizontal, UserRound } from "lucide-react";
+import { CreditCard, SlidersHorizontal, UserRound } from "lucide-react";
 import { exigirHousehold } from "@/lib/household";
 import { MODULOS, moduloNaBarra } from "@/lib/modulos";
 import { ICONE_DO_MODULO } from "@/components/modulos/icones";
@@ -36,6 +36,11 @@ export default async function MaisPage() {
             );
           })}
 
+        <Link href="/cartoes" className="card modulo-card">
+          <CreditCard className="modulo-card-icone" size={26} aria-hidden />
+          <span className="modulo-card-nome">Cartões e faturas</span>
+          <span className="modulo-card-desc">Quando fecha e vence cada fatura, o que já foi gasto nela e o limite que sobra.</span>
+        </Link>
         <Link href="/conta" className="card modulo-card">
           <UserRound className="modulo-card-icone" size={26} aria-hidden />
           <span className="modulo-card-nome">Conta, família e privacidade</span>

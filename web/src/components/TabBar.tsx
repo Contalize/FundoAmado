@@ -20,7 +20,7 @@ type Periodo = { mes: number; ano: number };
 
 const ESQUERDA: Aba[] = [
   { href: "/dashboard", label: "Início", icon: LayoutDashboard, periodo: true },
-  { href: "/lancamentos", label: "Finanças", icon: Receipt, periodo: true },
+  { href: "/lancamentos", label: "Finanças", icon: Receipt, periodo: true, rotasExtras: ["/cartoes"] },
 ];
 
 // Celular: Início e Finanças de um lado do "+", o módulo da vaga (moduloNaBarra) e "Mais" do outro. A barra segue a
@@ -86,7 +86,7 @@ export function TabBar({ modulos, emFamilia }: { modulos: ModuloId[]; emFamilia:
   const maisNoCelular =
     !noMais &&
     (MODULOS.some((m) => m.id !== naBarra && pathname.startsWith(m.href)) ||
-      ["/conta", "/convites", "/cartoes"].some((r) => pathname.startsWith(r)));
+      ["/conta", "/convites"].some((r) => pathname.startsWith(r)));
 
   return (
     <nav className="tab-bar" aria-label="Principal" data-foco={ehTelaDeFluxo(pathname) || undefined}>

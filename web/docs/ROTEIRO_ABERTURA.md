@@ -32,8 +32,9 @@ Girar chaves só se aparecer `service_role`, senha do banco ou token em algum lu
 3. **(Dono) Painel do Supabase** (Authentication → URL Configuration e Email Templates). Tire print **antes** e **depois**.
    - Site URL: `https://fundoamado.vercel.app`
    - Redirect URLs: só `https://fundoamado.vercel.app/**` (remova `http://localhost:3000/**` do projeto de produção; ele fica só no de teste)
-   - Templates "Reset Password" e "Confirm signup" (e convite e link mágico, se ativos): link
-     `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery` (para confirmação, `type=signup`)
+   - Templates "Reset Password" e "Confirm signup" (mesmos textos do `README.md`, "Colocar no ar"; convite e link mágico, se ativos, seguem o mesmo padrão):
+     - Reset Password: `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/redefinir-senha`
+     - Confirm signup: `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email&next=/onboarding`
    - "Confirm email" ligado.
    - Não mexa em mais nada na mesma sessão. Depois, peça um link novo: os e-mails já enviados continuam com o endereço errado.
 4. **(Dono pede, Claude confere) Teste da recuperação**, pelo `fundoamado.vercel.app/esqueci-senha`, primeiro com o Hotmail e depois com o Gmail.

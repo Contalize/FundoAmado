@@ -592,7 +592,7 @@ export default async function DashboardPage({
 
           <Indicador
             rotulo="Vence em 7 dias"
-            href={vencimentos.length > 0 || faturasProximas.faturas.length > 0 ? "#vence" : undefined}
+            href={vencimentos.length > 0 || faturasProximas.faturas.length > 0 ? "/lancamentos/pagar-receber" : undefined}
           >
             <span className="inicio-ind-valor">{fmtBRL(proximasTotal)}</span>
             <span className="inicio-ind-sub">
@@ -877,7 +877,7 @@ export default async function DashboardPage({
             )}
 
             {(vencimentos.length > 0 || faturasProximas.faturas.length > 0) && (
-              <div className="card inicio-vence" id="vence">
+              <div className="card inicio-vence">
                 <div className="card-title">
                   <CalendarClock size={18} aria-hidden />
                   Vencimentos
@@ -924,6 +924,14 @@ export default async function DashboardPage({
                     />
                   </div>
                 )}
+                <div className="lote">
+                  <Link href="/lancamentos/pagar-receber" className="card-link">
+                    Ver tudo
+                  </Link>
+                  <Link href="/lancamentos/fluxo-de-caixa" className="card-link">
+                    Ver o fluxo
+                  </Link>
+                </div>
               </div>
             )}
 

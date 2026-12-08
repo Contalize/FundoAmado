@@ -7,6 +7,7 @@ const ABAS = [
   { id: "lancamentos", label: "Lançamentos", href: "/lancamentos" },
   { id: "pagar-receber", label: "A pagar e receber", href: "/lancamentos/pagar-receber" },
   { id: "fluxo", label: "Fluxo de caixa", href: "/lancamentos/fluxo-de-caixa" },
+  { id: "cartoes", label: "Cartões", href: "/cartoes" },
   { id: "divisao", label: "Divisão", href: "/lancamentos/divisao" },
   { id: "analises", label: "Análises", href: "/lancamentos/analises" },
   { id: "importar", label: "Importar", href: "/lancamentos/importar" },
