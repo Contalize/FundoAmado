@@ -9,6 +9,7 @@ import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
 import { AbasExtrato } from "@/components/AbasExtrato";
+import { Monograma } from "@/components/Monograma";
 import { PageHead } from "@/components/PageHead";
 import type { Cartao, Lancamento } from "@/lib/supabase/types";
 import { arquivarCartao, criarCartao, editarCartao, excluirCartao, pagarFatura } from "../conta/cartoes-actions";
@@ -120,7 +121,10 @@ export default async function CartoesPage() {
               <div className="card" key={c.id}>
                 <div className="list-row">
                   <div className="list-main">
-                    <div className="list-title">{c.nome}</div>
+                    <div className="list-title">
+                      <Monograma nome={c.nome} />
+                      {c.nome}
+                    </div>
                     <div className="list-meta">
                       Fecha dia {c.dia_fechamento} · vence dia {c.dia_vencimento} · {escopo(c)}
                       {c.arquivado ? " · arquivado" : ""}
@@ -269,7 +273,10 @@ export default async function CartoesPage() {
               {arquivados.map((c) => (
                 <div className="list-row" key={c.id}>
                   <div className="list-main">
-                    <div className="list-title">{c.nome}</div>
+                    <div className="list-title">
+                      <Monograma nome={c.nome} />
+                      {c.nome}
+                    </div>
                     <div className="list-meta">{escopo(c)}</div>
                   </div>
                   <ActionButton label="Reativar" okMsg="Cartão reativado." action={arquivarCartao.bind(null, c.id, false)} />

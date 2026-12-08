@@ -5,7 +5,6 @@ import {
   CalendarClock,
   CalendarRange,
   Check,
-  CreditCard,
   FolderKanban,
   Landmark,
   ListChecks,
@@ -49,6 +48,7 @@ import { aporteSugerido, textoAporte } from "@/lib/metas";
 import { estadoDoConvite } from "@/lib/convites";
 import { diasSemLancar, gastoAteODia, passosConfiguracao, textoComparativo } from "@/lib/inicio";
 import { MonthSelector } from "@/components/MonthSelector";
+import { Monograma } from "@/components/Monograma";
 import { PageHead } from "@/components/PageHead";
 import { GraficoMeses } from "@/components/GraficoMeses";
 import { Indicador } from "@/components/dashboard/Indicador";
@@ -576,10 +576,37 @@ export default async function DashboardPage({
         <MonthSelector mes={mes} ano={ano} />
       </PageHead>
 
-      {/* Faixa de indicadores (Ψ9): gasto, o que vence, a sobra e a meta (ou as tarefas) — "como estamos este
-          mês?" de relance. Cada um leva ao detalhe. */}
+      {/* Faixa de indicadores (Ψ9): a sobra em destaque, depois o gasto e o que vence — "como estamos este mês?" de
+          relance. Cada um leva ao detalhe. */}
       <section className="card inicio-painel" aria-label="Resumo do mês">
         <div className="inicio-ind">
+          {/* A sobra é o número-herói (MOTOR §6.1, auditoria A24): primeira, na largura toda e maior. */}
+          {proj && mostraSobra ? (
+            <Indicador destaque rotulo={emFamilia ? "Sua sobra do mês" : "Sobra do mês"}>
+              <span className={`inicio-ind-valor ${proj.sobra >= 0 ? "positivo" : "negativo"}`}>{fmtBRL(proj.sobra)}</span>
+              <span className="inicio-ind-sub">
+                {proj.sobra < 0
+                  ? `o mês fecha ${fmtBRL(-proj.sobra)} abaixo se nada mudar`
+                  : proj.receitaEstimada > 0
+                    ? "com a renda pela média dos meses anteriores"
+                    : "se nada mudar até o fim do mês"}
+              </span>
+            </Indicador>
+          ) : semRenda ? (
+            <Indicador destaque rotulo="Sobra do mês" href="/lancamentos/novo?tipo=Receita">
+              <span className="inicio-ind-chamada">Lance a renda para ver a sobra</span>
+              <span className="inicio-ind-sub">
+                {proj ? "nenhuma renda lançada nos últimos 3 meses" : `nenhuma renda lançada em ${nomeMes}`}
+              </span>
+            </Indicador>
+          ) : (
+            // Mês passado com renda: o resultado real, não projeção.
+            <Indicador destaque rotulo={emFamilia ? "Seu saldo do mês" : "Saldo do mês"}>
+              <span className={`inicio-ind-valor ${saldo >= 0 ? "positivo" : "negativo"}`}>{fmtBRL(saldo)}</span>
+              <span className="inicio-ind-sub">receitas {fmtBRL(receitaTotal)} − despesas</span>
+            </Indicador>
+          )}
+
           <Indicador
             rotulo={emCurso ? "Gasto até hoje" : futuro ? "Já lançado no mês" : "Gasto do mês"}
             href={`/lancamentos?mes=${mes}&ano=${ano}`}
@@ -606,32 +633,6 @@ export default async function DashboardPage({
               </span>
             )}
           </Indicador>
-
-          {proj && mostraSobra ? (
-            <Indicador rotulo={emFamilia ? "Sua sobra do mês" : "Sobra do mês"}>
-              <span className={`inicio-ind-valor${proj.sobra >= 0 ? " positivo" : ""}`}>{fmtBRL(proj.sobra)}</span>
-              <span className="inicio-ind-sub">
-                {proj.sobra < 0
-                  ? `o mês fecha ${fmtBRL(-proj.sobra)} abaixo se nada mudar`
-                  : proj.receitaEstimada > 0
-                    ? "com a renda pela média dos meses anteriores"
-                    : "se nada mudar até o fim do mês"}
-              </span>
-            </Indicador>
-          ) : semRenda ? (
-            <Indicador rotulo="Sobra do mês" href="/lancamentos/novo?tipo=Receita">
-              <span className="inicio-ind-chamada">Lance a renda para ver a sobra</span>
-              <span className="inicio-ind-sub">
-                {proj ? "nenhuma renda lançada nos últimos 3 meses" : `nenhuma renda lançada em ${nomeMes}`}
-              </span>
-            </Indicador>
-          ) : (
-            // Mês passado com renda: o resultado real, não projeção.
-            <Indicador rotulo={emFamilia ? "Seu saldo do mês" : "Saldo do mês"}>
-              <span className={`inicio-ind-valor${saldo >= 0 ? " positivo" : ""}`}>{fmtBRL(saldo)}</span>
-              <span className="inicio-ind-sub">receitas {fmtBRL(receitaTotal)} − despesas</span>
-            </Indicador>
-          )}
         </div>
 
         {/* A premissa à vista (MOTOR R4, PESQUISA O7): quem vê um número sem saber de onde veio desconfia. */}
@@ -890,7 +891,8 @@ export default async function DashboardPage({
                     <div key={`${f.cartaoId}-${f.vencimento}`} className="list-row venc">
                       <div className="list-main">
                         <div className="list-title">
-                          <CreditCard size={14} aria-hidden /> Fatura {f.cartao}
+                          <Monograma nome={f.cartao} />
+                          Fatura {f.cartao}
                         </div>
                         <div className="list-meta">
                           {atrasada && <span className="tag-atrasada">Atrasada</span>}
@@ -1117,7 +1119,10 @@ export default async function DashboardPage({
                 {contasAtivas.map((c) => (
                   <div key={c.id} className="list-row">
                     <div className="list-main">
-                      <div className="list-title">{c.nome}</div>
+                      <div className="list-title">
+                        <Monograma nome={c.nome} />
+                        {c.nome}
+                      </div>
                       <div className="list-meta">
                         {nomeDoTipoConta(c.tipo)} · {c.resp_type === "casal" ? ctx.householdName : "Só minha"}
                       </div>

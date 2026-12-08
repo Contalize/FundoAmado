@@ -8,6 +8,7 @@ import { TIPOS_CONTA, nomeDoTipoConta, somarSaldos } from "@/lib/contas";
 import { fmtBRL } from "@/lib/format";
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
+import { Monograma } from "@/components/Monograma";
 import { PageHead } from "@/components/PageHead";
 import type { Conta } from "@/lib/supabase/types";
 import { arquivarConta, criarConta, editarConta, excluirConta } from "../contas-actions";
@@ -161,7 +162,10 @@ export default async function ContasPage() {
             <div className="card" key={c.id}>
               <div className="list-row">
                 <div className="list-main">
-                  <div className="list-title">{c.nome}</div>
+                  <div className="list-title">
+                    <Monograma nome={c.nome} />
+                    {c.nome}
+                  </div>
                   <div className="list-meta">
                     {nomeDoTipoConta(c.tipo)} · {escopo(c)}
                   </div>
@@ -230,7 +234,10 @@ export default async function ContasPage() {
               {arquivadas.map((c) => (
                 <div className="list-row" key={c.id}>
                   <div className="list-main">
-                    <div className="list-title">{c.nome}</div>
+                    <div className="list-title">
+                      <Monograma nome={c.nome} />
+                      {c.nome}
+                    </div>
                     <div className="list-meta">
                       {nomeDoTipoConta(c.tipo)} · {escopo(c)} · {fmtBRL(c.saldo)}
                     </div>
