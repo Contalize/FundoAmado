@@ -58,7 +58,7 @@ Agente de IA / MCP ────────────────────�
 | Categoria de fixo/provisão/orçamento conferida contra a família antes de gravar | `orcamento/actions.ts` | em vigor |
 | Modal do "+": grava pelo caminho do formulário completo (`gravarNovoLancamento`); a forma é lida do banco e decide o que vale (conta obrigatória fora do crédito, cartão no crédito, parcelas só no crédito, agendar só boleto, repetir só débito automático); data, status e vencimento saem do servidor, nunca do pedido; receita e família de uma pessoa sempre privadas | `lancamentos/actions.ts` (`criarLancamentoRapido`), `src/lib/lancamento-rapido.ts` | em vigor |
 | Recuperação de senha: cookie **assinado** (HMAC-SHA256), preso ao usuário, expira em 10 min, só no caminho `/redefinir-senha`. Antes era o texto `1`, forjável | `src/lib/recovery-cookie.ts`, `auth/confirm/route.ts`, `(auth)/actions.ts` | em vigor |
-| Trocar ou redefinir a senha encerra as outras sessões (`signOut({ scope: "others" })`) | `(auth)/actions.ts`, `conta/actions.ts` | em vigor |
+| Trocar a senha logado encerra as outras sessões (`signOut({ scope: "others" })`); redefinir pelo link encerra todas, inclusive a atual, e manda ao login (`scope: "global"`, §5c) | `conta/actions.ts`, `(auth)/actions.ts` | em vigor |
 | Onboarding recusa criar segunda família para quem já tem uma | `onboarding/actions.ts` | em vigor |
 | Cookies de sessão com `Secure` em produção | `src/lib/supabase/{server,middleware,client}.ts` | em vigor |
 | Cabeçalhos: CSP (sem iframe, `<object>`, `<base>`; só o próprio app e o Supabase como destino), HSTS, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`; sem `X-Powered-By` | `next.config.ts` | em vigor (conferido em `next start` local, 27/10) |
@@ -135,7 +135,7 @@ aplicar.
 | Média | (revisor) O `revoke ... from public` dos privilégios padrão só valia para o `anon`: função nova continuaria executável por `PUBLIC` | corrigido na 0016 (revoke global do papel `postgres`); confirmado por teste e por mutação |
 | Média | (revisor) A 0016 não verificava no fim se o app continuava com EXECUTE | autoteste na 0016 desfaz a transação |
 | Média | (revisor) O cookie de recuperação guarda a tela e a action, não o Supabase: quem já tem o token de sessão chama `updateUser` direto | limite documentado no código e aqui; ligar *Secure password change* no painel (§6) |
-| Baixa | (revisor) Sem `RECOVERY_COOKIE_SECRET` o link de recuperação era gasto antes de o erro aparecer | corrigido: o segredo é checado antes do `verifyOtp` |
+| Baixa | (revisor) Sem `RECOVERY_COOKIE_SECRET` o link de recuperação era gasto antes de o erro aparecer | corrigido: o segredo é checado em `/auth/confirm` antes da troca do `code`; o fluxo `token_hash` não usa o segredo (08/12, §5c) |
 | Baixa | (revisor) Fixos e datas: o banco passa a barrar (0018) mas o app só dava "Não foi possível criar" | corrigido: mensagem clara em `criarRecorrente`, `editarRecorrente` e `validarLancamento` |
 | Baixa | (revisor) Gatilho de autoria barrava até a correção administrativa no SQL Editor | corrigido na 0017 (só interfere com usuário logado); testado |
 | Baixa | (revisor) Sem `SITE_URL`, o link dos e-mails usava o cabeçalho Host, também em produção | corrigido: em produção a falta dela é erro de configuração |
@@ -195,6 +195,23 @@ app ao Drive em myaccount.google.com/permissions; deixar a planilha privada, com
 por um tempo, aplicar os três primeiros itens da tabela. Não verificável daqui: o modo de acesso real da implantação,
 se `USER_CREDENTIALS` foi preenchido e com que senha, os gatilhos instalados e com quem a planilha/pasta é
 compartilhada. Alterar o legado exige `clasp push` e nova implantação (pedem confirmação).
+
+## 5c. Links de e-mail: envenenamento do link de senha e desvio de redirecionamento (08/12/2026)
+
+Conselho de 5 agentes, só leitura; correção no código com teste. O painel do Supabase não é legível pelo MCP: os itens
+"painel" são do dono (Authentication → URL Configuration, Email Templates, Email e Security notifications).
+
+| Controle | Estado | Onde |
+|---|---|---|
+| Domínio do link vem da configuração, nunca do pedido | ok no código: em produção só `SITE_URL` validada (https, sem caminho, não localhost); o cabeçalho Host só no `npm run dev` | `src/app/(auth)/actions.ts` `origem()`, `src/lib/links-de-auth.ts` |
+| Ataque pelo `redirect_to` direto na API do Auth | **painel**: Redirect URLs só `https://fundoamado.vercel.app/**` (sem `*.vercel.app` nem `**`) e templates de Reset/Confirm com `{{ .SiteURL }}/auth/confirm?token_hash=…`, que ignoram o `redirect_to` | `docs/ROTEIRO_ABERTURA.md` passo 3 |
+| `next` do `/auth/confirm` não sai do site | ok: só caminho, sempre depois do `origin`; `//evil.com`, `/\evil.com`, `https://evil.com` testados | `src/app/auth/confirm/route.test.ts` |
+| Login CSRF (Média): o link de confirmação ou de recuperação (`token_hash`) de uma conta, aberto por outra pessoa, a deixava logada na conta de quem mandou | corrigido: a confirmação encerra a sessão local e manda a `/login?confirmado=1`; a redefinição de senha encerra todas as sessões (`global`) e manda a `/login?senha-trocada=1`; se o Supabase recusar a senha nova, encerra a sessão deste navegador (`local`), apaga o cookie de recuperação e manda pedir outro link. Os avisos do login são textos fixos | `src/app/auth/confirm/route.ts`, `src/app/(auth)/actions.ts` `redefinirSenha` |
+| Token aleatório, de uso único, com prazo | Supabase Auth; o de recuperação só é gasto no envio da senha; Email OTP Expiration ≤ 3600 s (**painel**; o advisor do banco real não acusa prazo longo em 08/12) | `actions.ts` `redefinirSenha` |
+| E-mail ao dono quando a senha muda | **painel, pendente**: Security notifications → *Password changed* (vem desligado); depende de SMTP próprio para chegar a quem não é da equipe | — |
+
+Efeito aceito (Baixa): quem já está logado e abre um link de confirmação volta ao login (a sessão do link substitui a
+dele e é encerrada).
 
 ## 6. Decisões e passos que só o dono pode dar
 

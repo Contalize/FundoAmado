@@ -61,13 +61,15 @@ describe("redefinirSenha", () => {
     expect(auth.updateUser).not.toHaveBeenCalled();
   });
 
-  it("link com token_hash: confere como recuperação, troca a senha e encerra as outras sessões", async () => {
+  it("link com token_hash: confere como recuperação, troca a senha, encerra TODAS as sessões e manda entrar", async () => {
+    // Login CSRF: o link de recuperação de uma conta, aberto por outra pessoa, a deixaria logada na conta de quem
+    // mandou. Sem sessão no fim, só entra quem digitar a senha nova no login.
     await redefinirSenha(inicial, formulario({ ...SENHA, token_hash: "abc" }));
     expect(auth.verifyOtp).toHaveBeenCalledWith({ type: "recovery", token_hash: "abc" });
     expect(auth.updateUser).toHaveBeenCalledWith({ password: SENHA.password });
-    expect(auth.signOut).toHaveBeenCalledWith({ scope: "others" });
+    expect(auth.signOut).toHaveBeenCalledWith({ scope: "global" });
     expect(estado.cookies.has(COOKIE_RECOVERY)).toBe(false);
-    expect(estado.redirecionou).toBe("/dashboard");
+    expect(estado.redirecionou).toBe("/login?senha-trocada=1");
   });
 
   it("token recusado: mensagem de link inválido, sem trocar a senha", async () => {
@@ -77,16 +79,42 @@ describe("redefinirSenha", () => {
     expect(auth.updateUser).not.toHaveBeenCalled();
   });
 
-  it("senha recusada depois do link gasto: fica o cookie, e a 2ª tentativa não precisa do link", async () => {
-    auth.updateUser.mockResolvedValueOnce({ error: { code: "same_password" } });
-    const r = await redefinirSenha(inicial, formulario({ ...SENHA, token_hash: "abc" }));
-    expect(r.error).toMatch(/diferente da atual/);
-    expect(cookieRecuperacaoValido(estado.cookies.get(COOKIE_RECOVERY), USUARIO)).toBe(true);
+  it("senha recusada pelo Supabase depois do link gasto: diz o motivo, encerra a sessão deste navegador e pede outro link", async () => {
+    // Login CSRF: o verifyOtp abriu a sessão do dono do link; se a troca falha, ela não pode ficar aberta aqui.
+    for (const [code, motivo] of [
+      ["same_password", /diferente da atual/],
+      ["weak_password", /fraca ou já apareceu em vazamentos/],
+      ["unexpected_failure", /Não foi possível redefinir/],
+    ] as const) {
+      auth.signOut.mockClear();
+      auth.updateUser.mockResolvedValueOnce({ error: { code } });
+      const r = await redefinirSenha(inicial, formulario({ ...SENHA, token_hash: "abc" }));
+      expect(r.error).toMatch(motivo);
+      expect(r.error).toMatch(/Esqueci minha senha/);
+      expect(auth.signOut).toHaveBeenCalledWith({ scope: "local" });
+      expect(estado.cookies.has(COOKIE_RECOVERY)).toBe(false);
+      expect(estado.redirecionou).toBeNull();
+    }
+  });
 
-    estado.sub = USUARIO; // o verifyOtp deixou a pessoa com sessão
-    await redefinirSenha(inicial, formulario({ ...SENHA, token_hash: "abc" }));
-    expect(auth.verifyOtp).toHaveBeenCalledTimes(1);
-    expect(estado.redirecionou).toBe("/dashboard");
+  it("senha recusada no fluxo do cookie (link com code): também encerra a sessão e apaga o cookie", async () => {
+    estado.sub = USUARIO;
+    estado.cookies.set(COOKIE_RECOVERY, criarCookieRecuperacao(USUARIO));
+    auth.updateUser.mockResolvedValueOnce({ error: { code: "same_password" } });
+    const r = await redefinirSenha(inicial, formulario(SENHA));
+    expect(r.error).toMatch(/Esqueci minha senha/);
+    expect(auth.verifyOtp).not.toHaveBeenCalled();
+    expect(auth.signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(estado.cookies.has(COOKIE_RECOVERY)).toBe(false);
+  });
+
+  it("cookie válido deste usuário: troca a senha sem gastar link de novo", async () => {
+    estado.sub = USUARIO;
+    estado.cookies.set(COOKIE_RECOVERY, criarCookieRecuperacao(USUARIO));
+    await redefinirSenha(inicial, formulario(SENHA));
+    expect(auth.verifyOtp).not.toHaveBeenCalled();
+    expect(estado.redirecionou).toBe("/login?senha-trocada=1");
+    expect(cookieRecuperacaoValido(estado.cookies.get(COOKIE_RECOVERY), USUARIO)).toBe(false);
   });
 
   it("sem link e sem cookie: sessão logada não troca a senha por esta tela", async () => {

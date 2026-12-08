@@ -51,7 +51,12 @@ export async function GET(request: NextRequest) {
   if (token_hash && type) {
     const supabase = await createClient();
     const { error } = await supabase.auth.verifyOtp({ type, token_hash });
-    return error ? falha : NextResponse.redirect(`${origin}${next}`);
+    if (error) return falha;
+    // Confirma o e-mail mas não deixa a sessão aberta (login CSRF): o token_hash não está preso a este navegador, e quem
+    // recebesse o link de outra pessoa entraria na conta dela. A senha prova de quem é a conta; quem não tem família
+    // ainda vai do /dashboard para o /onboarding.
+    await supabase.auth.signOut({ scope: "local" });
+    return NextResponse.redirect(`${origin}/login?confirmado=1`);
   }
 
   if (code) {

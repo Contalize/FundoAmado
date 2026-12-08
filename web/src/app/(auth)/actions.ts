@@ -5,14 +5,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { siteUrlDeProducao } from "@/lib/links-de-auth";
 import { validarSenha } from "@/lib/senha";
-import {
-  COOKIE_RECOVERY,
-  RECOVERY_MAX_AGE,
-  RECOVERY_PATH,
-  cookieRecuperacaoValido,
-  criarCookieRecuperacao,
-  segredoRecuperacao,
-} from "@/lib/recovery-cookie";
+import { COOKIE_RECOVERY, RECOVERY_PATH, cookieRecuperacaoValido } from "@/lib/recovery-cookie";
 import { erroDoAceite, metadadosDoAceite } from "@/lib/termos";
 import type { ActionResult } from "@/lib/actions";
 
@@ -152,32 +145,30 @@ export async function redefinirSenha(_prev: AuthState, formData: FormData): Prom
     // em "recovery": um link de confirmação de cadastro não serve para trocar senha.
     const tokenHash = String(formData.get("token_hash") ?? "");
     if (!tokenHash) return { error: LINK_DE_SENHA_INVALIDO };
-    // Erro de configuração (sem o segredo) tem de aparecer ANTES do verifyOtp: ele consome o link de uso único.
-    segredoRecuperacao();
     const { data, error } = await supabase.auth.verifyOtp({ type: "recovery", token_hash: tokenHash });
     if (error || !data.user) return { error: LINK_DE_SENHA_INVALIDO };
-    // O link já foi gasto: se a troca abaixo falhar (senha recusada), o cookie deixa tentar de novo por 10 minutos.
-    cookieStore.set(COOKIE_RECOVERY, criarCookieRecuperacao(data.user.id), {
-      httpOnly: true,
-      secure: process.env.NODE_ENV !== "development",
-      sameSite: "lax",
-      path: RECOVERY_PATH,
-      maxAge: RECOVERY_MAX_AGE,
-    });
   }
 
   const { error } = await supabase.auth.updateUser({ password });
-  if (error?.code === "same_password") return { error: "A senha nova precisa ser diferente da atual." };
-  if (error?.code === "weak_password") {
-    return { error: "Essa senha é fraca ou já apareceu em vazamentos. Escolha outra." };
-  }
   if (error) {
-    return { error: 'Não foi possível redefinir a senha. Peça um novo link em "Esqueci minha senha".' };
+    // Login CSRF: o link abriu aqui a sessão do dono dele, que pode não ser quem está digitando. Troca recusada não
+    // deixa essa sessão aberta; tentar de novo pede outro link.
+    await supabase.auth.signOut({ scope: "local" });
+    cookieStore.delete({ name: COOKIE_RECOVERY, path: RECOVERY_PATH });
+    const motivo =
+      error.code === "same_password"
+        ? "A senha nova precisa ser diferente da atual."
+        : error.code === "weak_password"
+          ? "Essa senha é fraca ou já apareceu em vazamentos."
+          : "Não foi possível redefinir a senha.";
+    return { error: `${motivo} Por segurança, este link não vale mais: peça um novo em "Esqueci minha senha".` };
   }
 
-  // Quem redefiniu a senha costuma ter perdido o controle de algum aparelho: encerra as OUTRAS sessões.
-  await supabase.auth.signOut({ scope: "others" });
+  // Encerra TODAS as sessões, inclusive esta: quem redefiniu a senha costuma ter perdido o controle de algum aparelho,
+  // e o link (token_hash) não está preso a este navegador (login CSRF: o link de outra pessoa, aberto aqui, deixaria
+  // este navegador logado na conta dela). Só entra quem digitar a senha nova no login.
+  await supabase.auth.signOut({ scope: "global" });
   // Mesmo caminho da gravação: sem ele o navegador guarda o cookie antigo por mais 10 minutos.
   cookieStore.delete({ name: COOKIE_RECOVERY, path: RECOVERY_PATH });
-  redirect("/dashboard");
+  redirect("/login?senha-trocada=1");
 }

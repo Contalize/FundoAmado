@@ -364,6 +364,14 @@ body {
   padding: 9px 12px;
   margin-bottom: 12px;
 }
+.login-ok {
+  font-size: 12.5px;
+  color: var(--casal);
+  background: rgba(4, 120, 87, 0.09);
+  border-radius: 10px;
+  padding: 9px 12px;
+  margin-bottom: 12px;
+}
 .login-switch {
   font-size: 12.5px;
   color: var(--grey);

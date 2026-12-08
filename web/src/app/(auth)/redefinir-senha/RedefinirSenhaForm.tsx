@@ -25,8 +25,8 @@ export function RedefinirSenhaForm({ tokenHash }: { tokenHash?: string }) {
     <AuthCard
       action={formAction}
       titulo="Crie uma senha nova"
-      // redefinirSenha encerra as outras sessões (signOut "others"): melhor saber antes de salvar.
-      subtitulo="Ao salvar, a conta sai dos outros aparelhos em que estiver aberta."
+      // redefinirSenha encerra todas as sessões (signOut "global") e manda ao login: melhor saber antes de salvar.
+      subtitulo="Ao salvar, a conta sai de todos os aparelhos, inclusive deste. Depois é só entrar com a senha nova."
       rodape={
         <>
           O link não funcionou? <Link href="/esqueci-senha">Pedir outro</Link>

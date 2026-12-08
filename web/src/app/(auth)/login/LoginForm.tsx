@@ -15,7 +15,20 @@ const LINK_INVALIDO =
   "Esse link já foi usado ou expirou. Se você já confirmou o e-mail, é só entrar com sua senha.";
 
 // linkInvalido: /auth/confirm manda pra cá com ?erro=link-invalido quando o token falha.
-export function LoginForm({ linkInvalido }: { linkInvalido: boolean }) {
+// aviso: o link de cadastro confirmou o e-mail, ou a senha foi redefinida, sem deixar sessão aberta (login CSRF; ver
+// /auth/confirm e redefinirSenha); falta só entrar com a senha.
+const AVISOS = {
+  confirmado: "E-mail confirmado! Agora entre com sua senha.",
+  "senha-trocada": "Senha alterada! Agora entre com a sua nova senha.",
+};
+
+export function LoginForm({
+  linkInvalido,
+  aviso,
+}: {
+  linkInvalido: boolean;
+  aviso: keyof typeof AVISOS | null;
+}) {
   const initial: AuthState = { error: linkInvalido ? LINK_INVALIDO : null };
   const [state, formAction] = useActionState(entrar, initial);
 
@@ -30,6 +43,12 @@ export function LoginForm({ linkInvalido }: { linkInvalido: boolean }) {
         </>
       }
     >
+      {aviso && !state.error && (
+        <p className="login-ok" role="status">
+          {AVISOS[aviso]}
+        </p>
+      )}
+
       <CampoEmail />
 
       <div className="form-group">
