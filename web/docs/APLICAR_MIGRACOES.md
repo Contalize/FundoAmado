@@ -223,6 +223,8 @@ Só amplia a lista de tipos de `pet_cuidados`. Sem ela, o app grava a ração co
 Reverter a 0034 falha se já existir linha com `tipo = 'racao'`; reverter a 0033 (apagar as colunas) é inofensivo para o resto do app.
 
 ## Migração 0035: conta no fixo (aplicar ANTES de publicar o modal do "+" de 07/12)
+
+> **Aplicada em 08/12/2026** pelo Claude (`db push --remote --yes`, após backup em `C:\Users\afons\Backups\FundoAmado\2026-12-08\`). Conferido: coluna, FK, gatilho, função fechada para `anon`/`authenticated`, histórico `0035`, contagens iguais às do backup. Os passos abaixo ficam como registro.
 Coluna nova e nula `recorrentes.conta_id` (FK composta para `contas`, `on delete set null (conta_id)`, exige Postgres 15+) e o gatilho `recorrentes_guard_conta`: fixo da família só sai de conta da família; fixo pessoal só de conta pessoal de quem paga. O lançamento que o fixo gera todo mês herda a conta e entra no saldo. Nenhuma linha existente muda. Sem a 0035, o "+" com Débito automático → "Repete todo mês" responde que falta a atualização do banco e não grava nada; o resto do modal funciona.
 
 1. Backup antes (ver `reference_backup_banco`).
@@ -234,6 +236,8 @@ Coluna nova e nula `recorrentes.conta_id` (FK composta para `contas`, `on delete
 Provada em PGlite (0001..0035 do zero, 11 checagens: as 4 combinações de escopo, conta de outra família, fixo sem conta, editar sem trocar a conta, trocar o escopo mantendo a conta, excluir a conta solta o fixo, reaplicar). Reverter: `drop trigger recorrentes_guard_conta on public.recorrentes; drop function public.recorrentes_guard_conta(); alter table public.recorrentes drop column conta_id;` (os lançamentos já gerados guardam a conta deles).
 
 ## Migração 0036: início do projeto (aplicar DEPOIS da 0035, antes de publicar "Faz parte da viagem?")
+
+> **Aplicada em 08/12/2026** junto com a 0035. Conferido: coluna `data_inicio`, as duas restrições validadas, histórico `0036`.
 Coluna nova e nula `projetos.data_inicio` e dois `check`: `projetos_periodo_ck` (início no máximo o fim, quando os dois existem) e `projetos_data_inicio_faixa_ck` (2000–2100, como a 0018). Nenhuma linha existente muda: projeto sem início nunca é sugerido no lançamento. O vínculo continua sendo um toque da pessoa, e o gatilho `guard_projeto_escopo` (0004) continua exigindo o mesmo escopo. Sem a 0036, a tela de projeto não mostra "Começa em" e o lançamento não sugere projeto; o resto funciona.
 
 1. Backup antes (ver `reference_backup_banco`), se não fez junto com a 0035.
