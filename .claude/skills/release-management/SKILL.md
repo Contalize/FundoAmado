@@ -34,6 +34,6 @@ description: Release do FundoAmado de ponta a ponta: checklist, backup, migraç�
 7. Juntar `origin/main` na branch, de novo check + build, push na `main` (janela 2): a Vercel publica sozinha.
 8. `npx vercel ls fundoamado` até `Ready`; teste rápido de `https://fundoamado.vercel.app` (resposta 200, login abre). Anotar o deploy anterior para `npx vercel rollback <url>`.
 
-Sem migração: pular 2–6. Prévias (push de outra branch) usam o banco **real** enquanto as variáveis de Preview não forem trocadas: não subir branch com migração não aplicada.
+Sem migração: pular 2–6. Prévias (push de outra branch) usam o banco de **teste** (`pcqloubofvswgyaeaxud`) desde 09/12: variáveis de Preview separadas das de Production. Branch com migração nova: aplique antes também no teste (`db push --remote=pcqloubofvswgyaeaxud --yes`, com backup). Confira o host na CSP da Prévia (`vercel curl` com URL completa) e o da produção. Nunca `vercel link`/`env pull`; nunca alterar variáveis de Production.
 
 Entregue o resultado como lista "pronto / pendente do dono / bloqueado", com a saída real de cada passo.
