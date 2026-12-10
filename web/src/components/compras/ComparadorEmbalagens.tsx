@@ -41,6 +41,16 @@ const rotulo = (c: Campos) => {
 };
 const custo = (c: CustoNormalizado) => `${fmtBRL(c.valor)} / ${BASE_DO_EIXO[c.eixo]}`;
 
+// O botão fica dentro de "Opções desta lista"; a gaveta fica fora dele, porque um <dialog> dentro de um <details>
+// fechado não aparece (e a folha do bipe também a abre).
+export function BotaoComparar() {
+  return (
+    <button type="button" className="row-action-btn" onClick={() => window.dispatchEvent(new CustomEvent(EVENTO_COMPARAR))}>
+      <Scale size={16} aria-hidden /> Comparar embalagens
+    </button>
+  );
+}
+
 // Duas embalagens (do mesmo produto ou de parecidos): qual custa menos por 100 g, 100 ml ou unidade. Abre numa gaveta
 // por cima da lista, de qualquer altura, sem sair da tela. Nada é gravado: é uma conta de bancada para a gôndola.
 export function ComparadorEmbalagens() {
@@ -53,12 +63,7 @@ export function ComparadorEmbalagens() {
   const [bManual, setBManual] = useState(false);
   const r = compararEmbalagens(embalagem(a), embalagem(b));
 
-  function abrir() {
-    ref.current?.showModal();
-    primeiro.current?.focus();
-  }
-
-  // Pedido da folha do bipe: a embalagem do produto bipado entra como A e o foco vai para o tamanho da B. Só preenche a A
+  // Abre pelo botão das opções da lista (sem detalhe) ou pela folha do bipe: aí a embalagem do produto bipado entra como A e o foco vai para o tamanho da B. Só preenche a A
   // se a gaveta estiver vazia: o que a pessoa já digitou não é sobrescrito.
   const estaVazia = useRef(true);
   const bManualRef = useRef(false);
@@ -69,7 +74,7 @@ export function ComparadorEmbalagens() {
   useEffect(() => {
     const aoPedir = (ev: Event) => {
       const d = (ev as CustomEvent<DetalheComparar>).detail;
-      if (estaVazia.current) {
+      if (d && estaVazia.current) {
         setA({ tamanho: d.tamanho, unidade: d.unidade, preco: d.preco, pacote: d.pacote });
         setB((atual) => (bManualRef.current ? atual : { ...atual, unidade: d.unidade }));
       }
@@ -151,68 +156,60 @@ export function ComparadorEmbalagens() {
   }
 
   return (
-    <>
-      <div className="compra-comparar-fixo">
-        <button type="button" className="chip compra-comparar-btn" onClick={abrir}>
-          <Scale size={16} aria-hidden /> Comparar
+    <dialog
+      ref={ref}
+      className="sheet"
+      aria-labelledby="comparador-titulo"
+      onClick={(ev) => {
+        if (ev.target === ev.currentTarget) ref.current?.close();
+      }}
+    >
+      <div className="sheet-head">
+        <h2 id="comparador-titulo">Comparar embalagens</h2>
+        <button type="button" className="sheet-close" aria-label="Fechar" onClick={() => ref.current?.close()}>
+          <X size={20} aria-hidden />
         </button>
       </div>
-
-      <dialog
-        ref={ref}
-        className="sheet"
-        aria-labelledby="comparador-titulo"
-        onClick={(ev) => {
-          if (ev.target === ev.currentTarget) ref.current?.close();
-        }}
-      >
-        <div className="sheet-head">
-          <h2 id="comparador-titulo">Comparar embalagens</h2>
-          <button type="button" className="sheet-close" aria-label="Fechar" onClick={() => ref.current?.close()}>
-            <X size={20} aria-hidden />
-          </button>
-        </div>
-        {linha("A", a, mudarA, primeiro)}
-        {linha("B", b, setB, tamanhoB)}
-        <div aria-live="polite" className="compra-comparar-resultado">
-          {!r && <p className="form-hint">Preencha tamanho e preço das duas para comparar.</p>}
-          {r?.tipo === "incomparavel" && (
-            <p className="form-hint">Não dá para comparar: uma é peso, outra é volume ou unidade.</p>
-          )}
-          {r && r.tipo !== "incomparavel" && (
-            <>
-              <p style={{ margin: "0 0 4px" }}>
-                A: <strong>{custo(r.a)}</strong> · B: <strong>{custo(r.b)}</strong>
+      {linha("A", a, mudarA, primeiro)}
+      {linha("B", b, setB, tamanhoB)}
+      <div aria-live="polite" className="compra-comparar-resultado">
+        {!r && <p className="form-hint">Preencha tamanho e preço das duas para comparar.</p>}
+        {r?.tipo === "incomparavel" && (
+          <p className="form-hint">Não dá para comparar: uma é peso, outra é volume ou unidade.</p>
+        )}
+        {r && r.tipo !== "incomparavel" && (
+          <>
+            <p style={{ margin: "0 0 4px" }}>
+              A: <strong>{custo(r.a)}</strong> · B: <strong>{custo(r.b)}</strong>
+            </p>
+            {r.tipo === "empate" && <p style={{ fontWeight: 700, margin: 0 }}>Praticamente o mesmo custo.</p>}
+            {r.tipo === "vence" && r.pequena && (
+              <p style={{ fontWeight: 700, margin: 0 }}>
+                Diferença pequena ({fmtPct(r.economiaPct)}): decida pela marca e pela qualidade.
+                <span style={{ display: "block", fontWeight: 400 }}>
+                  Pelo custo, {r.vencedor.toUpperCase()} ({rotulo(r.vencedor === "a" ? a : b)}) sai um pouco mais em conta.
+                </span>
               </p>
-              {r.tipo === "empate" && <p style={{ fontWeight: 700, margin: 0 }}>Praticamente o mesmo custo.</p>}
-              {r.tipo === "vence" && r.pequena && (
-                <p style={{ fontWeight: 700, margin: 0 }}>
-                  Diferença pequena ({fmtPct(r.economiaPct)}): decida pela marca e pela qualidade.
-                  <span style={{ display: "block", fontWeight: 400 }}>
-                    Pelo custo, {r.vencedor.toUpperCase()} ({rotulo(r.vencedor === "a" ? a : b)}) sai um pouco mais em conta.
-                  </span>
-                </p>
-              )}
-              {r.tipo === "vence" && !r.pequena && (
-                <p style={{ fontWeight: 700, margin: 0 }}>
-                  Mais vantajosa: {r.vencedor.toUpperCase()} ({rotulo(r.vencedor === "a" ? a : b)}) · {fmtPct(r.economiaPct)} mais
-                  barata
-                  <span style={{ display: "block", fontWeight: 400 }}>
-                    A {r.vencedor === "a" ? "B" : "A"} ({rotulo(r.vencedor === "a" ? b : a)}) custaria {fmtBRL(r.equivalente)} no
-                    preço da {r.vencedor.toUpperCase()}: {fmtBRL(r.economiaReais)} a menos.
-                  </span>
-                </p>
-              )}
-            </>
-          )}
-        </div>
-        <p className="form-hint" style={{ margin: 0 }}>
-          Compara só o custo por quantidade, com o preço da embalagem inteira. Confira marca, folhas e concentração.
-        </p>
-        <button type="button" className="row-action-btn" style={{ width: "100%" }} onClick={limpar}>
-          Limpar e comparar outro
-        </button>
-      </dialog>
-    </>
+            )}
+            {r.tipo === "vence" && !r.pequena && (
+              <p style={{ fontWeight: 700, margin: 0 }}>
+                Mais vantajosa: {r.vencedor.toUpperCase()} ({rotulo(r.vencedor === "a" ? a : b)}) · {fmtPct(r.economiaPct)} mais
+                barata
+                <span style={{ display: "block", fontWeight: 400 }}>
+                  A {r.vencedor === "a" ? "B" : "A"} ({rotulo(r.vencedor === "a" ? b : a)}) custaria {fmtBRL(r.equivalente)} no
+                  preço da {r.vencedor.toUpperCase()}: {fmtBRL(r.economiaReais)} a menos.
+                </span>
+              </p>
+            )}
+          </>
+        )}
+      </div>
+      <p className="form-hint" style={{ margin: 0 }}>
+        Compara só o custo por quantidade, com o preço da embalagem inteira. Confira marca, folhas e concentração.
+      </p>
+      <button type="button" className="row-action-btn" style={{ width: "100%" }} onClick={limpar}>
+        Limpar e comparar outro
+      </button>
+    </dialog>
   );
 }

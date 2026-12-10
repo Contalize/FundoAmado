@@ -24,7 +24,7 @@ import { fmtBRL, MONTH_NAMES } from "@/lib/format";
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
 import { AdicionarItem } from "@/components/compras/AdicionarItem";
-import { ComparadorEmbalagens } from "@/components/compras/ComparadorEmbalagens";
+import { BotaoComparar, ComparadorEmbalagens } from "@/components/compras/ComparadorEmbalagens";
 import { AtualizarSozinha } from "@/components/compras/AtualizarSozinha";
 import { FinalizarCompraModal } from "@/components/compras/FinalizarCompraModal";
 import { ItemDaLista } from "@/components/compras/ItemDaLista";
@@ -450,8 +450,6 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
         </section>
       )}
 
-      <PainelDespensa listaId={atual.id} itens={resDespensa.data ?? []} />
-
       <details className="card">
         <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Nova lista</summary>
         <NovaLista outros={outros} />
@@ -460,6 +458,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
       <details className="card">
         <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Opções desta lista</summary>
         <div className="row-actions">
+          <BotaoComparar />
           {(atual.compartilhada_com === null || atual.created_by === ctx.userId) && (
           <ActionButton
             className="row-action-btn excluir"
@@ -470,6 +469,8 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
           )}
         </div>
       </details>
+
+      <PainelDespensa listaId={atual.id} itens={resDespensa.data ?? []} />
 
       <ComparadorEmbalagens />
     </>

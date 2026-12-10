@@ -5,7 +5,6 @@ import { AlertTriangle, Package, Plus, RotateCcw, ShoppingCart, Trash2 } from "l
 import { excluirItem } from "@/app/(app)/compras/actions";
 import {
   adicionarItemDespensa,
-  ajustarEstoqueDespensa,
   excluirItemDespensa,
   reporDaDespensaParaLista,
 } from "@/app/(app)/compras/despensa-actions";
@@ -23,8 +22,8 @@ export interface ItemDespensa {
   unit: string | null;
 }
 
-// Ciclo Automático Despensa ➔ Lista de Compras (1 toque ou swipe para a direita):
-// tocar em "Acabou / Repor" envia direto para a Lista de Compras ativa com a quantidade padrão e mostra Toast com "Desfazer".
+// Ciclo Despensa ➔ Lista de Compras (1 toque ou swipe para a direita):
+// tocar em "Repor" envia direto para a Lista de Compras ativa com a quantidade padrão e mostra Toast com "Desfazer".
 export function PainelDespensa({ listaId, itens }: { listaId: string; itens: ItemDespensa[] }) {
   const [pending, startTransition] = useTransition();
   const [repostosIds, setRepostosIds] = useState<string[]>([]);
@@ -32,12 +31,11 @@ export function PainelDespensa({ listaId, itens }: { listaId: string; itens: Ite
   const alertas = itens.filter((i) => i.min_quantity > 0 && i.quantity <= i.min_quantity && !repostosIds.includes(i.id));
 
   function acabouRepor(item: ItemDespensa) {
-    const qtdAnterior = Number(item.quantity);
     const qtdPadrao = `${Math.max(1, Number(item.min_quantity) || 1)}${item.unit && item.unit !== "un" ? ` ${item.unit}` : ""}`;
     setRepostosIds((atual) => [...atual, item.id]);
 
     startTransition(async () => {
-      const r = await chamarAction(() => reporDaDespensaParaLista(item.id, listaId, item.name, qtdPadrao));
+      const r = await chamarAction(() => reporDaDespensaParaLista(listaId, item.name, qtdPadrao));
       if (r.error) {
         avisar(r.error);
         setRepostosIds((atual) => atual.filter((id) => id !== item.id));
@@ -48,9 +46,8 @@ export function PainelDespensa({ listaId, itens }: { listaId: string; itens: Ite
           aoTocar: () => {
             setRepostosIds((atual) => atual.filter((id) => id !== item.id));
             startTransition(async () => {
-              const adj = await chamarAction(() => ajustarEstoqueDespensa(item.id, qtdAnterior));
               const rs = await Promise.all(idsLista.map((id: string) => chamarAction(() => excluirItem(id))));
-              const erro = adj.error ?? rs.find((r) => r.error)?.error;
+              const erro = rs.find((r) => r.error)?.error;
               if (erro) avisar(erro);
             });
           },
@@ -67,7 +64,7 @@ export function PainelDespensa({ listaId, itens }: { listaId: string; itens: Ite
   }
 
   return (
-    <details className="card" open={alertas.length > 0}>
+    <details className="card">
       <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer", display: "flex", alignItems: "center", gap: 8 }}>
         <Package size={16} aria-hidden />
         <span>Despensa e reposição rápida ({itens.length})</span>
@@ -132,7 +129,7 @@ export function PainelDespensa({ listaId, itens }: { listaId: string; itens: Ite
                 onTouchEnd={(e) => {
                   const inicio = toqueInicio.current;
                   const fim = e.changedTouches[0];
-                  // Só o arrasto para a direita e quase na horizontal: rolar a lista na diagonal não zera o estoque.
+                  // Só o arrasto para a direita e quase na horizontal: rolar a lista na diagonal não repõe o item.
                   if (inicio && fim && fim.clientX - inicio.x > 65 && Math.abs(fim.clientY - inicio.y) < 30) {
                     acabouRepor(i);
                   }
@@ -143,7 +140,7 @@ export function PainelDespensa({ listaId, itens }: { listaId: string; itens: Ite
                   {i.name}
                   <span className="compra-qtd" style={{ color: baixo ? "var(--amber)" : undefined }}>
                     {" "}
-                    · {repostosIds.includes(i.id) ? "0" : i.quantity} {i.unit ?? "un"}
+                    · {i.quantity} {i.unit ?? "un"}
                     {baixo && " · repor"}
                   </span>
                 </span>
@@ -154,7 +151,7 @@ export function PainelDespensa({ listaId, itens }: { listaId: string; itens: Ite
                   onClick={() => acabouRepor(i)}
                   style={{ padding: "0 10px", fontSize: 12 }}
                 >
-                  <RotateCcw size={13} aria-hidden /> Acabou / Repor
+                  <RotateCcw size={13} aria-hidden /> Repor
                 </button>
                 <ConfirmButton
                   message={`Remover "${i.name}" da despensa?`}

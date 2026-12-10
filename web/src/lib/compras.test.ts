@@ -108,6 +108,13 @@ describe("sugerirSecao", () => {
     expect(sugerirSecao("Salada pronta")).toBe("Outros");
   });
 
+  it.each(["Molho de tomate", "molhos de tomate", "Extrato de tomate", "Polpa de tomate", "Tomate pelado", "Geleia de morango", "Batata palha"])(
+    "industrializado com nome de hortifruti é Mercearia: %s",
+    (nome) => {
+      expect(sugerirSecao(nome)).toBe("Mercearia");
+    },
+  );
+
   it("o que não reconhece vai para Outros", () => {
     expect(sugerirSecao("Pilha AA")).toBe("Outros");
     expect(sugerirSecao("")).toBe("Outros");

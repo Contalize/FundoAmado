@@ -41,43 +41,18 @@ export async function adicionarItemDespensa(formData: FormData): Promise<ActionR
   });
 }
 
-export async function ajustarEstoqueDespensa(id: string, novaQuantidade: number): Promise<ActionResult> {
-  return comContexto(async (ctx, supabase) => {
-    if (!ehUuid(id) || !Number.isFinite(novaQuantidade)) return falha("Item inválido.");
-    const quantity = Math.max(0, Math.round(novaQuantidade * 100) / 100);
-    const { error } = await supabase
-      .from("pantry_items")
-      .update({ quantity, updated_at: new Date().toISOString() })
-      .eq("id", id)
-      .eq("household_id", ctx.householdId);
-    if (error) return falha(msgErro(error, "Não foi possível atualizar o estoque."));
-    revalidar();
-    return OK;
-  });
-}
-
-// 1 toque "Acabou / Repor": zera o item na despensa e já o adiciona na Lista de Compras ativa com a quantidade padrão.
+// 1 toque "Repor": põe o item na lista ativa com a quantidade padrão. O estoque não muda (zerar deixava a despensa
+// em alerta permanente, já que nada a corrige depois).
 export async function reporDaDespensaParaLista(
-  pantryId: string,
   listaId: string,
   nome: string,
   quantidadePadrao: string,
 ): Promise<ActionResult & { itemCompraIds?: string[] }> {
-  return comContexto(async (ctx, supabase) => {
-    if (!ehUuid(pantryId) || !ehUuid(listaId) || typeof nome !== "string" || typeof quantidadePadrao !== "string") {
+  return comContexto(async () => {
+    if (!ehUuid(listaId) || typeof nome !== "string" || typeof quantidadePadrao !== "string") {
       return falha("Item inválido.");
     }
-
-    // A lista primeiro: se o item não entrar (lista invisível, apagada ou já com ele), a despensa não é zerada à toa.
-    const entrada = quantidadePadrao ? `${quantidadePadrao} ${nome}` : nome;
-    const r = await adicionarItemNatural(listaId, entrada);
-    if (!r.error) {
-      await supabase
-        .from("pantry_items")
-        .update({ quantity: 0, updated_at: new Date().toISOString() })
-        .eq("id", pantryId)
-        .eq("household_id", ctx.householdId);
-    }
+    const r = await adicionarItemNatural(listaId, quantidadePadrao ? `${quantidadePadrao} ${nome}` : nome);
     revalidar();
     return { error: r.error, itemCompraIds: r.ids };
   });

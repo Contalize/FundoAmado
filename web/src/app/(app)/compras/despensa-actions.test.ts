@@ -7,46 +7,31 @@ const banco = criarSupabaseFalso();
 vi.mock("@/lib/household", () => ({ getHouseholdContext: async () => estado.ctx }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => banco.client }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
-// A lista de compras não entra nestes testes.
-vi.mock("./actions", () => ({ adicionarItemNatural: vi.fn() }));
+const adicionar = vi.hoisted(() => vi.fn());
+vi.mock("./actions", () => ({ adicionarItemNatural: adicionar }));
 
-import { ajustarEstoqueDespensa } from "./despensa-actions";
+import { reporDaDespensaParaLista } from "./despensa-actions";
 
-const ITEM = "11111111-1111-4111-8111-111111111111";
-const quantidades = () => banco.chamadasDe("pantry_items", "update").map((c) => (c.payload as { quantity: number }).quantity);
+const LISTA = "22222222-2222-4222-8222-222222222222";
 
 beforeEach(() => {
   estado.ctx = { userId: "u1", householdId: "h1", memberId: "m1", members: [] };
   banco.limpar();
+  adicionar.mockReset();
 });
 
-describe("ajustarEstoqueDespensa", () => {
-  it("estoque nunca fica negativo", async () => {
-    for (const q of [-1, -0.01, -1e9]) expect(await ajustarEstoqueDespensa(ITEM, q)).toEqual({ error: null });
-    expect(quantidades()).toEqual([0, 0, 0]);
-  });
-
-  it("grava a quantidade em centésimos, filtrando por item e família", async () => {
-    await ajustarEstoqueDespensa(ITEM, 2.345);
-    await ajustarEstoqueDespensa(ITEM, 0);
-    expect(quantidades()).toEqual([2.35, 0]);
-    expect(banco.chamadas[0].filtros).toEqual([
-      ["eq", "id", ITEM],
-      ["eq", "household_id", "h1"],
-    ]);
-  });
-
-  it("quantidade que não é número finito ou id inválido não vai ao banco", async () => {
-    for (const q of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
-      expect((await ajustarEstoqueDespensa(ITEM, q)).error, String(q)).toBeTruthy();
-    }
-    expect((await ajustarEstoqueDespensa("abc", 1)).error).toBeTruthy();
+describe("reporDaDespensaParaLista", () => {
+  it("manda para a lista sem mexer no estoque", async () => {
+    adicionar.mockResolvedValue({ error: null, ids: ["i1"] });
+    expect(await reporDaDespensaParaLista(LISTA, "Arroz", "2 kg")).toEqual({ error: null, itemCompraIds: ["i1"] });
+    expect(adicionar).toHaveBeenCalledWith(LISTA, "2 kg Arroz");
     expect(banco.chamadas).toEqual([]);
   });
 
-  it("sem sessão não grava", async () => {
+  it("lista inválida ou sem sessão não adiciona", async () => {
+    expect((await reporDaDespensaParaLista("abc", "Arroz", "1")).error).toBeTruthy();
     estado.ctx = null;
-    expect((await ajustarEstoqueDespensa(ITEM, 1)).error).toBeTruthy();
-    expect(banco.chamadas).toEqual([]);
+    expect((await reporDaDespensaParaLista(LISTA, "Arroz", "1")).error).toBeTruthy();
+    expect(adicionar).not.toHaveBeenCalled();
   });
 });

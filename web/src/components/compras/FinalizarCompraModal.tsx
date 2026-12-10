@@ -1,9 +1,8 @@
 "use client";
 
 import { useId, useRef, useState, useTransition, type FormEvent } from "react";
-import { QrCode, ShoppingBag, User, Users, X, Zap } from "lucide-react";
-import { finalizarCompraNoMercado, processarCupomAutomatico } from "@/app/(app)/compras/actions";
-import { excluirLancamento } from "@/app/(app)/lancamentos/actions";
+import { ShoppingBag, User, Users, X } from "lucide-react";
+import { finalizarCompraNoMercado } from "@/app/(app)/compras/actions";
 import { avisar } from "@/lib/avisos";
 import { chamarAction } from "@/lib/chamar-action";
 import { fmtBRL } from "@/lib/format";
@@ -29,7 +28,6 @@ interface Props {
 // - Smart Defaults: da família, pago por mim (toggle 1 toque com inicial do parceiro), categoria Mercado e Pix/Cartão pré-selecionados.
 // - Chips clicáveis em vez de <select> escondido.
 // - Máscara automática de moeda estilo app de banco (inputMode="numeric", da direita para a esquerda).
-// - Cupom Fiscal NFC-e faz tudo sozinho em background com Toast + "Desfazer".
 export function FinalizarCompraModal({
   listaId,
   nomeLista,
@@ -58,7 +56,6 @@ export function FinalizarCompraModal({
   const [formaPagamentoId, setFormaPagamentoId] = useState(formaPadrao);
   const [respType, setRespType] = useState<ResponsavelTipo>(members.length > 1 && listaDaFamilia ? "casal" : "member");
   const [pagoPor, setPagoPor] = useState(meuMembroId);
-  const [cupomTexto, setCupomTexto] = useState("");
 
   function abrir() {
     setErro(null);
@@ -66,31 +63,6 @@ export function FinalizarCompraModal({
     if (!categoriaId && catPadrao) setCategoriaId(catPadrao);
     if (!formaPagamentoId && formaPadrao) setFormaPagamentoId(formaPadrao);
     ref.current?.showModal();
-  }
-
-  function lancarViaCupomAutomatico() {
-    if (!cupomTexto.trim()) return;
-    startTransition(async () => {
-      const r = await chamarAction(() => processarCupomAutomatico(cupomTexto, listaId));
-      if (r.error) {
-        setErro(r.error);
-      } else {
-        ref.current?.close();
-        setCupomTexto("");
-        const idLanc = "lancamentoId" in r ? r.lancamentoId : undefined;
-        const v = "valor" in r ? r.valor : undefined;
-        avisar(`Compra finalizada via NFC-e${v ? ` · ${fmtBRL(v)}` : ""}`, {
-          rotulo: "Desfazer",
-          aoTocar: () => {
-            if (!idLanc) return;
-            startTransition(async () => {
-              const { error } = await chamarAction(() => excluirLancamento(idLanc));
-              if (error) avisar(error);
-            });
-          },
-        });
-      }
-    });
   }
 
   function salvar(e: FormEvent<HTMLFormElement>) {
@@ -136,39 +108,6 @@ export function FinalizarCompraModal({
           <button type="button" className="sheet-close" aria-label="Fechar" onClick={() => ref.current?.close()}>
             <X size={20} aria-hidden />
           </button>
-        </div>
-
-        {/* Opção 1: NFC-e Automático em 1 toque */}
-        <div
-          style={{
-            padding: 10,
-            borderRadius: 8,
-            border: "1px dashed var(--casal)",
-            marginBottom: 14,
-          }}
-        >
-          <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6, display: "flex", alignItems: "center", gap: 6 }}>
-            <QrCode size={14} aria-hidden /> Tem o cupom fiscal (NFC-e)? O app faz o resto:
-          </div>
-          <div style={{ display: "flex", gap: 6 }}>
-            <input
-              type="text"
-              className="form-control"
-              value={cupomTexto}
-              onChange={(e) => setCupomTexto(e.target.value)}
-              placeholder="Cole a URL do QR Code ou 44 dígitos"
-              aria-label="URL ou chave da NFC-e"
-            />
-            <button
-              type="button"
-              className="row-action-btn pago"
-              disabled={pending || !cupomTexto.trim()}
-              onClick={lancarViaCupomAutomatico}
-              style={{ padding: "0 12px", whiteSpace: "nowrap" }}
-            >
-              <Zap size={14} aria-hidden /> Automático
-            </button>
-          </div>
         </div>
 
         <form onSubmit={salvar}>

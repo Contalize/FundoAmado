@@ -115,12 +115,15 @@ const PALAVRAS: Record<Exclude<SecaoCompra, "Outros">, string[]> = {
     "legume",
   ],
   Mercearia: [
-    "arroz", "feijao", "macarrao", "massa", "molho", "extrato de tomate", "oleo", "azeite", "sal",
+    "arroz", "feijao", "macarrao", "massa", "molho", "oleo", "azeite", "sal",
     "acucar", "farinha", "cafe", "biscoito", "bolacha", "cereal", "aveia", "granola", "atum", "sardinha",
     "milho", "ervilha", "vinagre", "tempero", "maionese", "ketchup", "mostarda", "chocolate",
     "achocolatado", "gelatina", "fermento", "pipoca", "salgadinho", "geleia", "mel",
   ],
 };
+
+// Industrializados que levam o nome de um hortifruti: valem antes de tudo ("molho de tomate" não é hortifruti).
+const INDUSTRIALIZADO = /(^| )(molho|extrato|geleia|polpa de tomate|tomate pelado|batata palha)s?( |$)/;
 
 const REGRAS = (Object.entries(PALAVRAS) as [Exclude<SecaoCompra, "Outros">, string[]][]).map(
   ([secao, chaves]) => ({
@@ -132,6 +135,7 @@ const REGRAS = (Object.entries(PALAVRAS) as [Exclude<SecaoCompra, "Outros">, str
 // Sugere a seção pelo nome; o que não reconhece vai para "Outros" (a pessoa pode escolher na hora).
 export function sugerirSecao(nome: string): SecaoCompra {
   const n = normalizar(nome);
+  if (INDUSTRIALIZADO.test(n)) return "Mercearia";
   return REGRAS.find((r) => r.casa.test(n))?.secao ?? "Outros";
 }
 
