@@ -32,10 +32,11 @@ describe("gerarParcelas", () => {
     expect(Number(soma.toFixed(2))).toBe(89.9);
   });
 
-  it("1ª parcela cai no mês seguinte à compra; vencimento no dia 20 informado por padrão", () => {
-    expect(parcelas[0].data).toBe("2026-10-01");
+  it("1ª parcela conta na data da compra, como à vista; vencimento no dia 20 do mês seguinte por padrão", () => {
+    expect(parcelas[0].data).toBe("2026-09-20");
+    expect(parcelas[1].data).toBe("2026-10-20");
     expect(parcelas[0].dataPagamento).toBe("2026-10-20");
-    expect(parcelas[11].data).toBe("2027-09-01");
+    expect(parcelas[11].data).toBe("2027-08-20");
     expect(parcelas[11].dataPagamento).toBe("2027-09-20");
   });
 
@@ -50,6 +51,12 @@ describe("gerarParcelas", () => {
     expect(p[0].dataPagamento).toBe("2026-01-31");
     expect(p[1].dataPagamento).toBe("2026-02-28");
     expect(p[2].dataPagamento).toBe("2026-03-31");
+  });
+
+  it("compra no dia 31: o mês curto usa o último dia, sem pular de mês", () => {
+    const datas = (compra: string) => gerarParcelas(300, 3, new Date(`${compra}T12:00:00`)).map((p) => p.data);
+    expect(datas("2026-01-31")).toEqual(["2026-01-31", "2026-02-28", "2026-03-31"]);
+    expect(datas("2027-12-31")).toEqual(["2027-12-31", "2028-01-31", "2028-02-29"]);
   });
 
   it("menos de 1 centavo por parcela: não parcela (a última sairia negativa) (LOG-18)", () => {

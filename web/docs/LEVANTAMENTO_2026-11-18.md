@@ -62,7 +62,7 @@ Bugs com dinheiro ou dados errados, correção pequena e prova no código:
 | LOG-06 | A | O atalho "+" diverge do formulário em 7 pontos. Os principais: abre em "casal"; com Crédito grava "Pago", sem cartão nem fatura; aceita Crédito em receita; adivinha a categoria e o valor sem mostrar. | `rapido-actions.ts:60`, `FabAcoesRapidas.tsx:53` | aberto | **sim** | M |
 | LOG-07 | M | Qualquer gasto da mesma categoria e com o mesmo valor "cobre" o fixo (Farmácia 100 cobre Academia 100). **Provado.** | `lib/fixos.ts:51` | aberto | **sim** | P |
 | LOG-08 | M | Débito automático lançado antes do vencimento nunca vira "Pago". | `lib/lancamentos.ts:94`, `orcamento/actions.ts:285` | aberto | não | P |
-| LOG-09 | M | A competência da 1ª parcela é sempre o dia 1 do mês seguinte. A mesma compra à vista fica no mês da compra. **Provado.** | `lib/lancamentos.ts:42` | aberto | **sim** | P |
+| LOG-09 | M | A competência da 1ª parcela é sempre o dia 1 do mês seguinte. A mesma compra à vista fica no mês da compra. **Provado.** | `lib/lancamentos.ts:42` | corrigido em 10/12 (D3: data da compra) | **sim** | P |
 | LOG-10 | M | Editar e marcar "Já paguei" grava o vencimento antigo como data de pagamento. | `lancamentos/actions.ts:264` | aberto | não | P |
 | LOG-11 | M | O mesmo cupom pode virar dois gastos: a chave fica só na `obs`. Usar `import_chave` (já tem índice único). | `compras/actions.ts:902` | aberto | não | P |
 | LOG-12 | M | A projeção desconta o fixo só por `recorrente_id`, enquanto a Sobra usa `fixosJaCobertos`, e assim conta em dobro. **Provado.** | `lib/projecao.ts:118` | aberto | não | P |
@@ -302,7 +302,7 @@ O teste foi feito em 390 px, com as telas principais também em 1280 px, no banc
 |---|---|---|---|
 | D1 | Escopo padrão do atalho "+" | UI-03, LOG-06a | "eu" (igual ao formulário, D6) ou manter "casal" |
 | D2 | Atalho "+" com Crédito | LOG-06b,c | recusar e mandar para o formulário completo, ou gravar já na fatura |
-| D3 | Competência da 1ª parcela | LOG-09 | data da compra, ou mês da fatura, para à vista e parcelado iguais |
+| D3 | Competência da 1ª parcela | LOG-09 | data da compra, ou mês da fatura, para à vista e parcelado iguais. **Decidido em 10/12: data da compra**; as parcelas já gravadas não mudam |
 | D4 | Quando um gasto solto "cobre" um fixo | LOG-07 | exigir a mesma descrição, ou categoria + valor + forma |
 | D5 | Mudar o vencimento do cartão | LOG-13 | mover as parcelas futuras ou só avisar |
 | D6 | Vocabulário | UI-11, UI-12 | 2 termos para escopo e 1 nome para a aba de Finanças |

@@ -13,9 +13,15 @@ function toIsoDate(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-// Port de Código.gs:1870-1931 (bloco de parcelamento do saveLancamento).
-// Cada parcela cai no mês seguinte ao anterior (1ª fatura = mês da compra
-// + 1); a última parcela absorve o arredondamento pra fechar o total.
+// O mesmo dia, `meses` depois; no mês mais curto, o último dia (31/01 → 28/02): sem isso o Date() do JS transborda para
+// o mês seguinte.
+function somarMeses(d: Date, meses: number): Date {
+  const ultimoDia = new Date(d.getFullYear(), d.getMonth() + meses + 1, 0).getDate();
+  return new Date(d.getFullYear(), d.getMonth() + meses, Math.min(d.getDate(), ultimoDia));
+}
+
+// Parte do parcelamento do saveLancamento (Código.gs:1870-1931). A 1ª parcela conta na data da compra, como à vista, e
+// cada uma das seguintes um mês depois (quando o dinheiro sai é o vencimento); a última absorve o arredondamento.
 export function gerarParcelas(
   valorTotal: number,
   parcelas: number,
@@ -35,24 +41,9 @@ export function gerarParcelas(
   for (let i = 0; i < n; i++) {
     const valor = (i < n - 1 ? baseC : ultimaC) / 100;
 
-    const instDate = new Date(dataCompra.getFullYear(), dataCompra.getMonth() + 1 + i, 1);
-
-    // Vencimento avança i meses a partir da base, usando o último dia do
-    // mês de destino quando a base cai num dia que não existe lá (ex.:
-    // dia 31 → fevereiro) — senão o Date() do JS transborda pro mês
-    // seguinte e erra o vencimento mostrado.
-    const dtPagAno = dtPagBase.getFullYear();
-    const dtPagMesIdx = dtPagBase.getMonth() + i;
-    const ultimoDiaMesDestino = new Date(dtPagAno, dtPagMesIdx + 1, 0).getDate();
-    const dtPagInst = new Date(
-      dtPagAno,
-      dtPagMesIdx,
-      Math.min(dtPagBase.getDate(), ultimoDiaMesDestino),
-    );
-
     out.push({
-      data: toIsoDate(instDate),
-      dataPagamento: toIsoDate(dtPagInst),
+      data: toIsoDate(somarMeses(dataCompra, i)),
+      dataPagamento: toIsoDate(somarMeses(dtPagBase, i)),
       valor,
       parcelaNum: i + 1,
       parcelaTotal: n,
