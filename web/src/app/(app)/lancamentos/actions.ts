@@ -277,9 +277,9 @@ export async function criarLancamento(
 }
 
 // Modal do "+": o mesmo caminho do formulário completo (cartão, fatura e parcelas inclusos), com as regras de cada forma
-// (lib/lancamento-rapido): o dinheiro sempre tem origem, conta ou cartão, para o saldo e a fatura baterem. Data, status e
-// vencimento saem daqui, nunca do pedido: hoje e pago; boleto agendado, a pagar no vencimento; débito automático que
-// repete vira fixo (0035) e o lançamento do mês nasce ligado a ele. Não redireciona: a pessoa fica onde estava e os ids
+// (lib/lancamento-rapido): o dinheiro sempre tem origem, conta ou cartão, para o saldo e a fatura baterem. Do pedido só
+// vem a data (hoje, se não vier; nunca futura); status e vencimento saem daqui: pago na própria data; boleto agendado, a
+// pagar no vencimento; débito automático que repete vira fixo (0035) e o lançamento do mês nasce ligado a ele. Não redireciona: a pessoa fica onde estava e os ids
 // voltam para o "Desfazer". Receita, e quem está sozinho na família, é sempre de quem lançou.
 export async function criarLancamentoRapido(
   formData: FormData,
@@ -324,7 +324,10 @@ export async function criarLancamentoRapido(
     const emCasal = tipo === "Despesa" && formData.get("respType") === "casal" && ctx.members.length > 1;
     formData.set("respType", emCasal ? "casal" : "member");
     if (emCasal) formData.set("splitPct", "50");
-    for (const campo of ["pago_por", "fatura", "data", "dataPagamento", "statusPagamento"]) formData.delete(campo);
+    // Sem o campo é hoje; campo enviado vazio é erro (a pessoa apagou a data).
+    const data = formData.has("data") ? texto(formData, "data") : hoje;
+    if (!dataNaFaixa(data) || data > hoje) return falha("Informe uma data até hoje.");
+    for (const campo of ["pago_por", "fatura", "dataPagamento", "statusPagamento"]) formData.delete(campo);
     if (!regra.podeParcelar) formData.set("parcelas", "1");
 
     const agendar = regra.podeAgendar && formData.get("agendar") === "1";
@@ -336,7 +339,7 @@ export async function criarLancamentoRapido(
     if (agendar) {
       const vencimento = texto(formData, "vencimento");
       if (!dataNaFaixa(vencimento)) return falha("Informe o vencimento.");
-      formData.set("data", hoje);
+      formData.set("data", data);
       formData.set("dataPagamento", vencimento);
       formData.set("statusPagamento", "A Pagar");
     } else if (repetir) {
@@ -348,8 +351,8 @@ export async function criarLancamentoRapido(
       formData.set("dataPagamento", vencimento);
       formData.set("statusPagamento", statusDaFixa(forma.nome, vencimento, hoje));
     } else {
-      formData.set("data", hoje);
-      formData.set("dataPagamento", hoje);
+      formData.set("data", data);
+      formData.set("dataPagamento", data);
       formData.set("statusPagamento", "Pago");
     }
 

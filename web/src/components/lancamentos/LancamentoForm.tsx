@@ -64,6 +64,7 @@ interface Props {
     escopo?: ResponsavelTipo;
     fornecedor?: string;
     projetoId?: string;
+    data?: string;
   };
   tipoInicial?: TipoLancamento;
   statusInicial?: StatusPagamento;
@@ -165,7 +166,7 @@ export function LancamentoForm({
   const [valorDoUltimo, setValorDoUltimo] = useState(0);
 
   const [descricao, setDescricao] = useState(base?.descricao ?? inicial?.descricao ?? "");
-  const [data, setData] = useState(lancamento?.data ?? hojeSP());
+  const [data, setData] = useState(lancamento?.data ?? inicial?.data ?? hojeSP());
   const [outroDia, setOutroDia] = useState(false);
   const [dataPagamento, setDataPagamento] = useState(lancamento?.data_pagamento ?? "");
   const [parcelas, setParcelas] = useState(1);

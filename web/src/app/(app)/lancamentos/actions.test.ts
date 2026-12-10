@@ -494,7 +494,7 @@ describe("criarLancamentoRapido (modal do +)", () => {
 
   it("Pix: sai da conta escolhida, hoje, à vista e pago; sem redirecionar; devolve os ids para o Desfazer", async () => {
     redirecionados.length = 0;
-    const r = await criarLancamentoRapido(form({ data: "2020-01-01", parcelas: "12", statusPagamento: "A Pagar" }));
+    const r = await criarLancamentoRapido(form({ parcelas: "12", statusPagamento: "A Pagar", dataPagamento: "2020-01-01" }));
     expect(r).toEqual({ error: null, ids: ["novo"] });
     expect(redirecionados).toEqual([]);
     expect(estado.gravados).toHaveLength(1);
@@ -509,6 +509,31 @@ describe("criarLancamentoRapido (modal do +)", () => {
       resp_type: "member",
       resp_member_id: "m1",
     });
+  });
+
+  it("outro dia: o gasto e o pagamento ficam na data escolhida", async () => {
+    await criarLancamentoRapido(form({ data: "2020-01-15" }));
+    expect(gravado()).toMatchObject({ data: "2020-01-15", data_pagamento: "2020-01-15", status_pagamento: "Pago" });
+  });
+
+  it("outro dia no crédito: a fatura é a da data da compra, não a de hoje", async () => {
+    forma("Crédito");
+    estado.leituras.cartoes = { dia_fechamento: 25, dia_vencimento: 5 };
+    await criarLancamentoRapido(form({ cartaoId: CARTAO, data: "2020-11-04" }));
+    expect(gravado()).toMatchObject({ data: "2020-11-04", data_pagamento: "2020-12-05", status_pagamento: "A Pagar" });
+  });
+
+  it("boleto de outro dia agendado: a data escolhida, a pagar no vencimento", async () => {
+    forma("Boleto");
+    await criarLancamentoRapido(form({ data: "2020-01-15", agendar: "1", vencimento: "2027-01-15" }));
+    expect(gravado()).toMatchObject({ data: "2020-01-15", data_pagamento: "2027-01-15", status_pagamento: "A Pagar" });
+  });
+
+  it("data futura, inválida ou apagada: erro, nada gravado (vazio não vira hoje)", async () => {
+    for (const data of ["2099-01-01", "2020-02-30", "ontem", "", "  "]) {
+      expect((await criarLancamentoRapido(form({ data }))).error).toBe("Informe uma data até hoje.");
+    }
+    expect(estado.gravados).toEqual([]);
   });
 
   it("“Onde foi?”: o local escolhido vai para fornecedor (sem espaços nas pontas); acima de 200 letras, recusa", async () => {

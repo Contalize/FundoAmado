@@ -100,10 +100,12 @@ interface Props {
 // Lançamento do "+": valor, descrição, categoria (com subcategoria), como pagou e de onde saiu, com o que cada forma pede
 // (lib/lancamento-rapido): Pix, débito e dinheiro saem de uma conta; crédito vai para um cartão, à vista ou parcelado,
 // na fatura; boleto é pago agora ou agendado; débito automático pode repetir todo mês. Grava pelo mesmo caminho do
-// formulário completo (criarLancamentoRapido), que confere as mesmas regras. Outra data e observação ficam no "Detalhar".
+// formulário completo (criarLancamentoRapido), que confere as mesmas regras. Observação e outra fatura ficam no "Detalhar".
 export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamilia, idValor, onLancado, onSair }: Props) {
   const [pending, startTransition] = useTransition();
   const hoje = hojeSP();
+  // "Quando?": hoje, ou um dia passado (lançar o extrato e a fatura).
+  const [dataEscolhida, setDataEscolhida] = useState(hoje);
   const [valorTexto, setValorTexto] = useState("");
   const [descricao, setDescricao] = useState("");
   const [categoriaEscolhida, setCategoriaEscolhida] = useState("");
@@ -158,6 +160,8 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
   const regra = regraDaForma(formaNome, tipo);
   const agendarAtivo = regra.podeAgendar && agendar;
   const repetirAtivo = regra.podeRepetir && repetir;
+  // O fixo nasce no dia do débito deste mês, não na data escolhida.
+  const data = repetirAtivo ? hoje : dataEscolhida || hoje;
   const parcelasAtivas = regra.podeParcelar ? parcelas : 1;
 
   // Conta: obrigatória fora do crédito; já vem a da última vez com esta forma (ou a carteira, no dinheiro).
@@ -176,7 +180,7 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
         (cartoesDoEscopo.length === 1 ? cartoesDoEscopo[0].id : ""));
   const cartao = cartoesDoEscopo.find((c) => c.id === cartaoId);
   // A fatura do fechamento (a do meio): a mesma que a action usa.
-  const fatura = cartao ? faturasPossiveis(hoje, cartao.dia_fechamento, cartao.dia_vencimento)[1] : null;
+  const fatura = cartao ? faturasPossiveis(data, cartao.dia_fechamento, cartao.dia_vencimento)[1] : null;
 
   const valorNum = moedaParaNumero(valorTexto.replace(/^([.,])/, "0$1").replace(/[.,]$/, "")) || 0;
   const previa =
@@ -184,7 +188,7 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
       ? previaDoParcelamento({
           total: valorNum,
           parcelas: parcelasAtivas,
-          hoje,
+          hoje: data,
           primeiraFatura: fatura,
           diaVencimento: cartao.dia_vencimento,
         })
@@ -194,9 +198,9 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
   const diaValido = Number.isInteger(diaNum) && diaNum >= 1 && diaNum <= 31;
   const vencimentoDoMes = diaValido ? vencimentoDoFixo(diaNum, Number(hoje.slice(5, 7)), Number(hoje.slice(0, 4))) : null;
 
-  // Projetos do período de hoje, do mesmo escopo, só em gasto avulso (o fixo não guarda projeto).
+  // Projetos do período da data, do mesmo escopo, só em gasto avulso (o fixo não guarda projeto).
   const projetosSugeridos =
-    !receita && !repetirAtivo && dados ? projetosDoPeriodo(dados.projetos, hoje, respType, dados.memberId) : [];
+    !receita && !repetirAtivo && dados ? projetosDoPeriodo(dados.projetos, data, respType, dados.memberId) : [];
   const projetoId = projetosSugeridos.some((p) => p.id === projetoEscolhido) ? projetoEscolhido : "";
 
   function trocarEscopo(novo: Escopo) {
@@ -207,6 +211,7 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
   // "Detalhar": o formulário completo com o que já foi escolhido (forma pela lembrança da última). Só preenche.
   const params = new URLSearchParams({ tipo, escopo: respType === "casal" ? "casal" : "meu" });
   if (valorNum > 0) params.set("valor", valorNum.toFixed(2));
+  if (data !== hoje) params.set("data", data);
   if (descricao.trim()) params.set("descricao", descricao.trim());
   if (categoriaId) params.set("categoria", categoriaId);
   if (lugarAtivo) params.set("onde", lugarAtivo);
@@ -279,7 +284,11 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
             ? receita
               ? "Escolha a conta onde entrou."
               : "Escolha a conta de onde saiu."
-            : agendarAtivo && !vencimento
+            : !repetirAtivo && !dataEscolhida
+              ? "Informe a data em “Quando?”."
+              : data > hoje
+              ? "Informe uma data até hoje."
+              : agendarAtivo && !vencimento
               ? "Informe o vencimento."
               : repetirAtivo && !diaValido
                 ? "Dia do débito inválido."
@@ -300,6 +309,7 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
     fd.set("categoriaId", categoria.id);
     fd.set("formaPagamentoId", formaId);
     fd.set("respType", respType);
+    fd.set("data", data);
     if (lugarAtivo) fd.set("fornecedor", lugarAtivo);
     if (projetoId) fd.set("projetoId", projetoId);
     if (contaId && regra.origem === "conta") fd.set("contaId", contaId);
@@ -403,6 +413,27 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
           />
         </div>
       </div>
+
+      {!repetirAtivo && (
+        <div>
+          <label className="form-label" htmlFor={`${idValor}-data`}>
+            Quando?
+          </label>
+          <input
+            id={`${idValor}-data`}
+            type="date"
+            className="form-control"
+            style={{ maxWidth: 200 }}
+            value={dataEscolhida}
+            min="2000-01-01"
+            max={hoje}
+            onChange={(e) => {
+              setDataEscolhida(e.target.value);
+              setErro(null);
+            }}
+          />
+        </div>
+      )}
 
       {erroDados ? (
         <p className="login-error" role="alert">
@@ -674,7 +705,7 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
         className="card-link"
         style={{ marginTop: 0, alignSelf: "flex-start" }}
       >
-        Detalhar: outra data, observação, projeto <ChevronRight size={16} aria-hidden />
+        Detalhar: observação, outra fatura, projeto <ChevronRight size={16} aria-hidden />
       </Link>
       <button type="submit" className="btn-submit" disabled={pending || !dados} style={{ minHeight: 52, fontSize: 17 }}>
         {pending

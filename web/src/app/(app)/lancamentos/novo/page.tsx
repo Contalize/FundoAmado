@@ -4,7 +4,7 @@ import { exigirHousehold } from "@/lib/household";
 import { ehUuid } from "@/lib/form";
 import { categoriaDoMercado } from "@/lib/compras";
 import { unwrap } from "@/lib/consulta";
-import { categoriaServeTipo, sugestoesDeCategoria, sugestoesDeTexto, ultimosValoresPorDescricao } from "@/lib/lancamentos";
+import { categoriaServeTipo, dataNaFaixa, sugestoesDeCategoria, sugestoesDeTexto, ultimosValoresPorDescricao } from "@/lib/lancamentos";
 import { LancamentoForm, type CartaoOpcao, type ContaOpcao, type ProjetoOpcao } from "@/components/lancamentos/LancamentoForm";
 import { criarLancamento } from "../actions";
 import type { Categoria, FormaPagamento, Lancamento } from "@/lib/supabase/types";
@@ -26,10 +26,11 @@ export default async function NovoLancamentoPage({
     escopo?: string;
     onde?: string;
     projeto?: string;
+    data?: string;
   }>;
 }) {
   const ctx = await exigirHousehold();
-  const { copiar, compra, valor, tipo, item, status, categoria, descricao, escopo, onde, projeto } = await searchParams;
+  const { copiar, compra, valor, tipo, item, status, categoria, descricao, escopo, onde, projeto, data } = await searchParams;
   // "Lance a renda" (Início): ?tipo=Receita abre já em Receita. Só os dois tipos valem; qualquer outro se ignora.
   const tipoInicial = tipo === "Receita" || tipo === "Despesa" ? tipo : undefined;
   // "Lançar conta a pagar" (A pagar e receber): ?status=A%20Pagar abre em "Agendar" ("Vou receber" na receita).
@@ -155,6 +156,7 @@ export default async function NovoLancamentoPage({
             fornecedor: typeof onde === "string" ? onde.trim().slice(0, 200) : undefined,
             // "Faz parte de…?" marcado no modal. O formulário só o mantém se servir à data e ao escopo; a action confere.
             projetoId: ehUuid(projeto) ? projeto : undefined,
+            data: typeof data === "string" && dataNaFaixa(data) ? data : undefined,
           }
         : categoriaPedida
           ? { descricao: typeof descricao === "string" ? descricao.slice(0, 60) : "", categoriaId: categoriaPedida }
