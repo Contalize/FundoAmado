@@ -505,6 +505,11 @@ describe("excluirItem e excluirLista", () => {
     expect(lista.filtros).toEqual(expect.arrayContaining([["household_id", ["h1"]]]));
   });
 
+  it("item já arquivado (histórico da compra) não é apagado", async () => {
+    await excluirItem(ITEM);
+    expect(gravacoes()[0].filtros).toEqual(expect.arrayContaining([["arquivado_em", [null]]]));
+  });
+
   it("id inválido não chega ao banco", async () => {
     expect((await excluirItem("x")).error).toBe("Item inválido.");
     expect((await excluirLista("x")).error).toBe("Lista inválida.");
@@ -527,6 +532,12 @@ describe("limparComprados", () => {
         ["arquivado_em", [null]],
       ]),
     );
+  });
+
+  it("com ids, arquiva só eles (o que a outra pessoa marcou depois fica)", async () => {
+    const id = "88888888-8888-4888-8888-888888888881";
+    await limparComprados(LISTA, [id]);
+    expect(gravacoes()[0].filtros).toEqual(expect.arrayContaining([["id", [[id]]]]));
   });
 
   it("lista inválida", async () => {
@@ -626,6 +637,17 @@ describe("finalizarCompraNoMercado", () => {
     estado.leituras["id, resp_type"] = { data: [{ id: CONTA, resp_type: "casal" }], error: null };
     await finalizarCompraNoMercado(LISTA, compra({ contaId: CONTA }));
     expect(rpc("fechar_compra")!.p_lancamento).toMatchObject({ conta_id: CONTA, status_pagamento: "Pago" });
+  });
+
+  it("gasto parecido, inclusive de cupom: pergunta antes e nada é gravado", async () => {
+    const parecido = { id: LANC, valor: 13.5, data: "2026-12-10", descricao: "Mercado (NFC-e)", import_chave: "nfce:123" };
+    estado.leituras["id, valor, data, descricao, import_chave"] = { data: [parecido], error: null };
+    const r = await finalizarCompraNoMercado(LISTA, compra());
+    expect(r.error).toMatch(/parecido/);
+    expect(r.parecido).toMatchObject({ valor: 13.5, descricao: "Mercado (NFC-e)" });
+    expect(gravacoes()).toEqual([]);
+
+    expect(await finalizarCompraNoMercado(LISTA, compra({ outraCompra: "1" }))).toMatchObject({ error: null, lancamentoId: LANC });
   });
 
   it("sem item no pedido, nada é gravado", async () => {

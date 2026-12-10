@@ -13,6 +13,7 @@ import {
   normalizar,
   situacaoDoMercado,
   subtotalItens,
+  totalSeTodosComPreco,
   ultimaCompra,
   ultimoPreco,
   type ItemDeHistorico,
@@ -428,7 +429,8 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
               listaId={atual.id}
               nomeLista={atual.nome}
               listaDaFamilia={atual.compartilhada_com === null}
-              subtotalCarrinho={totalCarrinho}
+              totalCarrinho={totalSeTodosComPreco(noCarrinho)}
+              semPreco={noCarrinho.filter((i) => i.preco == null).length}
               noCarrinho={noCarrinho.map((i) => i.id)}
               categorias={categoriasDespesa}
               members={ctx.members}

@@ -423,7 +423,9 @@ export async function excluirItem(id: string): Promise<ActionResult> {
       .from("itens_compra")
       .delete()
       .eq("id", id)
-      .eq("household_id", ctx.householdId);
+      .eq("household_id", ctx.householdId)
+      // Arquivado é o histórico da compra (preços e vínculo com o gasto): um "Desfazer" atrasado não o apaga.
+      .is("arquivado_em", null);
     if (error) return falha(msgErro(error, "Não foi possível excluir o item."));
     revalidar();
     return OK;
@@ -451,16 +453,18 @@ async function arquivarComprados(
   supabase: Awaited<ReturnType<typeof createClient>>,
   householdId: string,
   listaId: string,
+  ids?: string[],
 ) {
   // select("*"): devolve as linhas arquivadas (o total do fechar compra sai delas, atomicamente) e segue
   // funcionando antes da 0013, quando a coluna preco ainda não existe.
-  return supabase
+  const comprados = supabase
     .from("itens_compra")
     .update({ arquivado_em: new Date().toISOString() })
     .eq("household_id", householdId)
     .eq("lista_id", listaId)
     .not("comprado_em", "is", null)
-    .is("arquivado_em", null)
+    .is("arquivado_em", null);
+  return (ids ? comprados.in("id", ids.filter(ehUuid)) : comprados)
     .select("*")
     .returns<ItemCompra[]>();
 }
@@ -608,10 +612,11 @@ async function abastecerDespensa(
 
 const DESPENSA_FALHOU = "A compra foi lançada, mas a despensa e o catálogo não foram atualizados.";
 
-export async function limparComprados(listaId: string): Promise<ActionResult> {
+// `ids`: só os itens que a pessoa viu (o que a outra marcar no meio-tempo fica no carrinho).
+export async function limparComprados(listaId: string, ids?: string[]): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
     if (!ehUuid(listaId)) return falha("Lista inválida.");
-    const { error } = await arquivarComprados(supabase, ctx.householdId, listaId);
+    const { error } = await arquivarComprados(supabase, ctx.householdId, listaId, Array.isArray(ids) ? ids : undefined);
     if (error) return falha(msgErro(error, "Não foi possível limpar os itens comprados."));
     revalidar();
     return OK;
@@ -701,7 +706,7 @@ const JA_FINALIZADA = "Esta compra já foi finalizada. Recarregue a página.";
 export async function finalizarCompraNoMercado(
   listaId: string,
   formData: FormData,
-): Promise<ActionResult & { lancamentoId?: string }> {
+): Promise<ActionResult & { lancamentoId?: string; parecido?: GastoParecido }> {
   return comContexto(async (ctx, supabase) => {
     if (!ehUuid(listaId)) return falha("Lista inválida.");
 
@@ -766,6 +771,13 @@ export async function finalizarCompraNoMercado(
     if (itens.length === 0) return falha(JA_FINALIZADA);
     const origem = await origemDoDinheiro(supabase, ctx.householdId, formData, forma.nome, respType, hoje);
     if ("erro" in origem) return falha(origem.erro);
+
+    // A compra pode já estar lançada (cupom lido sem baixa, extrato, à mão): a tela pergunta antes de gravar outra.
+    if (formData.get("outraCompra") !== "1") {
+      const { parecido, error: erroParecido } = await gastoParecido(supabase, ctx.householdId, valor, hoje, true);
+      if (erroParecido) return falha(msgErro(erroParecido, "Não foi possível conferir os gastos recentes."));
+      if (parecido) return { ...falha("Já existe um gasto parecido."), parecido };
+    }
 
     const { data: lancamentoId, error } = await supabase.rpc("fechar_compra", {
       p_lista: listaId,
@@ -990,8 +1002,9 @@ const noCarrinhoDe = (supabase: Cliente, householdId: string, listaIds: string[]
     .is("arquivado_em", null)
     .returns<ItemCompra[]>();
 
-// Gasto sem cupom (inclusive o importado do extrato), de ontem a amanhã, com diferença de até R$ 2 ou 3%: provavelmente a mesma compra, fechada à mão.
-async function gastoParecido(supabase: Cliente, householdId: string, valor: number, hoje: string) {
+// Gasto de ontem a amanhã, com diferença de até R$ 2 ou 3% (inclusive o importado do extrato): provavelmente a mesma
+// compra. Ao ler um cupom, os gastos de outro cupom ficam de fora (`comCupom` falso): são outra compra.
+async function gastoParecido(supabase: Cliente, householdId: string, valor: number, hoje: string, comCupom = false) {
   const dia = (n: number) => new Date(Date.parse(`${hoje}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
   const { data, error } = await supabase
     .from("lancamentos")
@@ -1004,7 +1017,7 @@ async function gastoParecido(supabase: Cliente, householdId: string, valor: numb
     .returns<(Omit<GastoParecido, "importado"> & { import_chave?: string | null })[]>();
   const folga = Math.max(2, valor * 0.03);
   const perto = (data ?? [])
-    .filter((l) => !l.import_chave?.startsWith("nfce:") && Math.abs(l.valor - valor) <= folga)
+    .filter((l) => (comCupom || !l.import_chave?.startsWith("nfce:")) && Math.abs(l.valor - valor) <= folga)
     .sort((a, b) => Math.abs(a.valor - valor) - Math.abs(b.valor - valor));
   const [p] = perto;
   const parecido: GastoParecido | null = p

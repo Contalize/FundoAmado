@@ -2,12 +2,12 @@
 
 import { useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { ShoppingBag, User, Users, X } from "lucide-react";
-import { desfazerCompra, finalizarCompraNoMercado } from "@/app/(app)/compras/actions";
+import { desfazerCompra, finalizarCompraNoMercado, limparComprados, type GastoParecido } from "@/app/(app)/compras/actions";
 import { dadosParaLancar, type DadosParaLancar } from "@/app/(app)/lancamentos/rapido-actions";
 import { CamposPagamento, usePagamento } from "@/components/compras/PagamentoDaCompra";
 import { avisar } from "@/lib/avisos";
 import { chamarAction } from "@/lib/chamar-action";
-import { fmtBRL } from "@/lib/format";
+import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { digitosParaValor, formatarCentavosBRL } from "@/lib/moeda";
 import { ChipsPagador } from "@/components/lancamentos/ChipsPagador";
 import type { Categoria, HouseholdMember, ResponsavelTipo } from "@/lib/supabase/types";
@@ -17,7 +17,9 @@ interface Props {
   nomeLista: string;
   // false = a lista é de algumas pessoas: o gasto nasce "só meu" e sem o nome da lista, que a família não deve ver.
   listaDaFamilia: boolean;
-  subtotalCarrinho: number;
+  // Total do carrinho, só quando todos os itens têm preço; senão null (a soma parcial subestimaria o gasto).
+  totalCarrinho: number | null;
+  semPreco: number;
   // Ids no carrinho agora; o modal guarda os de quando abriu.
   noCarrinho: string[];
   categorias: Pick<Categoria, "id" | "nome" | "nivel1">[];
@@ -35,7 +37,8 @@ export function FinalizarCompraModal({
   listaId,
   nomeLista,
   listaDaFamilia,
-  subtotalCarrinho,
+  totalCarrinho,
+  semPreco,
   noCarrinho,
   categorias,
   members,
@@ -48,7 +51,8 @@ export function FinalizarCompraModal({
   const [erro, setErro] = useState<string | null>(null);
 
   const catPadrao = categoriaSugeridaId ?? categorias[0]?.id ?? "";
-  const [valorMoeda, setValorMoeda] = useState<number>(subtotalCarrinho);
+  const [valorMoeda, setValorMoeda] = useState<number>(totalCarrinho ?? 0);
+  const [parecido, setParecido] = useState<GastoParecido | null>(null);
   const [categoriaId, setCategoriaId] = useState(catPadrao);
   const [respType, setRespType] = useState<ResponsavelTipo>(members.length > 1 && listaDaFamilia ? "casal" : "member");
   const [pagoPor, setPagoPor] = useState(meuMembroId);
@@ -58,7 +62,8 @@ export function FinalizarCompraModal({
 
   function abrir() {
     setErro(null);
-    setValorMoeda(subtotalCarrinho);
+    setValorMoeda(totalCarrinho ?? 0);
+    setParecido(null);
     if (!categoriaId && catPadrao) setCategoriaId(catPadrao);
     setItens(noCarrinho);
     ref.current?.showModal();
@@ -86,12 +91,16 @@ export function FinalizarCompraModal({
     dados.set("categoriaId", categoriaId);
     dados.set("respType", respType);
     dados.set("pago_por", pagoPor);
+    // Com a pergunta na tela, o botão de envio é o "Não, é outra compra".
+    if (parecido) dados.set("outraCompra", "1");
 
     startTransition(async () => {
       const r = await chamarAction(() => finalizarCompraNoMercado(listaId, dados));
       const id = "lancamentoId" in r ? r.lancamentoId : undefined;
       if (!id) {
-        setErro(r.error);
+        const achado = "parecido" in r ? r.parecido : undefined;
+        if (achado) setParecido(achado);
+        setErro(achado ? null : r.error);
         return;
       }
       ref.current?.close();
@@ -107,6 +116,15 @@ export function FinalizarCompraModal({
     });
   }
 
+  function soLimpar() {
+    startTransition(async () => {
+      const { error } = await chamarAction(() => limparComprados(listaId, itens));
+      if (error) return setErro(error);
+      ref.current?.close();
+      avisar("Carrinho limpo. Nenhum gasto novo foi lançado.", undefined, "ok");
+    });
+  }
+
   // Mostra até 6 categorias principais em Chips (incluindo sempre a sugerida do mercado)
   const categoriasChips = categorias.slice(0, 6);
   if (categoriaSugeridaId && !categoriasChips.some((c) => c.id === categoriaSugeridaId)) {
@@ -118,7 +136,7 @@ export function FinalizarCompraModal({
     <>
       <button type="button" className="row-action-btn pago" onClick={abrir}>
         <ShoppingBag size={16} aria-hidden /> Finalizar compra
-        {subtotalCarrinho > 0 ? ` (${fmtBRL(subtotalCarrinho)})` : ""}
+        {totalCarrinho ? ` (${fmtBRL(totalCarrinho)})` : ""}
       </button>
 
       <dialog ref={ref} className="sheet" aria-labelledby={`${idBase}-titulo`}>
@@ -144,11 +162,19 @@ export function FinalizarCompraModal({
               inputMode="numeric"
               className="form-control"
               value={valorMoeda > 0 ? `R$ ${formatarCentavosBRL(valorMoeda)}` : ""}
-              onChange={(e) => setValorMoeda(digitosParaValor(e.target.value))}
+              onChange={(e) => {
+                setValorMoeda(digitosParaValor(e.target.value));
+                setParecido(null);
+              }}
               placeholder="R$ 0,00"
               style={{ fontSize: 20, fontWeight: 800, color: "var(--casal)" }}
               required
             />
+            {semPreco > 0 && (
+              <p className="form-hint">
+                {semPreco === 1 ? "1 item sem preço" : `${semPreco} itens sem preço`}: digite o total pago.
+              </p>
+            )}
           </div>
 
           {/* Quem pagou: Toggle de 1 toque com inicial do parceiro */}
@@ -213,8 +239,25 @@ export function FinalizarCompraModal({
             </p>
           )}
 
+          {parecido && (
+            <div className="form-group" role="alert">
+              <p>
+                Já existe um gasto parecido: {parecido.descricao}, {fmtBRL(parecido.valor)}, em {fmtDataBR(parecido.data)}.
+                É a mesma compra?
+              </p>
+              <button type="button" className="row-action-btn pago" disabled={pending} onClick={soLimpar}>
+                Sim, só limpar o carrinho
+              </button>
+              <p className="form-hint">Limpar não lança gasto nem atualiza a despensa.</p>
+            </div>
+          )}
+
           <button type="submit" className="btn-submit" disabled={pending || !dados}>
-            {pending ? "Finalizando…" : `Confirmar ${valorMoeda > 0 ? fmtBRL(valorMoeda) : ""}`}
+            {pending
+              ? "Finalizando…"
+              : parecido
+                ? `Não, é outra compra: lançar ${fmtBRL(valorMoeda)}`
+                : `Confirmar ${valorMoeda > 0 ? fmtBRL(valorMoeda) : ""}`}
           </button>
         </form>
       </dialog>

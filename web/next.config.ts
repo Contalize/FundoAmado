@@ -14,6 +14,7 @@ const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT
 // Só em produção: em desenvolvimento o React usa eval e o hot reload quebraria.
 // CSP_MODO=report grava a política como "só relatório" (não bloqueia nada): válvula de escape se uma tela
 // legítima for barrada, sem precisar mexer no código.
+const soRelatorio = process.env.CSP_MODO === "report";
 const csp = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
@@ -25,7 +26,8 @@ const csp = [
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",
-  "upgrade-insecure-requests",
+  // Em modo "só relatório" o navegador ignora esta diretiva e acusa erro no console de toda página.
+  ...(soRelatorio ? [] : ["upgrade-insecure-requests"]),
 ].join("; ");
 
 const securityHeaders = [
@@ -39,7 +41,7 @@ const securityHeaders = [
         // Sem includeSubDomains nem preload de propósito: valem para o domínio inteiro e são difíceis de desfazer.
         { key: "Strict-Transport-Security", value: "max-age=63072000" },
         {
-          key: process.env.CSP_MODO === "report" ? "Content-Security-Policy-Report-Only" : "Content-Security-Policy",
+          key: soRelatorio ? "Content-Security-Policy-Report-Only" : "Content-Security-Policy",
           value: csp,
         },
       ]),
