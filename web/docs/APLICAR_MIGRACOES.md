@@ -237,7 +237,7 @@ Provada em PGlite (0001..0035 do zero, 11 checagens: as 4 combinações de escop
 
 ## Migração 0037: fechamento de compra (aplicar ANTES de publicar o Mercado novo)
 
-> No banco real: **não aplicada**.
+> No banco real: **aplicada em 10/12/2026** pelo `db push`, com backup de papéis, esquema e dados em `C:\Users\afons\Backups\FundoAmado\2026-12-10-antes-0037\` e conferência só de leitura (funções, coluna, índice, contagens e policies iguais às de antes).
 Aditiva: `lancamentos` ganha `unique (id, household_id)`; `itens_compra` ganha `lancamento_id` (chave composta com a família, `on delete set null (lancamento_id)`) o índice único `lancamentos_cupom_uk` (o mesmo cupom NFC-e não entra duas vezes na família) e as funções `fechar_compra` (gasto + baixa numa transação; recusa se o carrinho mudou) e `desfazer_compra`. As duas são INVOKER. Sem a 0037, "Finalizar compra" e o cupom com baixa na lista falham: por isso o banco vem primeiro.
 
 Caminho: o da esteira (`release-management`): backup → `db push --dry-run --remote` → `db push --remote --yes` → conferir `to_regprocedure('public.fechar_compra(uuid,uuid[],jsonb)')` e a coluna `itens_compra.lancamento_id`.

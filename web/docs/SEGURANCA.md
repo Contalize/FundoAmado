@@ -46,7 +46,7 @@ Agente de IA / MCP ────────────────────�
 | **Limites de texto e de datas** (descrição ≤ 200, obs ≤ 2000, datas 2000–2100, parcelas 1–48) | **0018** | **preparado** |
 | **Conta no fixo:** `recorrentes.conta_id` com FK composta para `contas` e gatilho `recorrentes_guard_conta` (fixo da família só em conta da família; fixo pessoal só em conta pessoal de quem paga), porque o fixo do casal é lançado por quem abrir o app e a conta pessoal só aceita lançamento do casal do dono | **0035** | **preparado** (provada em PGlite, 07/12) |
 | **Projeto no lançamento:** a action confere antes de gravar que o projeto existe para quem lança (RLS esconde o privado do outro) e tem o mesmo escopo ("Só meu" × "De todos"), além do gatilho `guard_projeto_escopo` (0004); a sugestão por período ("Faz parte de…?") nunca liga sozinha. `projetos.data_inicio` com `check` de período e faixa | **0036** | **preparado** (provada em PGlite, 07/12) |
-| **Fechamento de compra:** `fechar_compra` e `desfazer_compra` são INVOKER (RLS e gatilhos de quem chama), sem `anon`; família, autor e tipo não vêm do pedido; carrinho que mudou não grava nada; `lancamentos_cupom_uk` barra o mesmo cupom NFC-e pelas duas pessoas; item ↔ gasto com FK composta | **0037** | **só no banco de teste** (PGlite 23 checagens, revisor-seguranca, 10/12) |
+| **Fechamento de compra:** `fechar_compra` e `desfazer_compra` são INVOKER (RLS e gatilhos de quem chama), sem `anon`; família, autor e tipo não vêm do pedido; carrinho que mudou não grava nada; `lancamentos_cupom_uk` barra o mesmo cupom NFC-e pelas duas pessoas; item ↔ gasto com FK composta | **0037** | **em vigor** no banco real desde 10/12 (PGlite 23 checagens, revisor-seguranca) |
 
 ### Aplicação (Next.js)
 
