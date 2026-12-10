@@ -5,11 +5,12 @@ import { flushSync } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeftRight, Barcode, Plus, QrCode, ShoppingCart, TrendingDown, TrendingUp, Upload, X, Zap } from "lucide-react";
-import { excluirItem, processarCupomAutomatico } from "@/app/(app)/compras/actions";
+import { excluirItem, lerCupom, type CupomLido } from "@/app/(app)/compras/actions";
 import { adicionarRapidoNaPrimeiraLista } from "@/app/(app)/compras/despensa-actions";
 import { excluirLancamento } from "@/app/(app)/lancamentos/actions";
 import { excluirRecorrente } from "@/app/(app)/orcamento/actions";
 import { dadosParaLancar, type DadosParaLancar } from "@/app/(app)/lancamentos/rapido-actions";
+import { ConfirmarCupom } from "@/components/compras/ConfirmarCupom";
 import { BarcodeScannerModal } from "@/components/compras/BarcodeScannerModal";
 import { BotaoMicrofone } from "@/components/BotaoMicrofone";
 import { LancamentoRapido, type Lancado } from "@/components/lancamentos/LancamentoRapido";
@@ -27,6 +28,8 @@ export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) 
   const [scannerAberto, setScannerAberto] = useState(false);
   const [itemTexto, setItemTexto] = useState("");
   const [cupomTexto, setCupomTexto] = useState("");
+  // O cupom lido, esperando a confirmação: nada foi gravado ainda.
+  const [cupom, setCupom] = useState<CupomLido | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [modo, setModo] = useState<"gasto" | "receita" | "item" | "cupom">("gasto");
   // Cada abertura monta o lançamento do zero (valor, categoria, conta… e o escopo volta a "Só meu").
@@ -45,6 +48,7 @@ export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) 
 
   function trocarModo(novo: typeof modo) {
     setErro(null);
+    setCupom(null);
     setModo(novo);
   }
 
@@ -55,6 +59,7 @@ export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) 
       setAbertura((n) => n + 1);
       setItemTexto("");
       setCupomTexto("");
+      setCupom(null);
     });
     ref.current?.showModal();
     document.getElementById(`${idBase}-valor`)?.focus();
@@ -127,33 +132,18 @@ export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) 
     });
   }
 
-  // 3. Do Cupom Fiscal (NFC-e) para Tudo em Background
+  // 3. Cupom fiscal (NFC-e): lê primeiro; quem grava é a confirmação (ConfirmarCupom).
   function processarCupom(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const texto = cupomTexto.trim();
     if (!texto) return;
     setErro(null);
+    setCupom(null);
 
     startTransition(async () => {
-      const r = await chamarAction(() => processarCupomAutomatico(texto));
-      if (r.error) {
-        setErro(r.error);
-      } else {
-        setCupomTexto("");
-        fechar();
-        const idLanc = "lancamentoId" in r ? r.lancamentoId : undefined;
-        const val = "valor" in r ? r.valor : undefined;
-        avisar(`NFC-e lançada e lista baixada${val ? ` · ${fmtBRL(val)}` : ""}`, {
-          rotulo: "Desfazer",
-          aoTocar: () => {
-            if (!idLanc) return;
-            startTransition(async () => {
-              const { error } = await chamarAction(() => excluirLancamento(idLanc));
-              if (error) avisar(error);
-            });
-          },
-        }, "ok");
-      }
+      const r = await chamarAction(() => lerCupom(texto));
+      if (r.error || !("cupom" in r) || !r.cupom) setErro(r.error);
+      else setCupom(r.cupom);
     });
   }
 
@@ -254,9 +244,10 @@ export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) 
         )}
 
         {modo === "cupom" && (
+        <>
         <form onSubmit={processarCupom}>
           <label className="form-label" htmlFor={`${idBase}-cupom`}>
-            Cupom fiscal (NFC-e): lança o gasto e marca os itens como comprados
+            Cupom fiscal (NFC-e): confira antes de lançar
           </label>
           <div style={{ display: "flex", gap: 8 }}>
             <input
@@ -264,7 +255,10 @@ export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) 
               className="form-control"
               style={{ flex: 1, minWidth: 0 }}
               value={cupomTexto}
-              onChange={(e) => setCupomTexto(e.target.value)}
+              onChange={(e) => {
+                setCupomTexto(e.target.value);
+                setCupom(null);
+              }}
               placeholder="Cole a URL SEFAZ ou 44 dígitos"
               autoComplete="off"
               autoFocus
@@ -275,10 +269,24 @@ export function FabAcoesRapidas({ emFamilia }: { emFamilia: Promise<boolean> }) 
               disabled={pending}
               style={{ minHeight: 44, padding: "0 12px", whiteSpace: "nowrap" }}
             >
-              <Zap size={14} aria-hidden /> Lançar cupom
+              <Zap size={14} aria-hidden /> Ler cupom
             </button>
           </div>
         </form>
+        {cupom && (
+          <ConfirmarCupom
+            key={cupomTexto}
+            texto={cupomTexto.trim()}
+            cupom={cupom}
+            dados={dados}
+            onFeito={() => {
+              setCupomTexto("");
+              setCupom(null);
+              fechar();
+            }}
+          />
+        )}
+        </>
         )}
 
         {erro && (

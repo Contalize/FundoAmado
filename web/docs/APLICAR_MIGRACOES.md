@@ -235,6 +235,15 @@ Coluna nova e nula `recorrentes.conta_id` (FK composta para `contas`, `on delete
 
 Provada em PGlite (0001..0035 do zero, 11 checagens: as 4 combinações de escopo, conta de outra família, fixo sem conta, editar sem trocar a conta, trocar o escopo mantendo a conta, excluir a conta solta o fixo, reaplicar). Reverter: `drop trigger recorrentes_guard_conta on public.recorrentes; drop function public.recorrentes_guard_conta(); alter table public.recorrentes drop column conta_id;` (os lançamentos já gerados guardam a conta deles).
 
+## Migração 0037: fechamento de compra (aplicar ANTES de publicar o Mercado novo)
+
+> No banco real: **não aplicada**.
+Aditiva: `lancamentos` ganha `unique (id, household_id)`; `itens_compra` ganha `lancamento_id` (chave composta com a família, `on delete set null (lancamento_id)`) o índice único `lancamentos_cupom_uk` (o mesmo cupom NFC-e não entra duas vezes na família) e as funções `fechar_compra` (gasto + baixa numa transação; recusa se o carrinho mudou) e `desfazer_compra`. As duas são INVOKER. Sem a 0037, "Finalizar compra" e o cupom com baixa na lista falham: por isso o banco vem primeiro.
+
+Caminho: o da esteira (`release-management`): backup → `db push --dry-run --remote` → `db push --remote --yes` → conferir `to_regprocedure('public.fechar_compra(uuid,uuid[],jsonb)')` e a coluna `itens_compra.lancamento_id`.
+
+Provada em PGlite (0001..0036 do zero e a 0037 por cima, com RLS ligada, 23 checagens: família/autor/tipo não vêm do pedido, carrinho que mudou não grava nada, mesmo cupom pelas duas pessoas, segunda tentativa recusada sem gasto novo, outra família, lista restrita, compra individual do outro, desfazer duas vezes, exclusão do gasto solta o vínculo, cartão na fatura, anônimo, reaplicar). Reverter: `drop function public.fechar_compra(uuid, uuid[], jsonb); drop function public.desfazer_compra(uuid); alter table public.itens_compra drop constraint itens_compra_lancamento_fk, drop column lancamento_id; alter table public.lancamentos drop constraint lancamentos_id_household_uk; drop index public.lancamentos_cupom_uk;` (só perde o vínculo item ↔ gasto).
+
 ## Migração 0036: início do projeto (aplicar DEPOIS da 0035, antes de publicar "Faz parte da viagem?")
 
 > **Aplicada em 08/12/2026** junto com a 0035. Conferido: coluna `data_inicio`, as duas restrições validadas, histórico `0036`.

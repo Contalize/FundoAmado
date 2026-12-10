@@ -2,14 +2,15 @@
 
 import { useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { ShoppingBag, User, Users, X } from "lucide-react";
-import { finalizarCompraNoMercado } from "@/app/(app)/compras/actions";
+import { desfazerCompra, finalizarCompraNoMercado } from "@/app/(app)/compras/actions";
+import { dadosParaLancar, type DadosParaLancar } from "@/app/(app)/lancamentos/rapido-actions";
+import { CamposPagamento, usePagamento } from "@/components/compras/PagamentoDaCompra";
 import { avisar } from "@/lib/avisos";
 import { chamarAction } from "@/lib/chamar-action";
 import { fmtBRL } from "@/lib/format";
-import { normalizar } from "@/lib/compras";
 import { digitosParaValor, formatarCentavosBRL } from "@/lib/moeda";
 import { ChipsPagador } from "@/components/lancamentos/ChipsPagador";
-import type { Categoria, FormaPagamento, HouseholdMember, ResponsavelTipo } from "@/lib/supabase/types";
+import type { Categoria, HouseholdMember, ResponsavelTipo } from "@/lib/supabase/types";
 
 interface Props {
   listaId: string;
@@ -17,15 +18,17 @@ interface Props {
   // false = a lista é de algumas pessoas: o gasto nasce "só meu" e sem o nome da lista, que a família não deve ver.
   listaDaFamilia: boolean;
   subtotalCarrinho: number;
+  // Ids no carrinho agora; o modal guarda os de quando abriu.
+  noCarrinho: string[];
   categorias: Pick<Categoria, "id" | "nome" | "nivel1">[];
-  formasPagamento: Pick<FormaPagamento, "id" | "nome">[];
   members: HouseholdMember[];
   meuMembroId: string;
   categoriaSugeridaId?: string;
 }
 
 // Fechamento de Compra Fricção Zero:
-// - Smart Defaults: da família, pago por mim (toggle 1 toque com inicial do parceiro), categoria Mercado e Pix/Cartão pré-selecionados.
+// - Smart Defaults: da família, pago por mim (toggle 1 toque com inicial do parceiro), categoria Mercado e a forma, a
+//   conta ou o cartão da última vez.
 // - Chips clicáveis em vez de <select> escondido.
 // - Máscara automática de moeda estilo app de banco (inputMode="numeric", da direita para a esquerda).
 export function FinalizarCompraModal({
@@ -33,8 +36,8 @@ export function FinalizarCompraModal({
   nomeLista,
   listaDaFamilia,
   subtotalCarrinho,
+  noCarrinho,
   categorias,
-  formasPagamento,
   members,
   meuMembroId,
   categoriaSugeridaId,
@@ -45,24 +48,25 @@ export function FinalizarCompraModal({
   const [erro, setErro] = useState<string | null>(null);
 
   const catPadrao = categoriaSugeridaId ?? categorias[0]?.id ?? "";
-  const formaPadrao =
-    formasPagamento.find((f) => normalizar(f.nome).includes("pix"))?.id ??
-    formasPagamento.find((f) => normalizar(f.nome).includes("credito") || normalizar(f.nome).includes("debito"))?.id ??
-    formasPagamento[0]?.id ??
-    "";
-
   const [valorMoeda, setValorMoeda] = useState<number>(subtotalCarrinho);
   const [categoriaId, setCategoriaId] = useState(catPadrao);
-  const [formaPagamentoId, setFormaPagamentoId] = useState(formaPadrao);
   const [respType, setRespType] = useState<ResponsavelTipo>(members.length > 1 && listaDaFamilia ? "casal" : "member");
   const [pagoPor, setPagoPor] = useState(meuMembroId);
+  const [itens, setItens] = useState<string[]>([]);
+  const [dados, setDados] = useState<DadosParaLancar | null>(null);
+  const pagamento = usePagamento(dados, respType);
 
   function abrir() {
     setErro(null);
     setValorMoeda(subtotalCarrinho);
     if (!categoriaId && catPadrao) setCategoriaId(catPadrao);
-    if (!formaPagamentoId && formaPadrao) setFormaPagamentoId(formaPadrao);
+    setItens(noCarrinho);
     ref.current?.showModal();
+    // Formas, contas e cartões: relidos a cada abertura.
+    void chamarAction(() => dadosParaLancar()).then((r) => {
+      if (r.error || !("dados" in r) || !r.dados) setErro(r.error ?? "Não foi possível carregar as formas de pagamento.");
+      else setDados(r.dados);
+    });
   }
 
   function salvar(e: FormEvent<HTMLFormElement>) {
@@ -71,20 +75,35 @@ export function FinalizarCompraModal({
       setErro("Informe o valor final pago.");
       return;
     }
+    if (pagamento.falta) {
+      setErro(pagamento.falta);
+      return;
+    }
     const dados = new FormData(e.currentTarget);
+    pagamento.preencher(dados);
+    for (const id of itens) dados.append("item", id);
     dados.set("valor", valorMoeda.toFixed(2));
     dados.set("categoriaId", categoriaId);
-    dados.set("formaPagamentoId", formaPagamentoId);
     dados.set("respType", respType);
     dados.set("pago_por", pagoPor);
 
     startTransition(async () => {
-      const { error } = await chamarAction(() => finalizarCompraNoMercado(listaId, dados));
-      setErro(error);
-      if (!error) {
-        ref.current?.close();
-        avisar(`Compra finalizada · ${fmtBRL(valorMoeda)} lançado!`);
+      const r = await chamarAction(() => finalizarCompraNoMercado(listaId, dados));
+      const id = "lancamentoId" in r ? r.lancamentoId : undefined;
+      if (!id) {
+        setErro(r.error);
+        return;
       }
+      ref.current?.close();
+      avisar(r.error ?? `Compra finalizada · ${fmtBRL(valorMoeda)} lançado!`, {
+        rotulo: "Desfazer",
+        aoTocar: () => {
+          startTransition(async () => {
+            const { error } = await chamarAction(() => desfazerCompra(id));
+            if (error) avisar(error);
+          });
+        },
+      }, r.error ? undefined : "ok");
     });
   }
 
@@ -168,23 +187,7 @@ export function FinalizarCompraModal({
             </div>
           </div>
 
-          {/* Forma de Pagamento em Chips */}
-          <div className="form-group">
-            <span className="form-label">Forma de pagamento</span>
-            <div className="chips" role="group" aria-label="Forma de pagamento">
-              {formasPagamento.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  className="chip"
-                  aria-pressed={formaPagamentoId === f.id}
-                  onClick={() => setFormaPagamentoId(f.id)}
-                >
-                  {f.nome}
-                </button>
-              ))}
-            </div>
-          </div>
+          <CamposPagamento p={pagamento} />
 
           {/* Categoria em Chips */}
           <div className="form-group">
@@ -210,7 +213,7 @@ export function FinalizarCompraModal({
             </p>
           )}
 
-          <button type="submit" className="btn-submit" disabled={pending}>
+          <button type="submit" className="btn-submit" disabled={pending || !dados}>
             {pending ? "Finalizando…" : `Confirmar ${valorMoeda > 0 ? fmtBRL(valorMoeda) : ""}`}
           </button>
         </form>

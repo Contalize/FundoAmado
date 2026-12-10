@@ -30,7 +30,7 @@ import { FinalizarCompraModal } from "@/components/compras/FinalizarCompraModal"
 import { ItemDaLista } from "@/components/compras/ItemDaLista";
 import { PainelDespensa, type ItemDespensa } from "@/components/compras/PainelDespensa";
 import { TelaAcesa } from "@/components/compras/TelaAcesa";
-import type { Categoria, FormaPagamento, HouseholdMember, ItemCompra, ListaCompras } from "@/lib/supabase/types";
+import type { Categoria, HouseholdMember, ItemCompra, ListaCompras } from "@/lib/supabase/types";
 import { criarLista, excluirLista, limparComprados, repetirUltimaCompra } from "./actions";
 
 // "Quem vê?": só com mais de uma pessoa na família. Todas marcadas = a família inteira (inclusive quem entrar depois).
@@ -214,7 +214,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
   const categoriaMercado = resCategorias.error ? undefined : categoriaDoMercado(categoriasDespesa);
   const { inicio, fimExclusivo } = rangeDoMes(hoje.mes, hoje.ano);
   const nada = { data: null, error: null };
-  const [resItens, resHistorico, resArquivados, resFormas, resDespensa, resOrcamento, resGasto] = await Promise.all([
+  const [resItens, resHistorico, resArquivados, resDespensa, resOrcamento, resGasto] = await Promise.all([
     supabase
       .from("itens_compra")
       .select("*")
@@ -241,12 +241,6 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
       .order("arquivado_em", { ascending: false })
       .limit(200)
       .returns<{ id: string; arquivado_em: string | null }[]>(),
-    supabase
-      .from("formas_pagamento")
-      .select("id, nome")
-      .eq("household_id", ctx.householdId)
-      .order("nome")
-      .returns<Pick<FormaPagamento, "id" | "nome">[]>(),
     supabase
       .from("pantry_items")
       .select("id, name, barcode_ean, quantity, min_quantity, unit")
@@ -286,7 +280,6 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
   const comprando = noCarrinho.length > 0 && pendentes.length > 0;
   const ultima = ultimaCompra(unwrap(resArquivados));
 
-  const formasPagamento = resFormas.data ?? [];
   const mercado: Mercado | null =
     categoriaMercado && !resOrcamento.error && !resGasto.error
       ? {
@@ -431,12 +424,13 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
           </details>
           <div className="row-actions">
             <FinalizarCompraModal
+              key={atual.id}
               listaId={atual.id}
               nomeLista={atual.nome}
               listaDaFamilia={atual.compartilhada_com === null}
               subtotalCarrinho={totalCarrinho}
+              noCarrinho={noCarrinho.map((i) => i.id)}
               categorias={categoriasDespesa}
-              formasPagamento={formasPagamento}
               members={ctx.members}
               meuMembroId={ctx.memberId}
               categoriaSugeridaId={categoriaMercado}

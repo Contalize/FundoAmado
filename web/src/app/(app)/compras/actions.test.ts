@@ -21,6 +21,10 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
+    rpc: (funcao: string, args: unknown) => {
+      estado.chamadas.push({ tabela: funcao, op: "rpc", arg: args, colunas: "", filtros: [] });
+      return Promise.resolve(estado.escritasEmOrdem.shift() ?? estado.escrita);
+    },
     from: (tabela: string) => {
       const chamada = {
         tabela,
@@ -79,13 +83,16 @@ vi.mock("@/lib/supabase/server", () => ({
 import {
   adicionarItem,
   alternarItem,
+  anexarCupom,
   biparNoCarrinho,
   criarLista,
+  desfazerCompra,
   editarItem,
   excluirItem,
   excluirLista,
   atualizarPrecoQuantidade,
   finalizarCompraNoMercado,
+  lerCupom,
   limparComprados,
   processarCupomAutomatico,
   repetirUltimaCompra,
@@ -544,81 +551,40 @@ describe("atualizarPrecoQuantidade", () => {
   });
 });
 
+const CAT = "33333333-3333-4333-8333-333333333333";
+const FORMA = "44444444-4444-4444-8444-444444444444";
+const CARTAO = "55555555-5555-4555-8555-555555555555";
+const CONTA = "66666666-6666-4666-8666-666666666666";
+const LANC = "77777777-7777-4777-8777-777777777777";
+const I1 = "88888888-8888-4888-8888-888888888881";
+const I2 = "88888888-8888-4888-8888-888888888882";
+
+const compra = (campos: Record<string, string> = {}, itens = [I1, I2]) => {
+  const f = form({ descricao: "Mercado", valor: "13,00", categoriaId: CAT, formaPagamentoId: FORMA, respType: "casal", abastecerDespensa: "1", ...campos });
+  for (const i of itens) f.append("item", i);
+  return f;
+};
+const rpc = (nome: string) => estado.chamadas.find((c) => c.tabela === nome)?.arg as
+  | { p_lista: string; p_itens: string[]; p_lancamento: Record<string, unknown>; p_lancamento_id?: string }
+  | undefined;
+const leite = { id: I1, lista_id: LISTA, nome: "Leite", quantidade: "2 un", preco: 6.5, ean: "7891000100103", comprado_em: "2026-12-10T10:00:00Z" };
+const pao = { id: I2, lista_id: LISTA, nome: "Pão", quantidade: null, preco: 10, ean: null, comprado_em: "2026-12-10T10:00:00Z" };
+
 describe("finalizarCompraNoMercado", () => {
-  const CAT = "33333333-3333-4333-8333-333333333333";
-  const FORMA = "44444444-4444-4444-8444-444444444444";
-
-  it("lista restrita: o gasto nasce, mas nome e preço dos itens não vão para o catálogo nem para a despensa", async () => {
+  beforeEach(() => {
     estado.leituras["nivel1"] = { data: { nivel1: "Essenciais" }, error: null };
-    estado.leituras["id"] = { data: { id: FORMA }, error: null };
-    estado.leituras["compartilhada_com"] = { data: { compartilhada_com: ["m2"] }, error: null };
-    estado.escrita = {
-      data: [{ id: ITEM, nome: "Anel", quantidade: "1 un", preco: 900, ean: "7891000100103" }],
-      error: null,
-    };
-    const r = await finalizarCompraNoMercado(
-      LISTA,
-      form({ descricao: "Mercado", valor: "900,00", categoriaId: CAT, formaPagamentoId: FORMA, respType: "member", abastecerDespensa: "1" }),
-    );
-    expect(r.error).toBeNull();
-    expect(gravacoes().map((g) => g.tabela)).toEqual(["lancamentos", "itens_compra"]);
+    estado.leituras["id, nome"] = { data: { id: FORMA, nome: "Pix" }, error: null };
+    estado.leituras["compartilhada_com"] = { data: { compartilhada_com: null }, error: null };
+    estado.leituras["id, name, barcode_ean, quantity, created_at"] = { data: [], error: null };
+    estado.leituras["*"] = { data: [leite], error: null };
+    estado.escritasEmOrdem = [{ data: LANC, error: null }];
   });
 
-  it("lista que não deu para ler é tratada como restrita (falha fechada)", async () => {
-    estado.leituras["nivel1"] = { data: { nivel1: "Essenciais" }, error: null };
-    estado.leituras["id"] = { data: { id: FORMA }, error: null };
-    estado.leituras["compartilhada_com"] = { data: null, error: { code: "XX000", message: "falha" } };
-    estado.escrita = { data: [{ id: ITEM, nome: "Leite", quantidade: "1 un", preco: 6.5, ean: "7891000100103" }], error: null };
-    await finalizarCompraNoMercado(
-      LISTA,
-      form({ descricao: "Mercado", valor: "6,50", categoriaId: CAT, formaPagamentoId: FORMA, respType: "casal", abastecerDespensa: "1" }),
-    );
-    expect(gravacoes().map((g) => g.tabela)).not.toContain("pantry_items");
-    expect(gravacoes().map((g) => g.tabela)).not.toContain("products_catalog");
-  });
-
-  it("arquiva comprados, atualiza catalogo, abastece despensa e cria lancamento dividido", async () => {
-    estado.leituras["nivel1"] = { data: { nivel1: "Essenciais" }, error: null };
-    estado.leituras["id"] = { data: { id: FORMA }, error: null };
-    estado.leituras["compartilhada_com"] = { data: { compartilhada_com: null }, error: null }; // lista da família
-    estado.leituras["id, name, barcode_ean, quantity"] = { data: [], error: null };
-    estado.escrita = {
-      data: [{ id: ITEM, nome: "Leite", quantidade: "2 un", preco: 6.5, ean: "7891000100103" }],
-      error: null,
-    };
-
-    const r = await finalizarCompraNoMercado(
-      LISTA,
-      form({
-        descricao: "Mercado",
-        valor: "13,00",
-        categoriaId: CAT,
-        formaPagamentoId: FORMA,
-        respType: "casal",
-        splitPct: "50",
-        fornecedor: "Atacadão",
-        abastecerDespensa: "1",
-      }),
-    );
-
-    expect(r.error).toBeNull();
-    const tabelasGravadas = gravacoes().map((g) => g.tabela);
-    // O gasto antes de tirar os itens da lista: se ele falhar, a lista fica como estava.
-    expect(tabelasGravadas).toEqual(["lancamentos", "itens_compra", "products_catalog", "pantry_items"]);
-    const despensaInsert = gravacoes().find((g) => g.tabela === "pantry_items")?.arg;
-    expect(despensaInsert).toMatchObject([
-      {
-        household_id: "h1",
-        name: "Leite",
-        barcode_ean: "7891000100103",
-        quantity: 2,
-        unit: "un",
-      },
-    ]);
-    const lanc = gravacoes().find((g) => g.tabela === "lancamentos")?.arg;
-    expect(lanc).toMatchObject({
-      household_id: "h1",
-      descricao: "Mercado",
+  it("grava gasto e baixa numa chamada só, com os itens que estavam no carrinho", async () => {
+    const r = await finalizarCompraNoMercado(LISTA, compra({ fornecedor: "Atacadão" }));
+    expect(r).toMatchObject({ error: null, lancamentoId: LANC });
+    expect(rpc("fechar_compra")).toMatchObject({ p_lista: LISTA, p_itens: [I1, I2] });
+    expect(rpc("fechar_compra")!.p_lancamento).toMatchObject({
       valor: 13,
       categoria_id: CAT,
       forma_pagamento_id: FORMA,
@@ -627,183 +593,215 @@ describe("finalizarCompraNoMercado", () => {
       status_pagamento: "Pago",
       fornecedor: "Atacadão",
     });
+    expect(gravacoes().map((g) => g.tabela)).toEqual(["fechar_compra", "products_catalog", "pantry_items"]);
   });
 
-  it("gasto recusado: nenhum item sai da lista", async () => {
-    estado.leituras["nivel1"] = { data: { nivel1: "Essenciais" }, error: null };
-    estado.leituras["id"] = { data: { id: FORMA }, error: null };
-    estado.escrita = { data: null, error: { code: "42501", message: "rls" } };
-    const r = await finalizarCompraNoMercado(
-      LISTA,
-      form({ valor: "13,00", categoriaId: CAT, formaPagamentoId: FORMA, respType: "casal" }),
-    );
-    expect(r.error).toBe("Não foi possível registrar o gasto da compra.");
-    expect(gravacoes().map((g) => g.tabela)).toEqual(["lancamentos"]);
-  });
-
-  it("compra já finalizada (nada para arquivar): o segundo gasto é apagado", async () => {
-    estado.leituras["nivel1"] = { data: { nivel1: "Essenciais" }, error: null };
-    estado.leituras["id"] = { data: { id: FORMA }, error: null };
-    estado.escritasEmOrdem = [
-      { data: { id: "lanc-2" }, error: null },
-      { data: [], error: null },
-    ];
-    const r = await finalizarCompraNoMercado(
-      LISTA,
-      form({ valor: "13,00", categoriaId: CAT, formaPagamentoId: FORMA, respType: "casal" }),
-    );
-    expect(r.error).toBe("Esta compra já foi finalizada. Recarregue a página.");
-    const apagado = gravacoes().find((g) => g.op === "delete");
-    expect(apagado?.filtros).toContainEqual(["id", ["lanc-2"]]);
-  });
-
-  it("itens não saíram da lista: o gasto recém-gravado é apagado", async () => {
-    estado.leituras["nivel1"] = { data: { nivel1: "Essenciais" }, error: null };
-    estado.leituras["id"] = { data: { id: FORMA }, error: null };
-    estado.escritasEmOrdem = [
-      { data: { id: "lanc-1" }, error: null },
-      { data: null, error: { code: "40001", message: "falhou" } },
-    ];
-    const r = await finalizarCompraNoMercado(
-      LISTA,
-      form({ valor: "13,00", categoriaId: CAT, formaPagamentoId: FORMA, respType: "casal" }),
-    );
-    expect(r.error).toBe("Não foi possível fechar a compra.");
-    const apagado = gravacoes().find((g) => g.op === "delete");
-    expect(apagado?.tabela).toBe("lancamentos");
-    expect(apagado?.filtros).toContainEqual(["id", ["lanc-1"]]);
-  });
-});
-
-describe("finalizarCompraNoMercado — despensa", () => {
-  const CAT = "33333333-3333-4333-8333-333333333333";
-  const FORMA = "44444444-4444-4444-8444-444444444444";
-
-  it("o mesmo item duas vezes na compra soma na despensa, em vez de um gravar por cima do outro", async () => {
-    estado.leituras["nivel1"] = { data: { nivel1: "Essenciais" }, error: null };
-    estado.leituras["id"] = { data: { id: FORMA }, error: null };
-    estado.leituras["compartilhada_com"] = { data: { compartilhada_com: null }, error: null };
-    estado.leituras["id, name, barcode_ean, quantity"] = {
-      data: [{ id: "p1", name: "Leite", barcode_ean: null, quantity: 1 }],
+  it("crédito: vai para o cartão, a pagar no vencimento da fatura", async () => {
+    estado.leituras["id, nome"] = { data: { id: FORMA, nome: "Crédito" }, error: null };
+    estado.leituras["id, dia_fechamento, dia_vencimento, resp_type"] = {
+      data: [{ id: CARTAO, dia_fechamento: 3, dia_vencimento: 10, resp_type: "casal" }],
       error: null,
     };
-    estado.escritasEmOrdem = [
-      { data: { id: "lanc-1" }, error: null },
-      {
-        data: [
-          { id: "a", nome: "Leite", quantidade: "2 un", preco: 5, ean: null },
-          { id: "b", nome: "leite", quantidade: "3", preco: 5, ean: null },
-        ],
-        error: null,
-      },
-    ];
-    const r = await finalizarCompraNoMercado(
-      LISTA,
-      form({ valor: "25,00", categoriaId: CAT, formaPagamentoId: FORMA, respType: "casal", abastecerDespensa: "1" }),
-    );
-    expect(r.error).toBeNull();
+    await finalizarCompraNoMercado(LISTA, compra({ cartaoId: CARTAO }));
+    const l = rpc("fechar_compra")!.p_lancamento;
+    expect(l).toMatchObject({ cartao_id: CARTAO, status_pagamento: "A Pagar" });
+    expect(String(l.data_pagamento).endsWith("-10")).toBe(true);
+    expect(String(l.data_pagamento) > String(l.data)).toBe(true);
+  });
+
+  it("havendo cartão ou conta, é preciso escolher um que sirva", async () => {
+    estado.leituras["id, resp_type"] = { data: [{ id: CONTA, resp_type: "casal" }], error: null };
+    expect((await finalizarCompraNoMercado(LISTA, compra())).error).toBe("Escolha a conta de onde saiu.");
+    expect((await finalizarCompraNoMercado(LISTA, compra({ contaId: CARTAO }))).error).toBe("Conta inválida.");
+    estado.leituras["id, nome"] = { data: { id: FORMA, nome: "Crédito" }, error: null };
+    estado.leituras["id, dia_fechamento, dia_vencimento, resp_type"] = {
+      data: [{ id: CARTAO, dia_fechamento: 3, dia_vencimento: 10, resp_type: "casal" }],
+      error: null,
+    };
+    expect((await finalizarCompraNoMercado(LISTA, compra())).error).toBe("Escolha o cartão.");
+    expect(gravacoes()).toEqual([]);
+  });
+
+  it("Pix com conta: o gasto sai dela", async () => {
+    estado.leituras["id, resp_type"] = { data: [{ id: CONTA, resp_type: "casal" }], error: null };
+    await finalizarCompraNoMercado(LISTA, compra({ contaId: CONTA }));
+    expect(rpc("fechar_compra")!.p_lancamento).toMatchObject({ conta_id: CONTA, status_pagamento: "Pago" });
+  });
+
+  it("sem item no pedido, nada é gravado", async () => {
+    expect((await finalizarCompraNoMercado(LISTA, compra({}, []))).error).toMatch(/já foi finalizada/);
+    expect(gravacoes()).toEqual([]);
+  });
+
+  it("o banco recusa (a outra pessoa fechou antes): a mensagem dele chega e a despensa não muda", async () => {
+    estado.escritasEmOrdem = [{ data: null, error: { code: "P0001", message: "Esta compra já foi finalizada. Recarregue a página." } }];
+    const r = await finalizarCompraNoMercado(LISTA, compra());
+    expect(r.error).toBe("Esta compra já foi finalizada. Recarregue a página.");
+    expect(gravacoes().map((g) => g.tabela)).toEqual(["fechar_compra"]);
+  });
+
+  it("lista restrita (ou que não deu para ler) não alimenta catálogo nem despensa", async () => {
+    for (const lista of [{ data: { compartilhada_com: ["m2"] }, error: null }, { data: null, error: { code: "XX000", message: "x" } }]) {
+      estado.chamadas = [];
+      estado.escritasEmOrdem = [{ data: LANC, error: null }];
+      estado.leituras["compartilhada_com"] = lista;
+      expect((await finalizarCompraNoMercado(LISTA, compra({ respType: "member" }))).error).toBeNull();
+      expect(gravacoes().map((g) => g.tabela)).toEqual(["fechar_compra"]);
+    }
+  });
+
+  it("o mesmo item duas vezes na compra soma na despensa", async () => {
+    estado.leituras["id, name, barcode_ean, quantity, created_at"] = { data: [{ id: "p1", name: "Leite", barcode_ean: null, quantity: 1 }], error: null };
+    estado.leituras["*"] = {
+      data: [
+        { ...leite, ean: null },
+        { ...leite, id: I2, nome: "leite", quantidade: "3", ean: null },
+      ],
+      error: null,
+    };
+    await finalizarCompraNoMercado(LISTA, compra());
     const despensa = gravacoes().filter((g) => g.tabela === "pantry_items");
     expect(despensa).toHaveLength(1);
     expect(despensa[0]).toMatchObject({ op: "update", arg: { quantity: 6 } });
-    expect(despensa[0].filtros).toContainEqual(["id", ["p1"]]);
   });
 
   it("despensa que falha não some calada: o gasto fica e o aviso diz o que faltou", async () => {
-    estado.leituras["nivel1"] = { data: { nivel1: "Essenciais" }, error: null };
-    estado.leituras["id"] = { data: { id: FORMA }, error: null };
-    estado.leituras["compartilhada_com"] = { data: { compartilhada_com: null }, error: null };
-    estado.leituras["id, name, barcode_ean, quantity"] = { data: null, error: { code: "42501", message: "permission denied" } };
-    estado.escritasEmOrdem = [
-      { data: { id: "lanc-1" }, error: null },
-      { data: [{ id: "a", nome: "Leite", quantidade: "1", preco: 5, ean: null }], error: null },
-    ];
-    const r = await finalizarCompraNoMercado(
-      LISTA,
-      form({ valor: "5,00", categoriaId: CAT, formaPagamentoId: FORMA, respType: "casal", abastecerDespensa: "1" }),
-    );
-    expect(r.error).toBe("A compra foi lançada, mas a despensa e o catálogo não foram atualizados.");
-    expect(gravacoes().some((g) => g.op === "delete")).toBe(false);
+    estado.leituras["id, name, barcode_ean, quantity, created_at"] = { data: null, error: { code: "42501", message: "x" } };
+    const r = await finalizarCompraNoMercado(LISTA, compra());
+    expect(r).toMatchObject({ error: "A compra foi lançada, mas a despensa e o catálogo não foram atualizados.", lancamentoId: LANC });
   });
 });
 
-describe("processarCupomAutomatico", () => {
+describe("desfazerCompra", () => {
+  beforeEach(() => {
+    estado.leituras["created_at"] = { data: { created_at: "2026-12-10T10:00:00Z" }, error: null };
+    estado.leituras["compartilhada_com"] = { data: { compartilhada_com: null }, error: null };
+    estado.escritasEmOrdem = [{ data: [leite, pao], error: null }];
+  });
+
+  it("devolve os itens e tira da despensa o que a compra somou; linha criada por ela é apagada", async () => {
+    estado.leituras["id, name, barcode_ean, quantity, created_at"] = {
+      data: [
+        { id: "p1", name: "Leite", barcode_ean: "7891000100103", quantity: 5, created_at: "2026-01-01T00:00:00Z" },
+        { id: "p2", name: "Pão", barcode_ean: null, quantity: 1, created_at: "2026-12-10T10:00:01Z" },
+      ],
+      error: null,
+    };
+    expect((await desfazerCompra(LANC)).error).toBeNull();
+    expect(estado.chamadas.find((c) => c.tabela === "desfazer_compra")?.arg).toEqual({ p_lancamento: LANC });
+    const despensa = gravacoes().filter((g) => g.tabela === "pantry_items");
+    expect(despensa.map((g) => [g.op, g.filtros[0][1][0]])).toEqual([["update", "p1"], ["delete", "p2"]]);
+    expect(despensa[0].arg).toMatchObject({ quantity: 3 });
+  });
+
+  it("o banco recusa: a despensa não muda", async () => {
+    estado.escritasEmOrdem = [{ data: null, error: { code: "P0001", message: "Esta compra não pode mais ser desfeita." } }];
+    expect((await desfazerCompra(LANC)).error).toBe("Esta compra não pode mais ser desfeita.");
+    expect(gravacoes().map((g) => g.tabela)).toEqual(["desfazer_compra"]);
+  });
+
+  it("id inválido não chega ao banco", async () => {
+    expect((await desfazerCompra("x")).error).toBeTruthy();
+    expect(estado.chamadas).toEqual([]);
+  });
+});
+
+describe("cupom fiscal", () => {
   const CHAVE = "43261112345678000190650010000012341000012345";
   const V1 = `https://www.sefaz.rs.gov.br/NFCE/NFCE-COM.aspx?chNFe=${CHAVE}&nVersao=100&tpAmb=1&vNF=142.80&cHashQRCode=ABC`;
   const V2 = `https://www.nfce.fazenda.sp.gov.br/NFCeConsultaPublica/Paginas/ConsultaQRCode.aspx?p=${CHAVE}|2|1|1|ABCDEF0123`;
-  const leite = { id: "i1", nome: "Leite", quantidade: "2 un", preco: 6.5, ean: "7891000100103", comprado_em: "2026-11-19T10:00:00Z" };
-  const pao = { id: "i2", nome: "Pão", quantidade: null, preco: 10, ean: null, comprado_em: "2026-11-19T10:00:00Z" };
+  const naLista = (campos: Record<string, string> = {}, itens = [I1, I2]) => {
+    const f = form({ listaId: LISTA, formaPagamentoId: FORMA, ...campos });
+    for (const i of itens) f.append("item", i);
+    return f;
+  };
+  const soLancar = (campos: Record<string, string> = {}) => form({ formaPagamentoId: FORMA, ...campos });
+  const parecido = { id: LANC, valor: 141, data: "2026-12-10", descricao: "Mercado" };
+  const inserido = () => gravacoes().find((g) => g.tabela === "lancamentos" && g.op === "insert")?.arg as Record<string, unknown>;
 
   beforeEach(() => {
     estado.leituras["id, nome, nivel1"] = { data: [{ id: "cat-merc", nome: "Supermercado", nivel1: "Essenciais" }], error: null };
-    estado.leituras["id, nome"] = { data: [{ id: "f-pix", nome: "Pix" }], error: null };
+    estado.leituras["id, nome"] = { data: { id: FORMA, nome: "Pix" }, error: null };
     estado.leituras["id, nome, compartilhada_com"] = { data: [{ id: LISTA, nome: "Mercado", compartilhada_com: null }], error: null };
     estado.leituras["*"] = { data: [leite, pao], error: null };
-    estado.leituras["id, name, barcode_ean, quantity"] = { data: [], error: null };
-  });
-  const lancamento = () =>
-    gravacoes().find((g) => g.tabela === "lancamentos" && g.op === "insert")?.arg as Record<string, unknown>;
-
-  it("QR v1: o valor é o vNF da nota, não a soma da lista; a chave vai em import_chave", async () => {
-    estado.escritasEmOrdem = [{ data: { id: "lanc-1" }, error: null }, { data: [{ id: "i1" }, { id: "i2" }], error: null }];
-    const r = await processarCupomAutomatico(V1, LISTA);
-    expect(r).toMatchObject({ error: null, lancamentoId: "lanc-1", valor: 142.8 });
-    expect(lancamento()).toMatchObject({ valor: 142.8, import_chave: `nfce:${CHAVE}`, household_id: "h1", created_by: "u1" });
+    estado.leituras["id, name, barcode_ean, quantity, created_at"] = { data: [], error: null };
   });
 
-  it("lê e arquiva só o que está no carrinho; a despensa recebe só o que saiu da lista", async () => {
+  it("lerCupom não grava nada e mostra o carrinho que seria baixado", async () => {
+    const r = await lerCupom(V1);
+    expect(r.cupom).toMatchObject({ valor: 142.8, lista: { id: LISTA, nome: "Mercado", itens: [I1, I2] }, parecido: null });
+    expect(gravacoes()).toEqual([]);
+  });
+
+  it("depois do fechamento manual, o mesmo cupom não cria outro gasto sem a pessoa confirmar", async () => {
+    estado.leituras["id, valor, data, descricao, import_chave"] = { data: [parecido], error: null };
+    expect((await lerCupom(V1)).cupom?.parecido).toMatchObject({ id: LANC, valor: 141 });
+    expect((await processarCupomAutomatico(V1, soLancar())).error).toMatch(/parecido/);
+    expect(gravacoes()).toEqual([]);
+    estado.escritasEmOrdem = [{ data: { id: "novo" }, error: null }];
+    expect((await processarCupomAutomatico(V1, soLancar({ outraCompra: "1" }))).error).toBeNull();
+  });
+
+  it("valor distante não é parecido", async () => {
+    estado.leituras["id, valor, data, descricao, import_chave"] = { data: [{ ...parecido, valor: 100 }], error: null };
+    expect((await lerCupom(V1)).cupom?.parecido).toBeNull();
+  });
+
+  it("gasto importado do extrato também é avisado, mas não recebe o cupom; o que já tem cupom não conta", async () => {
+    const chaveDe = (import_chave: string) => ({ data: [{ ...parecido, import_chave }], error: null });
+    estado.leituras["id, valor, data, descricao, import_chave"] = chaveDe("ofx:123");
+    expect((await lerCupom(V1)).cupom?.parecido).toMatchObject({ importado: true });
+    estado.leituras["id, valor, data, descricao, import_chave"] = chaveDe("nfce:outra");
+    expect((await lerCupom(V1)).cupom?.parecido).toBeNull();
+  });
+
+  it("se um item pedido saiu do carrinho, o cupom não lança o valor cheio", async () => {
     estado.leituras["*"] = { data: [leite], error: null };
-    estado.escritasEmOrdem = [{ data: { id: "lanc-1" }, error: null }, { data: [{ id: "i1" }], error: null }];
-    await processarCupomAutomatico(V1, LISTA);
-    const leitura = estado.chamadas.find((c) => c.colunas === "*")!;
-    expect(leitura.filtros).toEqual(expect.arrayContaining([["comprado_em", ["is", null]], ["arquivado_em", [null]]]));
-    const arquivo = gravacoes().find((g) => g.tabela === "itens_compra")!;
-    expect(Object.keys(arquivo.arg as object)).toEqual(["arquivado_em"]);
-    expect(arquivo.filtros).toEqual(
-      expect.arrayContaining([
-        ["id", [["i1"]]],
-        ["comprado_em", ["is", null]],
-        ["arquivado_em", [null]],
-        ["household_id", ["h1"]],
-      ]),
-    );
-    const despensa = gravacoes().find((g) => g.tabela === "pantry_items")!;
-    expect(despensa.arg).toEqual([expect.objectContaining({ name: "Leite", quantity: 2 })]);
-  });
-
-  it("sem vNF (QR v2): lança a soma do carrinho, com a quantidade, quando todos os itens têm preço", async () => {
-    estado.escritasEmOrdem = [{ data: { id: "lanc-1" }, error: null }, { data: [{ id: "i1" }, { id: "i2" }], error: null }];
-    const r = await processarCupomAutomatico(V2, LISTA);
-    expect(r).toMatchObject({ error: null, valor: 23 });
-  });
-
-  it("sem vNF e com item sem preço: pede o valor antes de gravar qualquer coisa", async () => {
-    estado.leituras["*"] = { data: [leite, { ...pao, preco: null }], error: null };
-    const r = await processarCupomAutomatico(V2, LISTA);
-    expect(r.error).toMatch(/Informe o valor/);
+    expect((await processarCupomAutomatico(V1, naLista())).error).toMatch(/carrinho mudou/);
     expect(gravacoes()).toEqual([]);
   });
 
-  it("lista informada e não encontrada: recusa, sem cair na primeira lista", async () => {
-    const OUTRA = "99999999-9999-4999-8999-999999999999";
-    expect((await processarCupomAutomatico(V1, OUTRA)).error).toBe("Lista inválida.");
-    expect((await processarCupomAutomatico(V1, "x")).error).toBe("Lista inválida.");
-    expect(gravacoes()).toEqual([]);
+  it("anexar põe a chave no gasto que já existe, sem criar outro", async () => {
+    expect((await anexarCupom(V1, LANC)).error).toBeNull();
+    const [g] = gravacoes();
+    expect(g).toMatchObject({ tabela: "lancamentos", op: "update", arg: { import_chave: `nfce:${CHAVE}` } });
+    expect(g.filtros).toEqual(expect.arrayContaining([["id", [LANC]], ["household_id", ["h1"]], ["import_chave", [null]]]));
   });
 
-  it("o mesmo cupom de novo: o índice único da chave barra e a mensagem diz", async () => {
-    estado.escritasEmOrdem = [{ data: null, error: { code: "23505", message: "duplicate key" } }];
-    const r = await processarCupomAutomatico(V1, LISTA);
-    expect(r.error).toBe("Esse cupom já foi lançado.");
+  it("sem escolher a lista, o carrinho não é tocado", async () => {
+    estado.escritasEmOrdem = [{ data: { id: "lanc-1" }, error: null }];
+    const r = await processarCupomAutomatico(V1, soLancar());
+    expect(r).toMatchObject({ error: null, lancamentoId: "lanc-1", valor: 142.8, baixouLista: false });
     expect(gravacoes().map((g) => g.tabela)).toEqual(["lancamentos"]);
+    expect(inserido()).toMatchObject({ valor: 142.8, import_chave: `nfce:${CHAVE}`, household_id: "h1", created_by: "u1" });
   });
 
-  it("nada saiu da lista (o outro finalizou junto): o gasto recém-gravado é apagado", async () => {
-    estado.escritasEmOrdem = [{ data: { id: "lanc-9" }, error: null }, { data: [], error: null }];
-    const r = await processarCupomAutomatico(V1, LISTA);
-    expect(r.error).toBe("Esta compra já foi finalizada. Recarregue a página.");
-    const apagado = gravacoes().find((g) => g.op === "delete");
-    expect(apagado?.tabela).toBe("lancamentos");
-    expect(apagado?.filtros).toContainEqual(["id", ["lanc-9"]]);
+  it("escolhendo a lista, gasto e baixa saem juntos; a despensa recebe o que saiu", async () => {
+    estado.escritasEmOrdem = [{ data: LANC, error: null }];
+    const r = await processarCupomAutomatico(V1, naLista({}, [I1]));
+    expect(r).toMatchObject({ error: null, lancamentoId: LANC, baixouLista: true });
+    expect(rpc("fechar_compra")).toMatchObject({ p_lista: LISTA, p_itens: [I1] });
+    expect(rpc("fechar_compra")!.p_lancamento).toMatchObject({ import_chave: `nfce:${CHAVE}`, valor: 142.8 });
+  });
+
+  it("sem vNF (QR v2): a soma dos itens escolhidos, se todos têm preço", async () => {
+    estado.escritasEmOrdem = [{ data: LANC, error: null }];
+    expect(await processarCupomAutomatico(V2, naLista())).toMatchObject({ error: null, valor: 23 });
+    estado.leituras["*"] = { data: [leite, { ...pao, preco: null }], error: null };
+    estado.chamadas = [];
+    expect((await processarCupomAutomatico(V2, naLista())).error).toMatch(/Informe o valor/);
+    expect(gravacoes()).toEqual([]);
+  });
+
+  it("lista pedida e não encontrada: recusa", async () => {
+    const OUTRA = "99999999-9999-4999-8999-999999999999";
+    expect((await processarCupomAutomatico(V1, naLista({ listaId: OUTRA }))).error).toBe("Lista inválida.");
+    expect(gravacoes()).toEqual([]);
+  });
+
+  it("o mesmo cupom de novo é barrado", async () => {
+    estado.escritasEmOrdem = [{ data: null, error: { code: "23505", message: "duplicate key" } }];
+    expect((await processarCupomAutomatico(V1, soLancar())).error).toBe("Esse cupom já foi lançado.");
   });
 
   it("itens da nota (XML) entram no catálogo sem upsert sobre colunas sem permissão", async () => {
@@ -813,8 +811,7 @@ describe("processarCupomAutomatico", () => {
       `<nfeProc><infNFe Id="NFe${CHAVE}"><emit><xNome>Mercado Bom</xNome></emit>` +
       "<det><prod><cEAN>7891000100103</cEAN><xProd>LEITE</xProd><qCom>2</qCom><uCom>UN</uCom><vUnCom>6.50</vUnCom></prod></det>" +
       "<vNF>13.00</vNF></infNFe></nfeProc>";
-    const r = await processarCupomAutomatico(xml);
-    expect(r.error).toBeNull();
+    expect((await processarCupomAutomatico(xml, soLancar())).error).toBeNull();
     const novo = gravacoes().find((g) => g.tabela === "products_catalog" && g.op === "upsert")!;
     expect(novo.opcoes).toEqual({ onConflict: "household_id,barcode_ean", ignoreDuplicates: true });
     const atualiza = gravacoes().find((g) => g.tabela === "products_catalog" && g.op === "update")!;
@@ -823,23 +820,17 @@ describe("processarCupomAutomatico", () => {
     expect(atualiza.arg).toMatchObject({ last_paid_price: 6.5, name: "LEITE", last_market_name: "Mercado Bom" });
   });
 
-  it("QR sem a chave de acesso: recusa, porque não há como saber se já foi lançado", async () => {
-    // O parser dá o QR por válido quando acha só o valor (59.90), sem os 44 dígitos.
+  it("QR sem a chave de acesso é recusado", async () => {
     const semChave = "https://www.nfce.fazenda.sp.gov.br/NFCeConsultaPublica/Paginas/ConsultaQRCode.aspx?p=abc|2|1|1|59.90";
-    const r = await processarCupomAutomatico(semChave, LISTA);
-    expect(r.error).toMatch(/chave de acesso/);
+    expect((await lerCupom(semChave)).error).toMatch(/chave de acesso/);
+    expect((await processarCupomAutomatico(semChave, soLancar())).error).toMatch(/chave de acesso/);
     expect(gravacoes()).toEqual([]);
-  });
-
-  it("o insert não devolve linha nem erro: mensagem, sem estourar", async () => {
-    estado.escritasEmOrdem = [{ data: null, error: null }];
-    const r = await processarCupomAutomatico(V1, LISTA);
-    expect(r.error).toBe("Não foi possível lançar o cupom fiscal.");
   });
 
   it("sem sessão: nada no banco", async () => {
     estado.ctx = null;
-    expect((await processarCupomAutomatico(V1, LISTA)).error).toBe("Sua sessão expirou. Entre de novo.");
+    expect((await processarCupomAutomatico(V1, soLancar())).error).toBe("Sua sessão expirou. Entre de novo.");
+    expect((await anexarCupom(V1, LANC)).error).toBe("Sua sessão expirou. Entre de novo.");
     expect(estado.chamadas).toHaveLength(0);
   });
 });

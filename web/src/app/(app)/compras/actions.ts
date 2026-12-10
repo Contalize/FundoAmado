@@ -21,12 +21,15 @@ import type { ItemCompra, ResponsavelTipo } from "@/lib/supabase/types";
 import { ausenteNoBanco, listasDaFamilia } from "@/lib/consulta";
 import { msgErro } from "@/lib/erros";
 import { ehUuid, numero, opcional, porcentagem, texto, VALOR_MAXIMO } from "@/lib/form";
-import { categoriaServeTipo, ehCredito, validarLancamento } from "@/lib/lancamentos";
+import { categoriaServeTipo, validarLancamento } from "@/lib/lancamentos";
 import { resolverPagador } from "@/lib/pagador";
 import { hojeSP } from "@/lib/periodo";
 import { ehUnidade, lerNumero, lerPacote } from "@/lib/embalagem";
 import { normalizarEan } from "@/lib/produtos";
 import { extrairDadosNFCe } from "@/lib/cupom";
+import { vencimentoDaCompra } from "@/lib/cartoes";
+import { contaServeResp } from "@/lib/contas";
+import { regraDaForma } from "@/lib/lancamento-rapido";
 import type { createClient } from "@/lib/supabase/server";
 
 const revalidar = () => {
@@ -498,13 +501,21 @@ interface ItemParaDespensa {
   unidade: string;
 }
 
-// Soma a compra ao estoque da despensa. O mesmo produto duas vezes na compra (mesmo EAN, ou mesmo nome sem EAN) soma
-// as quantidades, em vez de um gravar por cima do outro. Antes da 0023 a tabela não existe: segue sem erro.
-async function abastecerDespensa(
+interface LinhaDaDespensa {
+  atual: number;
+  mais: number; // quanto a compra soma (ou, no Desfazer, tira)
+  criadaEm: string;
+}
+
+// Casa os itens da compra com as linhas da despensa (mesmo EAN, ou mesmo nome). O mesmo produto duas vezes na compra
+// soma as quantidades; dois grupos podem cair na mesma linha (um pelo EAN, outro pelo nome), então a soma é por linha.
+async function casarComDespensa(
   supabase: Awaited<ReturnType<typeof createClient>>,
-  ctx: { householdId: string; userId: string },
+  householdId: string,
   itens: ItemParaDespensa[],
 ) {
+  const linhas = new Map<string, LinhaDaDespensa>();
+  const novos: ItemParaDespensa[] = [];
   const grupos = new Map<string, ItemParaDespensa>();
   for (const item of itens) {
     const chave = item.ean || normalizar(item.nome);
@@ -512,35 +523,67 @@ async function abastecerDespensa(
     if (grupo) grupo.quantidade = emCentavos(grupo.quantidade + item.quantidade);
     else grupos.set(chave, { ...item });
   }
-  if (grupos.size === 0) return null;
-
   const { data: estoque, error } = await supabase
     .from("pantry_items")
-    .select("id, name, barcode_ean, quantity")
-    .eq("household_id", ctx.householdId)
-    .returns<{ id: string; name: string; barcode_ean: string | null; quantity: number }[]>();
-  if (error) return ausenteNoBanco(error) ? null : error;
-
-  // Dois grupos podem cair na mesma linha (um pelo EAN, outro pelo nome): a soma é por linha.
-  const somar = new Map<string, { atual: number; mais: number }>();
-  const novos: ItemParaDespensa[] = [];
+    .select("id, name, barcode_ean, quantity, created_at")
+    .eq("household_id", householdId)
+    .returns<{ id: string; name: string; barcode_ean: string | null; quantity: number; created_at: string }[]>();
+  if (error) return { linhas, novos, error };
   for (const g of grupos.values()) {
     const existente = (estoque ?? []).find(
       (p) => (g.ean && p.barcode_ean === g.ean) || normalizar(p.name) === normalizar(g.nome),
     );
     if (!existente) novos.push(g);
     else {
-      const s = somar.get(existente.id) ?? { atual: Number(existente.quantity), mais: 0 };
-      s.mais += g.quantidade;
-      somar.set(existente.id, s);
+      const l = linhas.get(existente.id) ?? { atual: Number(existente.quantity), mais: 0, criadaEm: existente.created_at };
+      l.mais += g.quantidade;
+      linhas.set(existente.id, l);
     }
   }
+  return { linhas, novos, error: null };
+}
+
+// Desfazer a compra: tira da despensa o que ela somou. A linha que a própria compra criou, e que zeraria, é apagada.
+async function retirarDaDespensa(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  householdId: string,
+  itens: ItemParaDespensa[],
+  compraEm: string,
+) {
+  const { linhas, error } = await casarComDespensa(supabase, householdId, itens);
+  if (error) return ausenteNoBanco(error) ? null : error;
+  const agora = new Date().toISOString();
+  const resultados = await Promise.all(
+    [...linhas].map(([id, l]) => {
+      const resto = Math.max(0, emCentavos(l.atual - l.mais));
+      return resto === 0 && Date.parse(l.criadaEm) >= Date.parse(compraEm)
+        ? supabase.from("pantry_items").delete().eq("id", id).eq("household_id", householdId)
+        : supabase
+            .from("pantry_items")
+            .update({ quantity: resto, updated_at: agora })
+            .eq("id", id)
+            .eq("household_id", householdId);
+    }),
+  );
+  return resultados.find((r) => r.error)?.error ?? null;
+}
+
+// Soma a compra ao estoque da despensa. O mesmo produto duas vezes na compra (mesmo EAN, ou mesmo nome sem EAN) soma
+// as quantidades, em vez de um gravar por cima do outro. Antes da 0023 a tabela não existe: segue sem erro.
+async function abastecerDespensa(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  ctx: { householdId: string; userId: string },
+  itens: ItemParaDespensa[],
+) {
+  if (itens.length === 0) return null;
+  const { linhas: somar, novos, error } = await casarComDespensa(supabase, ctx.householdId, itens);
+  if (error) return ausenteNoBanco(error) ? null : error;
   const agora = new Date().toISOString();
   const resultados = await Promise.all([
-    ...[...somar].map(([id, s]) =>
+    ...[...somar].map(([id, l]) =>
       supabase
         .from("pantry_items")
-        .update({ quantity: emCentavos(s.atual + s.mais), updated_at: agora })
+        .update({ quantity: emCentavos(l.atual + l.mais), updated_at: agora })
         .eq("id", id)
         .eq("household_id", ctx.householdId),
     ),
@@ -598,9 +641,67 @@ export async function atualizarPrecoQuantidade(id: string, formData: FormData): 
   });
 }
 
-// Modal "Finalizar Compra": arquiva os itens comprados, atualiza ultimo_preco no catálogo da família,
-// abastece a despensa (se marcado) e cria o lançamento financeiro dividido no módulo de finanças.
-export async function finalizarCompraNoMercado(listaId: string, formData: FormData): Promise<ActionResult> {
+type Origem =
+  | { erro: string }
+  | { campos: { data_pagamento: string; status_pagamento: "Pago" | "A Pagar"; conta_id?: string; cartao_id?: string } };
+
+// De onde sai o dinheiro da compra: crédito vai para o cartão e fica a pagar no vencimento da fatura; o resto sai de uma
+// conta. Havendo cartão (ou conta) que sirva, escolher é obrigatório; sem nenhum cadastrado, o gasto nasce sem origem.
+// O gatilho do banco confere de quem é a conta e o cartão.
+async function origemDoDinheiro(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  householdId: string,
+  formData: FormData,
+  formaNome: string,
+  respType: ResponsavelTipo,
+  hoje: string,
+): Promise<Origem> {
+  const pago = { data_pagamento: hoje, status_pagamento: "Pago" as const };
+  if (regraDaForma(formaNome, "Despesa").origem === "cartao") {
+    const { data, error } = await supabase
+      .from("cartoes")
+      .select("id, dia_fechamento, dia_vencimento, resp_type")
+      .eq("household_id", householdId)
+      .eq("arquivado", false)
+      .returns<{ id: string; dia_fechamento: number; dia_vencimento: number; resp_type: ResponsavelTipo }[]>();
+    if (error && !ausenteNoBanco(error)) return { erro: "Não foi possível ler os cartões." };
+    const servem = (data ?? []).filter((c) => contaServeResp(c, respType));
+    const pedido = texto(formData, "cartaoId");
+    if (!pedido) return servem.length ? { erro: "Escolha o cartão." } : { campos: pago };
+    const cartao = servem.find((c) => c.id === pedido);
+    if (!cartao) return { erro: "Cartão inválido." };
+    return {
+      campos: {
+        data_pagamento: vencimentoDaCompra(hoje, cartao.dia_fechamento, cartao.dia_vencimento),
+        status_pagamento: "A Pagar",
+        cartao_id: cartao.id,
+      },
+    };
+  }
+  const { data, error } = await supabase
+    .from("contas")
+    .select("id, resp_type")
+    .eq("household_id", householdId)
+    .eq("arquivada", false)
+    .returns<{ id: string; resp_type: ResponsavelTipo }[]>();
+  if (error && !ausenteNoBanco(error)) return { erro: "Não foi possível ler as contas." };
+  const servem = (data ?? []).filter((c) => contaServeResp(c, respType));
+  const pedida = texto(formData, "contaId");
+  if (!pedida) return servem.length ? { erro: "Escolha a conta de onde saiu." } : { campos: pago };
+  if (!servem.some((c) => c.id === pedida)) return { erro: "Conta inválida." };
+  return { campos: { ...pago, conta_id: pedida } };
+}
+
+const itensDoPedido = (formData: FormData) => [...new Set(formData.getAll("item").map(String).filter(ehUuid))].slice(0, 500);
+
+const JA_FINALIZADA = "Esta compra já foi finalizada. Recarregue a página.";
+
+// Modal "Finalizar Compra": o banco grava o gasto e dá baixa nos itens numa transação só (fechar_compra, 0037), e só nos
+// que estavam no carrinho quando o modal abriu. Depois, catálogo e despensa. Devolve o id para o "Desfazer".
+export async function finalizarCompraNoMercado(
+  listaId: string,
+  formData: FormData,
+): Promise<ActionResult & { lancamentoId?: string }> {
   return comContexto(async (ctx, supabase) => {
     if (!ehUuid(listaId)) return falha("Lista inválida.");
 
@@ -653,65 +754,78 @@ export async function finalizarCompraNoMercado(listaId: string, formData: FormDa
         .maybeSingle<{ nivel1: string }>(),
       supabase
         .from("formas_pagamento")
-        .select("id")
+        .select("id, nome")
         .eq("id", formaPagamentoId)
         .eq("household_id", ctx.householdId)
-        .maybeSingle(),
+        .maybeSingle<{ id: string; nome: string }>(),
     ]);
     if (!categoria || !categoriaServeTipo(categoria.nivel1, "Despesa")) return falha("Categoria inválida.");
     if (!forma) return falha("Forma de pagamento inválida.");
 
-    // O gasto primeiro: se ele falhar, a lista fica como estava (antes os itens sumiam sem virar gasto).
-    const { data: lancamento, error: erroLancamento } = await supabase
-      .from("lancamentos")
-      .insert({
-        household_id: ctx.householdId,
+    const itens = itensDoPedido(formData);
+    if (itens.length === 0) return falha(JA_FINALIZADA);
+    const origem = await origemDoDinheiro(supabase, ctx.householdId, formData, forma.nome, respType, hoje);
+    if ("erro" in origem) return falha(origem.erro);
+
+    const { data: lancamentoId, error } = await supabase.rpc("fechar_compra", {
+      p_lista: listaId,
+      p_itens: itens,
+      p_lancamento: {
         data: hoje,
-        data_pagamento: hoje,
         descricao,
         categoria_id: categoriaId,
         forma_pagamento_id: formaPagamentoId,
-        tipo: "Despesa",
         resp_type: respType,
         resp_member_id: respType === "member" ? ctx.memberId : null,
         split_pct: respType === "casal" ? splitPct : null,
         pago_por: pagador.valor ?? null,
         valor,
-        status_pagamento: "Pago",
         fornecedor: fornecedor || null,
         obs: obs || null,
-        created_by: ctx.userId,
-      })
-      .select("id")
-      .single<{ id: string }>();
-    if (erroLancamento) return falha(msgErro(erroLancamento, "Não foi possível registrar o gasto da compra."));
+        ...origem.campos,
+      },
+    });
+    if (error) return falha(msgErro(error, "Não foi possível fechar a compra."));
+    const resultado = { ...OK, lancamentoId: String(lancamentoId) };
 
-    const { data: arquivados, error: erroArquivo } = await arquivarComprados(supabase, ctx.householdId, listaId);
-    const itensComprados = arquivados ?? [];
-    // Sem item arquivado = a compra já foi finalizada (por outra tela, ou pelo outro ao mesmo tempo): o modal só
-    // aparece com itens no carrinho. Nos dois casos o gasto recém-gravado sai, para a compra não entrar em dobro.
-    if (erroArquivo || itensComprados.length === 0) {
-      if (lancamento) {
-        const { error: erroApagar } = await supabase
-          .from("lancamentos")
-          .delete()
-          .eq("id", lancamento.id)
-          .eq("household_id", ctx.householdId);
-        if (erroApagar) return falha("Não deu para confirmar o que foi gravado. Confira o Extrato antes de tentar de novo.");
-      }
-      if (erroArquivo) return falha(msgErro(erroArquivo, "Não foi possível fechar a compra."));
-      return falha("Esta compra já foi finalizada. Recarregue a página.");
-    }
-
-    // Lista restrita não alimenta o catálogo nem a despensa da família.
     revalidar();
     revalidatePath("/lancamentos");
-    if (restrita) return OK;
+    // Lista restrita não alimenta o catálogo nem a despensa da família.
+    if (restrita) return resultado;
+    const { data: arquivados, error: erroItens } = await supabase
+      .from("itens_compra")
+      .select("*")
+      .eq("household_id", ctx.householdId)
+      .eq("lancamento_id", resultado.lancamentoId)
+      .returns<ItemCompra[]>();
+    const itensComprados = arquivados ?? [];
     const [erroCatalogo, erroDespensa] = await Promise.all([
       atualizarCatalogo(supabase, ctx.householdId, comEanEPreco(itensComprados), fornecedor),
       comDespensa ? abastecerDespensa(supabase, ctx, itensComprados.map(paraDespensa)) : null,
     ]);
-    return erroCatalogo || erroDespensa ? falha(DESPENSA_FALHOU) : OK;
+    return erroItens || erroCatalogo || erroDespensa ? { ...resultado, error: DESPENSA_FALHOU } : resultado;
+  });
+}
+
+// "Desfazer" do fechamento: os itens voltam ao carrinho e o gasto sai (numa transação, no banco); a despensa devolve o
+// que tinha recebido.
+export async function desfazerCompra(lancamentoId: string): Promise<ActionResult> {
+  return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(lancamentoId)) return falha("Compra inválida.");
+    const { data: gasto } = await supabase
+      .from("lancamentos")
+      .select("created_at")
+      .eq("id", lancamentoId)
+      .eq("household_id", ctx.householdId)
+      .maybeSingle<{ created_at: string }>();
+    const { data, error } = await supabase.rpc("desfazer_compra", { p_lancamento: lancamentoId });
+    if (error) return falha(msgErro(error, "Não foi possível desfazer a compra."));
+    revalidar();
+    revalidatePath("/lancamentos");
+    const itens = (data ?? []) as ItemCompra[];
+    if (!gasto || itens.length === 0 || (await listaRestrita(supabase, ctx.householdId, itens[0].lista_id))) return OK;
+    const erroDespensa = await retirarDaDespensa(supabase, ctx.householdId, itens.map(paraDespensa), gasto.created_at);
+    return erroDespensa ? falha("A compra foi desfeita, mas a despensa não foi corrigida.") : OK;
   });
 }
 
@@ -822,24 +936,172 @@ export async function adicionarItemNatural(
 }
 
 
-// Do cupom fiscal (NFC-e) direto para o gasto:
-// 1) o valor é o total da nota (vNF); sem ele, a soma da lista, só se todos os itens do carrinho têm preço;
-// 2) cria o lançamento pago, dividido entre a família na categoria do mercado. A chave da nota vai em `import_chave`
-//    (única por família e por quem lançou): o mesmo cupom não vira dois gastos;
-// 3) tira da lista só o que está no carrinho e atualiza catálogo e despensa com o que saiu;
-// 4) devolve o id do lançamento para o botão "Desfazer".
+type Cliente = Awaited<ReturnType<typeof createClient>>;
+
+export interface GastoParecido {
+  id: string;
+  valor: number;
+  data: string;
+  descricao: string;
+  // Veio do extrato do banco: não recebe o cupom (a chave dele é o que impede importar de novo).
+  importado: boolean;
+}
+
+export interface CupomLido {
+  valor: number;
+  // Carrinho que pode receber a baixa (a pessoa confirma). Null = nenhuma lista da família com item no carrinho.
+  lista: { id: string; nome: string; itens: string[] } | null;
+  // Gasto já lançado que parece ser este cupom: a tela pergunta "Anexar a este?".
+  parecido: GastoParecido | null;
+  // A nota não trouxe o total: o valor é o do carrinho, então só dá para lançar com a baixa.
+  valorDoCarrinho: boolean;
+  // "Quem pagou?"
+  membros: { id: string; nome: string }[];
+  meuMembroId: string;
+}
+
+// Lê a chave do cupom e barra o que já foi lançado. Sem a chave de 44 dígitos não há como saber se o cupom é repetido.
+async function conferirCupom(supabase: Cliente, householdId: string, cupomTexto: string) {
+  const nfc = extrairDadosNFCe(cupomTexto);
+  if (!nfc.valido) {
+    return { erro: "Não reconhecemos este QR Code ou chave de NFC-e. Cole a URL completa ou os 44 dígitos." };
+  }
+  if (!nfc.chaveAcesso) {
+    return { erro: "O QR Code não trouxe a chave de acesso do cupom. Cole a URL completa ou os 44 dígitos da chave." };
+  }
+  // O índice único é por pessoa (household, created_by, import_chave): o mesmo cupom lido pelo outro passaria.
+  const { data: jaLancado } = await supabase
+    .from("lancamentos")
+    .select("id")
+    .eq("household_id", householdId)
+    .eq("import_chave", `nfce:${nfc.chaveAcesso}`)
+    .limit(1);
+  if (jaLancado?.length) return { erro: "Esse cupom já foi lançado." };
+  return { nfc, chave: `nfce:${nfc.chaveAcesso}` };
+}
+
+const noCarrinhoDe = (supabase: Cliente, householdId: string, listaIds: string[]) =>
+  supabase
+    .from("itens_compra")
+    .select("*")
+    .eq("household_id", householdId)
+    .in("lista_id", listaIds)
+    .not("comprado_em", "is", null)
+    .is("arquivado_em", null)
+    .returns<ItemCompra[]>();
+
+// Gasto sem cupom (inclusive o importado do extrato), de ontem a amanhã, com diferença de até R$ 2 ou 3%: provavelmente a mesma compra, fechada à mão.
+async function gastoParecido(supabase: Cliente, householdId: string, valor: number, hoje: string) {
+  const dia = (n: number) => new Date(Date.parse(`${hoje}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+  const { data, error } = await supabase
+    .from("lancamentos")
+    .select("id, valor, data, descricao, import_chave")
+    .eq("household_id", householdId)
+    .eq("tipo", "Despesa")
+    .is("parcela_grupo_id", null)
+    .gte("data", dia(-1))
+    .lte("data", dia(1))
+    .returns<(Omit<GastoParecido, "importado"> & { import_chave?: string | null })[]>();
+  const folga = Math.max(2, valor * 0.03);
+  const perto = (data ?? [])
+    .filter((l) => !l.import_chave?.startsWith("nfce:") && Math.abs(l.valor - valor) <= folga)
+    .sort((a, b) => Math.abs(a.valor - valor) - Math.abs(b.valor - valor));
+  const [p] = perto;
+  const parecido: GastoParecido | null = p
+    ? { id: p.id, valor: p.valor, data: p.data, descricao: p.descricao, importado: Boolean(p.import_chave) }
+    : null;
+  return { parecido, error };
+}
+
+// Sem o total da nota, a soma da lista só vale completa: um item sem preço subestimaria o gasto.
+function valorDoCupom(valorTotal: number | undefined | null, itens: ItemCompra[]): { valor: number } | { erro: string } {
+  const valor = emCentavos(valorTotal && valorTotal > 0 ? valorTotal : (totalSeTodosComPreco(itens) ?? 0));
+  if (!(valor > 0)) {
+    return { erro: "O QR Code não trouxe o valor total e o carrinho não tem o preço de todos os itens. Informe o valor no fechamento." };
+  }
+  return valor >= VALOR_MAXIMO ? { erro: "Valor acima do limite." } : { valor };
+}
+
+// 1º passo do cupom: só lê. A pessoa confirma o pagamento, se dá baixa na lista e, se já há um gasto parecido, se anexa.
+export async function lerCupom(cupomTexto: string): Promise<ActionResult & { cupom?: CupomLido }> {
+  return comContexto(async (ctx, supabase) => {
+    const lido = await conferirCupom(supabase, ctx.householdId, cupomTexto);
+    if (!lido.nfc) return falha(lido.erro);
+
+    const { data: listas, error: erroListas } = await supabase
+      .from("listas_compras")
+      .select("id, nome, compartilhada_com")
+      .eq("household_id", ctx.householdId)
+      .order("created_at")
+      .returns<{ id: string; nome: string; compartilhada_com: string[] | null }[]>();
+    if (erroListas) return falha(msgErro(erroListas, "Não foi possível ler o cupom fiscal."));
+    // Só listas da família são oferecidas (a restrita se fecha na própria tela dela).
+    const daFamilia = (listas ?? []).filter((l) => l.compartilhada_com === null);
+    let comprados: ItemCompra[] = [];
+    if (daFamilia.length) {
+      const { data, error } = await noCarrinhoDe(supabase, ctx.householdId, daFamilia.map((l) => l.id));
+      if (error) return falha(msgErro(error, "Não foi possível ler os itens da lista."));
+      comprados = data ?? [];
+    }
+    const alvo = daFamilia.find((l) => comprados.some((i) => i.lista_id === l.id));
+    const itens = alvo ? comprados.filter((i) => i.lista_id === alvo.id) : [];
+
+    const valor = valorDoCupom(lido.nfc.valorTotal, itens);
+    if ("erro" in valor) return falha(valor.erro);
+    const { parecido, error } = await gastoParecido(supabase, ctx.householdId, valor.valor, hojeSP());
+    if (error) return falha(msgErro(error, "Não foi possível conferir os gastos recentes."));
+    return {
+      ...OK,
+      cupom: {
+        valor: valor.valor,
+        lista: alvo ? { id: alvo.id, nome: alvo.nome, itens: itens.map((i) => i.id) } : null,
+        parecido,
+        valorDoCarrinho: !(lido.nfc.valorTotal && lido.nfc.valorTotal > 0),
+        membros: ctx.members.map((m) => ({ id: m.id, nome: m.profiles?.display_name ?? "Alguém" })),
+        meuMembroId: ctx.memberId,
+      },
+    };
+  });
+}
+
+// "Anexar a este?": o cupom vai para o gasto que já existe (a chave impede lançá-lo de novo). Nenhum gasto é criado.
+export async function anexarCupom(cupomTexto: string, lancamentoId: string): Promise<ActionResult> {
+  return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(lancamentoId)) return falha("Lançamento inválido.");
+    const lido = await conferirCupom(supabase, ctx.householdId, cupomTexto);
+    if (!lido.nfc) return falha(lido.erro);
+    const { data, error } = await supabase
+      .from("lancamentos")
+      .update({ import_chave: lido.chave })
+      .eq("id", lancamentoId)
+      .eq("household_id", ctx.householdId)
+      .is("import_chave", null)
+      .select("id");
+    if (error?.code === "23505") return falha("Esse cupom já foi lançado.");
+    if (error) return falha(msgErro(error, "Não foi possível anexar o cupom."));
+    if (!data?.length) return falha("Esse gasto mudou. Leia o cupom de novo.");
+    revalidatePath("/lancamentos");
+    return OK;
+  });
+}
+
+// 2º passo do cupom: grava o gasto (valor = total da nota) com a forma escolhida. Se a pessoa confirmou a lista, o gasto
+// e a baixa saem juntos (fechar_compra); senão a lista não é tocada. A chave vai em `import_chave`. Devolve o id para o
+// "Desfazer".
 export async function processarCupomAutomatico(
   cupomTexto: string,
-  listaIdOpcional?: string,
-): Promise<ActionResult & { lancamentoId?: string; valor?: number }> {
+  formData: FormData,
+): Promise<ActionResult & { lancamentoId?: string; valor?: number; baixouLista?: boolean }> {
   return comContexto(async (ctx, supabase) => {
-    const nfc = extrairDadosNFCe(cupomTexto);
-    if (!nfc.valido) {
-      return falha("Não reconhecemos este QR Code ou chave de NFC-e. Cole a URL completa ou os 44 dígitos.");
-    }
-    if (listaIdOpcional && !ehUuid(listaIdOpcional)) return falha("Lista inválida.");
+    const lido = await conferirCupom(supabase, ctx.householdId, cupomTexto);
+    if (!lido.nfc) return falha(lido.erro);
+    const { nfc, chave } = lido;
+    const listaId = texto(formData, "listaId");
+    if (listaId && !ehUuid(listaId)) return falha("Lista inválida.");
+    const formaPagamentoId = texto(formData, "formaPagamentoId");
+    if (!ehUuid(formaPagamentoId)) return falha("Forma de pagamento inválida.");
 
-    const [resCategorias, resFormas, resListas] = await Promise.all([
+    const [resCategorias, resForma, resListas] = await Promise.all([
       supabase
         .from("categorias")
         .select("id, nome, nivel1")
@@ -848,144 +1110,96 @@ export async function processarCupomAutomatico(
       supabase
         .from("formas_pagamento")
         .select("id, nome")
+        .eq("id", formaPagamentoId)
         .eq("household_id", ctx.householdId)
-        .order("nome")
-        .returns<{ id: string; nome: string }[]>(),
+        .maybeSingle<{ id: string; nome: string }>(),
       supabase
         .from("listas_compras")
         .select("id, nome, compartilhada_com")
         .eq("household_id", ctx.householdId)
-        .order("created_at")
         .returns<{ id: string; nome: string; compartilhada_com: string[] | null }[]>(),
     ]);
-    const erroLeitura = resCategorias.error ?? resFormas.error ?? resListas.error;
+    const erroLeitura = resCategorias.error ?? resForma.error ?? resListas.error;
     if (erroLeitura) return falha(msgErro(erroLeitura, "Não foi possível lançar o cupom fiscal."));
-    const formas = resFormas.data ?? [];
-    const listas = resListas.data ?? [];
-
     const catsDespesa = (resCategorias.data ?? []).filter((c) => categoriaServeTipo(c.nivel1, "Despesa"));
     const catId = categoriaDoMercado(catsDespesa) ?? catsDespesa[0]?.id;
-    const formaId =
-      formas.find((f) => normalizar(f.nome).includes("pix"))?.id ??
-      formas.find((f) => normalizar(f.nome).includes("debito") || ehCredito(f.nome))?.id ??
-      formas[0]?.id;
-    if (!catId || !formaId) {
-      return falha("Cadastre ao menos uma categoria e forma de pagamento para lançar o cupom.");
-    }
+    if (!resForma.data) return falha("Forma de pagamento inválida.");
+    if (!catId) return falha("Cadastre ao menos uma categoria para lançar o cupom.");
 
     // Lista pedida e não encontrada (apagada, de outra família, invisível): não cai em outra lista.
-    const listaAlvo = listaIdOpcional
-      ? listas.find((l) => l.id === listaIdOpcional)
-      : listas.find((l) => l.compartilhada_com === null);
-    if (listaIdOpcional && !listaAlvo) return falha("Lista inválida.");
+    const listaAlvo = listaId ? (resListas.data ?? []).find((l) => l.id === listaId) : undefined;
+    if (listaId && !listaAlvo) return falha("Lista inválida.");
     // Lista restrita: nada vai para o catálogo/despensa da família e o gasto nasce só de quem lançou.
     const restrita = listaAlvo ? listaAlvo.compartilhada_com !== null : false;
 
-    // Só o que está no carrinho (o mesmo filtro de arquivarComprados): o que ficou a comprar continua na lista.
     let comprados: ItemCompra[] = [];
     if (listaAlvo) {
-      const { data, error: erroLista } = await supabase
-        .from("itens_compra")
-        .select("*")
-        .eq("household_id", ctx.householdId)
-        .eq("lista_id", listaAlvo.id)
-        .not("comprado_em", "is", null)
-        .is("arquivado_em", null)
-        .returns<ItemCompra[]>();
-      if (erroLista) return falha(msgErro(erroLista, "Não foi possível ler os itens da lista."));
-      comprados = data ?? [];
+      const { data, error } = await noCarrinhoDe(supabase, ctx.householdId, [listaAlvo.id]);
+      if (error) return falha(msgErro(error, "Não foi possível ler os itens da lista."));
+      const pedidos = new Set(itensDoPedido(formData));
+      comprados = (data ?? []).filter((i) => pedidos.has(i.id));
+      if (comprados.length === 0) return falha(JA_FINALIZADA);
+      if (comprados.length !== pedidos.size) return falha("O carrinho mudou. Leia o cupom de novo.");
     }
 
-    // Sem o total da nota, a soma da lista só vale completa: um item sem preço subestimaria o gasto.
-    const valorFinal = emCentavos(
-      nfc.valorTotal && nfc.valorTotal > 0 ? nfc.valorTotal : (totalSeTodosComPreco(comprados) ?? 0),
-    );
-    if (!(valorFinal > 0)) {
-      return falha(
-        "O QR Code não trouxe o valor total e o carrinho não tem o preço de todos os itens. Informe o valor no fechamento.",
-      );
-    }
-    if (valorFinal >= VALOR_MAXIMO) return falha("Valor acima do limite.");
+    const valor = valorDoCupom(nfc.valorTotal, comprados);
+    if ("erro" in valor) return falha(valor.erro);
+    const valorFinal = valor.valor;
 
-    // O índice único é por pessoa (household, created_by, import_chave): o mesmo cupom lido pelo outro do casal
-    // passaria. Confere na família antes de gravar.
-    // Sem a chave de 44 dígitos não há como saber se o cupom já foi lançado: ler o mesmo QR duas vezes geraria dois gastos.
-    if (!nfc.chaveAcesso) {
-      return falha("O QR Code não trouxe a chave de acesso do cupom. Cole a URL completa ou os 44 dígitos da chave.");
-    }
-    const { data: jaLancado } = await supabase
-      .from("lancamentos")
-      .select("id")
-      .eq("household_id", ctx.householdId)
-      .eq("import_chave", `nfce:${nfc.chaveAcesso}`)
-      .limit(1);
-    if (jaLancado?.length) return falha("Esse cupom já foi lançado.");
-
-    // Lança primeiro para que falha de validação/banco nunca deixe lista, catálogo ou despensa alterados.
     const hoje = hojeSP();
-    const emCasal = ctx.members.length > 1 && !restrita;
-    const obs = `Cupom NFC-e ${nfc.estado ?? "BR"}${nfc.chaveAcesso ? ` · Chave final ${nfc.chaveAcesso.slice(-8)}` : ""}`;
-    const { data: lanc, error: erroLanc } = await supabase
-      .from("lancamentos")
-      .insert({
-        household_id: ctx.householdId,
-        data: hoje,
-        data_pagamento: hoje,
-        // O lançamento é do casal: o nome de uma lista que só algumas pessoas veem não vai nele.
-        descricao: (listaAlvo?.compartilhada_com === null ? listaAlvo.nome : null) ?? "Mercado (NFC-e)",
-        categoria_id: catId,
-        forma_pagamento_id: formaId,
-        tipo: "Despesa",
-        resp_type: emCasal ? "casal" : "member",
-        resp_member_id: emCasal ? null : ctx.memberId,
-        split_pct: emCasal ? 50 : null,
-        pago_por: emCasal ? ctx.memberId : null,
-        valor: valorFinal,
-        status_pagamento: "Pago",
-        obs,
-        ...(nfc.chaveAcesso ? { import_chave: `nfce:${nfc.chaveAcesso}` } : {}),
-        created_by: ctx.userId,
-      })
-      .select("id")
-      .single<{ id: string }>();
-    if (erroLanc?.code === "23505") return falha("Esse cupom já foi lançado.");
-    if (erroLanc || !lanc) {
-      const padrao = "Não foi possível lançar o cupom fiscal.";
-      return falha(erroLanc ? msgErro(erroLanc, padrao) : padrao);
+    if (formData.get("outraCompra") !== "1") {
+      const { parecido, error } = await gastoParecido(supabase, ctx.householdId, valorFinal, hoje);
+      if (error) return falha(msgErro(error, "Não foi possível conferir os gastos recentes."));
+      if (parecido) return falha("Já existe um gasto parecido. Leia o cupom de novo para decidir.");
     }
 
-    let arquivados: ItemCompra[] = [];
-    if (listaAlvo && comprados.length > 0) {
-      const { data, error: erroArquivo } = await supabase
-        .from("itens_compra")
-        .update({ arquivado_em: new Date().toISOString() })
-        .eq("household_id", ctx.householdId)
-        .eq("lista_id", listaAlvo.id)
-        .in("id", comprados.map((i) => i.id))
-        .not("comprado_em", "is", null)
-        .is("arquivado_em", null)
-        .select("id")
-        .returns<{ id: string }[]>();
-      // Nada saiu da lista: a compra já foi finalizada (pelo outro, ao mesmo tempo) ou o banco recusou. O gasto
-      // recém-gravado sai, para a compra não entrar em dobro.
-      if (erroArquivo || !data?.length) {
-        const { error: erroApagar } = await supabase
+    const emCasal = ctx.members.length > 1 && !restrita;
+    const respType: ResponsavelTipo = emCasal ? "casal" : "member";
+    const pagador = resolverPagador({
+      campo: formData.get("pago_por"),
+      respType,
+      tipo: "Despesa",
+      membros: ctx.members,
+      padrao: ctx.memberId,
+    });
+    if (!pagador.ok) return falha(pagador.erro);
+    const origem = await origemDoDinheiro(supabase, ctx.householdId, formData, resForma.data.nome, respType, hoje);
+    if ("erro" in origem) return falha(origem.erro);
+
+    const gasto = {
+      data: hoje,
+      // O lançamento é do casal: o nome de uma lista que só algumas pessoas veem não vai nele.
+      descricao: (listaAlvo?.compartilhada_com === null ? listaAlvo.nome : null) ?? "Mercado (NFC-e)",
+      categoria_id: catId,
+      forma_pagamento_id: formaPagamentoId,
+      resp_type: respType,
+      resp_member_id: emCasal ? null : ctx.memberId,
+      split_pct: emCasal ? 50 : null,
+      pago_por: pagador.valor ?? null,
+      valor: valorFinal,
+      obs: `Cupom NFC-e ${nfc.estado ?? "BR"} · Chave final ${chave.slice(-8)}`,
+      import_chave: chave,
+      ...origem.campos,
+    };
+    const { data: gravado, error: erroGasto } = listaAlvo
+      ? await supabase.rpc("fechar_compra", { p_lista: listaAlvo.id, p_itens: comprados.map((i) => i.id), p_lancamento: gasto })
+      : await supabase
           .from("lancamentos")
-          .delete()
-          .eq("id", lanc.id)
-          .eq("household_id", ctx.householdId);
-        if (erroApagar) return falha("Não deu para confirmar o que foi gravado. Confira o Extrato antes de tentar de novo.");
-        if (erroArquivo) return falha(msgErro(erroArquivo, "Não foi possível fechar a compra."));
-        return falha("Esta compra já foi finalizada. Recarregue a página.");
-      }
-      const ids = new Set(data.map((i) => i.id));
-      arquivados = comprados.filter((i) => ids.has(i.id));
+          .insert({ household_id: ctx.householdId, tipo: "Despesa", created_by: ctx.userId, ...gasto })
+          .select("id")
+          .single<{ id: string }>();
+    if (erroGasto?.code === "23505") return falha("Esse cupom já foi lançado.");
+    const lancamentoId = listaAlvo ? (gravado as string | null) : (gravado as { id: string } | null)?.id;
+    if (erroGasto || !lancamentoId) {
+      const padrao = "Não foi possível lançar o cupom fiscal.";
+      return falha(erroGasto ? msgErro(erroGasto, padrao) : padrao);
     }
 
     revalidar();
     revalidatePath("/lancamentos");
-    const resultado = { ...OK, lancamentoId: lanc.id, valor: valorFinal };
+    const resultado = { ...OK, lancamentoId, valor: valorFinal, baixouLista: Boolean(listaAlvo) };
     if (restrita) return resultado;
+    const arquivados = comprados;
 
     // Da nota com itens (XML), o que não está na lista também entra na despensa; o que está, conta uma vez só.
     const daNota = (nfc.itens ?? []).filter(
