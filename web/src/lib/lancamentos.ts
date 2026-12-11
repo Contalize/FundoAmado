@@ -323,3 +323,18 @@ export function totaisDaLista(linhas: { tipo: TipoLancamento; valor: number }[])
   }
   return { receitas: receitas / 100, despesas: despesas / 100, saldo: (receitas - despesas) / 100 };
 }
+
+// Busca do Extrato: sem acento e sem maiúscula ("acucar" acha "Açúcar").
+export function normalizarBusca(texto: string): string {
+  return texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
+// Padrão do `ilike` da busca em todos os meses. O banco não ignora acento, então toda vogal, o "c" (ç) e qualquer
+// caractere que não seja letra ou dígito viram "_" (um caractere qualquer): o banco devolve um superconjunto e a
+// conferência exata, sem acento, é a de `normalizarBusca` depois. Isso também mata %, _, \, vírgula e parênteses,
+// que teriam sentido no `ilike` ou no `.or()` do PostgREST.
+export function padraoDeBusca(texto: string): string | null {
+  const limpo = normalizarBusca(texto).trim();
+  if (!limpo) return null;
+  return `%${limpo.replace(/[^bdfghjklmnpqrstvwxyz0-9]/g, "_")}%`;
+}

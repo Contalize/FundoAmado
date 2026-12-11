@@ -374,6 +374,12 @@ export function LancamentoForm({
         <h1 className="card-title" style={{ marginTop: 0, marginBottom: 14 }}>
           {titulo}
         </h1>
+        {lancamento?.parcela_total != null && lancamento.parcela_total > 1 && (
+          <p className="form-hint" style={{ marginTop: -6, marginBottom: 14 }}>
+            Esta é a parcela {lancamento.parcela_num}/{lancamento.parcela_total}: o que mudar aqui vale só para ela, não para
+            as outras parcelas.
+          </p>
+        )}
 
         <div className="form-group">
           <div className="tipo-grid" role="group" aria-label="Tipo do lançamento">

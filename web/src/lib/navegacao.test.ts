@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ehTelaDeFluxo, periodoDaUrl, caminhoDeVolta } from "./navegacao";
+import { ehTelaDeFluxo, periodoDaUrl, caminhoDeVolta, hrefDoExtrato } from "./navegacao";
 
 describe("ehTelaDeFluxo", () => {
   it("reconhece novo e editar lançamento", () => {
@@ -40,6 +40,7 @@ describe("caminhoDeVolta", () => {
     for (const ok of [
       "/dashboard",
       "/dashboard?mes=11&ano=2026",
+      "/cartoes",
       "/lancamentos/divisao?mes=9&ano=2026",
       `/projetos/${P}`,
       `/projetos/${P}?aba=lancamentos`,
@@ -60,6 +61,8 @@ describe("caminhoDeVolta", () => {
       "/dashboard?next=https://evil.com",
       "/dashboard?mes=1&ano=2&aba=a&mes=2",
       "/conta",
+      "/cartoes/../conta",
+      "/cartoesx",
       "/projetos/não-é-uuid",
       "/dashboard/../conta",
       "javascript:alert(1)",
@@ -70,5 +73,22 @@ describe("caminhoDeVolta", () => {
     for (const naoTexto of [undefined, null, 5, ["/dashboard"], { a: 1 }]) {
       expect(caminhoDeVolta(naoTexto)).toBeNull();
     }
+  });
+});
+
+describe("hrefDoExtrato", () => {
+  const filtros = { q: "pão de açúcar", cartao: "c1", categoria: "k1", tipo: "", situacao: "Pago", resp: "casal" };
+
+  it("leva mês, ano e os filtros preenchidos, com o texto codificado", () => {
+    expect(hrefDoExtrato(3, 2026, filtros)).toBe(
+      "/lancamentos?mes=3&ano=2026&q=p%C3%A3o+de+a%C3%A7%C3%BAcar&cartao=c1&categoria=k1&situacao=Pago&resp=casal",
+    );
+  });
+
+  it("tira só o filtro pedido e mantém os outros", () => {
+    expect(hrefDoExtrato(3, 2026, filtros, "cartao")).toBe(
+      "/lancamentos?mes=3&ano=2026&q=p%C3%A3o+de+a%C3%A7%C3%BAcar&categoria=k1&situacao=Pago&resp=casal",
+    );
+    expect(hrefDoExtrato(12, 2025, { cartao: "c1" }, "cartao")).toBe("/lancamentos?mes=12&ano=2025");
   });
 });
