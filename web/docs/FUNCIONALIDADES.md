@@ -65,3 +65,7 @@ Linha nunca se apaga nem se renumera: muda o status (Ativo, Movido, Aposentado),
 | F057 | Mercado: bipar o código de um item da lista | ficha > Bipar código | 2 | Ativo | 11/12: novo | `components/compras/EditarItem.tsx` » `Bipar código` |
 | F058 | Comparar pela ficha e usar o preço no item | ficha > Comparar | 2 | Ativo | 11/12: novo | `components/compras/ComparadorEmbalagens.tsx` » `Usar este preço` |
 | F059 | Preço do pacote, por kg ou por litro | ficha > "O preço é" | 2 | Ativo | 11/12: novo | `components/compras/EditarItem.tsx` » `Por litro` |
+
+## Pendências conhecidas
+
+- Despensa em kg: um item da despensa com 5 kg, depois de comprar 1 pacote de 5 kg, passa a mostrar 6 kg (soma o número de pacotes, não o peso). Corrigir na fatia da despensa.

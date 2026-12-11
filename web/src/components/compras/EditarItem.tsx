@@ -8,6 +8,7 @@ import {
   mudarTipoDePreco,
   passoQuantidade,
   quantidadeEhTamanho,
+  resumoDoPreco,
   SECOES,
   tipoDePreco,
   totalDaLinha,
@@ -255,10 +256,16 @@ export function EditarItem({ item, onRemover, children }: Props) {
             />
             {preco > 0 && (
               <p className="form-hint">
-                {tipo === "pacote"
-                  ? `${String(multiplicadorQuantidade(qtd)).replace(".", ",")} × ${fmtBRL(preco)}`
-                  : `${qtd.trim()} × ${fmtBRL(preco)} o ${unidadeDoTipo}`}{" "}
-                = <strong>{fmtBRL(totalDaLinha(preco, qtd))}</strong>
+                {tipo === "pacote" ? (
+                  <>
+                    {String(multiplicadorQuantidade(qtd)).replace(".", ",")} × {fmtBRL(preco)} ={" "}
+                    <strong>{fmtBRL(totalDaLinha(preco, qtd))}</strong>
+                  </>
+                ) : (
+                  <>
+                    {qtd.trim()}: <strong>{resumoDoPreco(preco, qtd)}</strong>
+                  </>
+                )}
               </p>
             )}
           </div>

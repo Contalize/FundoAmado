@@ -2,7 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 // Inventário de funcionalidades (docs/FUNCIONALIDADES.md): nada some sem aviso. Pega função apagada do código e linha
-// apagada do inventário. NÃO pega função escondida (num <details>, num menu): isso é a regra do CLAUDE.md e da revisão.
+// apagada do inventário. Apagar justamente a ÚLTIMA linha não deixa buraco na sequência: só a revisão pega.
+// Também NÃO pega função escondida (num <details>, num menu): isso é a regra do CLAUDE.md e da revisão.
 const linhas = readFileSync("docs/FUNCIONALIDADES.md", "utf8")
   .split(/\r?\n/)
   .filter((l) => /^\|\s*F\d/.test(l))

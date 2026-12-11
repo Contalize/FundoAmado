@@ -11,6 +11,7 @@ import {
   multiplicadorQuantidade,
   mudarTipoDePreco,
   passoQuantidade,
+  resumoDoPreco,
   tipoDePreco,
   totalDaLinha,
   normalizar,
@@ -420,5 +421,20 @@ describe("último preço respeita o tipo (pacote × kg)", () => {
     expect(ultimoPreco(historico, "arroz", "pacote")).toBe(25);
     expect(ultimoPreco(historico, "arroz", "kg")).toBe(6);
     expect(ultimoPreco(historico, "arroz", "l")).toBeNull();
+  });
+});
+
+describe("preço por kg fica visível na linha e na ficha", () => {
+  const texto = (preco: number, quantidade: string | null) => resumoDoPreco(preco, quantidade).replace(/\s/g, " ");
+
+  it('"5 kg arroz 25,00" mostra o preço por kg e o total; "Do pacote" mostra só R$ 25,00', () => {
+    const item = interpretarItemCompra("5 kg arroz 25,00");
+    expect(texto(item.preco!, item.quantidade)).toBe("R$ 25,00/kg · R$ 125,00");
+    expect(texto(item.preco!, mudarTipoDePreco(item.quantidade!, null, "pacote").quantidade)).toBe("R$ 25,00");
+  });
+
+  it("vale também para 1 kg e para litro", () => {
+    expect(texto(25, "1 kg")).toBe("R$ 25,00/kg · R$ 25,00");
+    expect(texto(8, "1,5 l")).toBe("R$ 8,00/l · R$ 12,00");
   });
 });

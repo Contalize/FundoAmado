@@ -1,4 +1,5 @@
 // Lista de compras (migration 0012). Lógica pura: seção do item, agrupamento e sugestões.
+import { fmtBRL } from "./format";
 import type { Tamanho } from "./produtos";
 
 // Ordem do corredor: é a ordem em que as seções aparecem na tela. A mesma lista está no CHECK de
@@ -214,6 +215,13 @@ export function tipoDePreco(quantidade?: string | null): TipoDePreco {
 
 // "500 g" e "350 ml" digitados na quantidade são o tamanho de um pacote.
 export const quantidadeEhTamanho = (quantidade: string): boolean => /^\d+(?:[.,]\d+)?\s*(g|ml|mg)$/i.test(quantidade.trim());
+
+// O preço como a linha e a ficha o mostram. Por kg/litro leva a unidade e o total, para um "5 kg" a R$ 25 não passar
+// despercebido como R$ 125.
+export function resumoDoPreco(preco: number, quantidade?: string | null): string {
+  const tipo = tipoDePreco(quantidade);
+  return tipo === "pacote" ? fmtBRL(preco) : `${fmtBRL(preco)}/${tipo} · ${fmtBRL(totalDaLinha(preco, quantidade))}`;
+}
 
 const lerQuantidade = (quantidade: string) => {
   const m = quantidade.trim().match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);

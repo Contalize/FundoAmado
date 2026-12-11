@@ -5,7 +5,7 @@ import { Check } from "lucide-react";
 import { alternarItem, atualizarPrecoQuantidade, excluirItem } from "@/app/(app)/compras/actions";
 import { avisar } from "@/lib/avisos";
 import { chamarAction } from "@/lib/chamar-action";
-import { multiplicadorQuantidade, tipoDePreco, totalDaLinha, variacaoPreco } from "@/lib/compras";
+import { multiplicadorQuantidade, resumoDoPreco, tipoDePreco, totalDaLinha, variacaoPreco } from "@/lib/compras";
 import { fmtBRL } from "@/lib/format";
 import { digitosParaValor, formatarCentavosBRL } from "@/lib/moeda";
 import { tamanhoDe, textoDoTamanho } from "@/lib/produtos";
@@ -96,9 +96,10 @@ export function ItemDaLista({
   const embalagem = tamanhoDe(item.pack_size, item.pack_unit, item.pack_count);
   const quantidade =
     tipo === "pacote" && embalagem ? `${item.quantidade ?? "1"} × ${textoDoTamanho(embalagem)}` : item.quantidade;
-  const precoUnit = precoOtimista != null ? `${fmtBRL(precoOtimista)}${tipo === "pacote" ? "" : `/${tipo}`}` : null;
+  const precoUnit = precoOtimista != null ? resumoDoPreco(precoOtimista, item.quantidade) : null;
+  // Por kg/litro o total já vai no botão do preço, junto da unidade.
   const subtotal =
-    precoOtimista != null && multiplicadorQuantidade(item.quantidade) !== 1
+    precoOtimista != null && tipo === "pacote" && multiplicadorQuantidade(item.quantidade) !== 1
       ? fmtBRL(totalDaLinha(precoOtimista, item.quantidade))
       : null;
   const variacao = variacaoPreco(precoOtimista, precoReferencia);
@@ -188,13 +189,20 @@ export function ItemDaLista({
           }}
           style={{
             padding: "2px 10px",
+            flexDirection: "column",
+            justifyContent: "center",
+            gap: 0,
             fontSize: 12,
             fontWeight: 700,
             flex: "none",
             color: "var(--casal)",
           }}
         >
-          {precoUnit}
+          {precoUnit.split(" · ").map((parte) => (
+            <span key={parte} style={{ display: "block", whiteSpace: "nowrap" }}>
+              {parte}
+            </span>
+          ))}
         </button>
       ) : null}
     </li>
