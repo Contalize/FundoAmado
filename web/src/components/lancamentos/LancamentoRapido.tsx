@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, use, useState, useSyncExternalStore, useTransition, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { criarLancamentoRapido } from "@/app/(app)/lancamentos/actions";
@@ -247,9 +248,10 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
 
   // "Uber 24,50 pix" (digitado ou falado): o valor, a forma e a categoria saem do texto e aparecem nos campos antes de
   // lançar. Com o valor já no campo, nenhum número do texto é valor ("2 pães" segue "2 pães").
-  function aplicarTexto(texto: string) {
+  // Devolve true quando tirou do texto o valor ou a forma: dinheiro que a pessoa ainda não viu no campo.
+  function aplicarTexto(texto: string): boolean {
     // Descrição que veio do toque num local ("99") não é texto a interpretar (viraria o valor).
-    if (!dados || !texto.trim() || texto === descricaoAuto) return;
+    if (!dados || !texto.trim() || texto === descricaoAuto) return false;
     const temValor = valorNum > 0;
     const lido = interpretarTextoLivre(texto, {
       formas: formasDoTipo,
@@ -261,7 +263,9 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
     if (!temValor && lido.valor) setValorTexto(lido.valor.toFixed(2).replace(".", ","));
     if (lido.formaPagamentoId) setFormaEscolhida(lido.formaPagamentoId);
     if (lido.categoriaId && !categoriaTocada) setCategoriaEscolhida(lido.categoriaId);
-    if ((lido.valor && !temValor) || lido.formaPagamentoId) setDescricao(lido.descricao);
+    const mudouDinheiro = !!((lido.valor && !temValor) || lido.formaPagamentoId);
+    if (mudouDinheiro) setDescricao(lido.descricao);
+    return mudouDinheiro;
   }
 
   function enviar(e: FormEvent<HTMLFormElement>) {
@@ -707,7 +711,26 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
       >
         Detalhar: observação, outra fatura, projeto <ChevronRight size={16} aria-hidden />
       </Link>
-      <button type="submit" className="btn-submit" disabled={pending || !dados} style={{ minHeight: 52, fontSize: 17 }}>
+      <button
+        type="submit"
+        className="btn-submit"
+        disabled={pending || !dados}
+        style={{ minHeight: 52, fontSize: 17 }}
+        // Com o cursor na descrição, o toque não pode tirar o foco: o onBlur preencheria a categoria, o botão desceria
+        // e o clique se perderia. O texto entra no próprio clique, antes do envio; se dele saiu valor ou forma, este
+        // toque só mostra os campos e o próximo lança.
+        onMouseDown={(e) => {
+          if (document.activeElement?.id === `${idValor}-desc`) e.preventDefault();
+        }}
+        onClick={(e) => {
+          if (document.activeElement?.id !== `${idValor}-desc`) return;
+          let conferir = false;
+          flushSync(() => {
+            conferir = aplicarTexto(descricao);
+          });
+          if (conferir) e.preventDefault();
+        }}
+      >
         {pending
           ? "Lançando…"
           : `${receita ? "Registrar receita" : agendarAtivo ? "Agendar boleto" : "Lançar gasto"}${valorNum > 0 ? ` ${fmtBRL(valorNum)}` : ""}${parcelasAtivas > 1 && cartao ? ` em ${parcelasAtivas}x` : ""}`}
