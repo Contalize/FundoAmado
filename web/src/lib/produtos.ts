@@ -76,15 +76,16 @@ export interface SugestaoDeItem {
   nome: string;
   motivo: "codigo" | "nome";
 }
+// O nome do item (sem acento nem tamanho) é o começo, por palavra inteira, do nome do produto?
+export function abreONome(itemNome: string, nomeDoProduto: string): boolean {
+  const chave = chaveDoNome(itemNome);
+  const produto = chaveDoNome(nomeDoProduto);
+  return chave !== "" && (produto === chave || produto.startsWith(`${chave} `));
+}
 export function sugerirItemDaLista(itens: ItemParaSugerir[], ean: string, nomeDoProduto: string): SugestaoDeItem | null {
   const mesmoCodigo = itens.find((i) => i.ean === ean);
   if (mesmoCodigo) return { nome: mesmoCodigo.nome, motivo: "codigo" };
-  const produto = chaveDoNome(nomeDoProduto);
-  const comecam = itens.filter((i) => {
-    if (i.comprado) return false;
-    const chave = chaveDoNome(i.nome);
-    return chave !== "" && (produto === chave || produto.startsWith(`${chave} `));
-  });
+  const comecam = itens.filter((i) => !i.comprado && abreONome(i.nome, nomeDoProduto));
   return comecam.length === 1 ? { nome: comecam[0].nome, motivo: "nome" } : null;
 }
 

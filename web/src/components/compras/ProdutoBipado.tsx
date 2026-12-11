@@ -23,6 +23,7 @@ import {
 } from "@/lib/embalagem";
 import { fmtBRL } from "@/lib/format";
 import {
+  abreONome,
   sugerirItemDaLista,
   textoDaUltimaDoItem,
   textoDoHistorico,
@@ -89,6 +90,8 @@ export function ProdutoBipado({
   const sugestao = produto ? sugerirItemDaLista(itensDaLista, ean, produto.nome) : null;
   const [nome, setNome] = useState(sugestao?.nome ?? "");
   const nomeDoProduto = produto?.nome ?? nome;
+  // Com a sugestão aceita na tela, os chips ficam de fora (o preço não desce); ao mexer no nome eles voltam.
+  const sugestaoAceita = sugestao !== null && nome === sugestao.nome;
   // Mesmo item, qualquer marca: a última compra do item pelo nome (só leitura). O resultado vale para o nome pedido; se
   // o nome muda, a linha some até a nova resposta chegar.
   const [doItem, setDoItem] = useState<{ nome: string; ultima: UltimaDoItem | null } | null>(null);
@@ -110,7 +113,11 @@ export function ProdutoBipado({
     };
   }, [nomeDoItem]);
   const ultimaDoItem = doItem?.nome === nomeDoItem ? doItem.ultima : null;
-  const itensParaEscolher = itensDaLista.filter((i) => !i.comprado && i.nome !== nome).slice(0, 5);
+  // Os que abrem o nome do produto vêm primeiro: com a lista grande, o item certo não pode ficar fora dos chips.
+  const itensParaEscolher = itensDaLista
+    .filter((i) => !i.comprado && i.nome !== nome)
+    .sort((a, b) => Number(abreONome(b.nome, nomeDoProduto)) - Number(abreONome(a.nome, nomeDoProduto)))
+    .slice(0, 4);
   const atual: Embalagem | null =
     precoNum !== null && tamNum !== null && pacoteNum !== null
       ? { preco: precoNum, tamanho: tamNum, unidade: un, pacote: pacoteNum }
@@ -219,22 +226,21 @@ export function ProdutoBipado({
           />
           {produto && <input type="hidden" name="produto" value={produto.nome} />}
           {produto?.marca && <input type="hidden" name="marca" value={produto.marca} />}
-          {sugestao && (
+          {sugestaoAceita && sugestao && (
             <p className="form-hint">
               {sugestao.motivo === "codigo"
-                ? "Sugerido: este código já está nesse item. Confira ou troque."
-                : "Sugerido: o único item da lista que começa igual ao produto. Confira ou troque."}
+                ? "Sugerido: este código já está nesse item. Para trocar, apague o nome."
+                : "Sugerido: o único item da lista que começa igual ao produto. Para trocar, apague o nome."}
             </p>
           )}
-          {produto && <p className="form-hint">Produto lido: {produto.nome}</p>}
-          {produto && (
+          {!sugestaoAceita && (produto || itensParaEscolher.length > 0) && (
             <div className="chips" role="group" aria-label="Escolher o item da lista">
               {itensParaEscolher.map((i) => (
                 <button key={i.nome} type="button" className="chip" onClick={() => setNome(i.nome)}>
                   {i.nome}
                 </button>
               ))}
-              {nome !== produto.nome && (
+              {produto && nome !== produto.nome && (
                 <button type="button" className="chip" onClick={() => setNome(produto.nome.slice(0, 80))}>
                   Item novo, com o nome do produto
                 </button>
