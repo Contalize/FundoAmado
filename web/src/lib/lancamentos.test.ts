@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  normalizarBusca,
+  padraoDeBusca,
   dataNaFaixa,
   ehCredito,
   categoriaServeTipo,
@@ -392,5 +394,19 @@ describe("totaisDaLista", () => {
   it("lista vazia dá zero e despesa maior que a receita dá saldo negativo", () => {
     expect(totaisDaLista([])).toEqual({ receitas: 0, despesas: 0, saldo: 0 });
     expect(totaisDaLista([{ tipo: "Despesa", valor: 10 }]).saldo).toBe(-10);
+  });
+});
+
+describe("busca do Extrato", () => {
+  it("normaliza sem acento e sem maiúscula", () => {
+    expect(normalizarBusca("Pão de AÇÚCAR")).toBe("pao de acucar");
+  });
+
+  it("padrão do ilike troca vogal, c e símbolo por _, e quem tem acento no banco também casa", () => {
+    expect(padraoDeBusca("  Açúcar ")).toBe("%_____r%");
+    expect(padraoDeBusca("Netflix 2")).toBe("%n_tfl_x_2%");
+    // Nada que tenha sentido no ilike ou no .or() do PostgREST passa.
+    expect(padraoDeBusca("50%_a\\b,(c)")).toBe("%50____b____%");
+    expect(padraoDeBusca("   ")).toBeNull();
   });
 });

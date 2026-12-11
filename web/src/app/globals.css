@@ -1132,6 +1132,29 @@ body {
   color: var(--teal-dk);
 }
 
+/* Busca do Extrato: sempre à vista no topo (antes ficava dentro de "Filtros", fechado). */
+.busca-extrato {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.busca-extrato .form-control {
+  flex: 1;
+  min-width: 0;
+  padding-left: 42px;
+}
+.busca-extrato .busca-icone {
+  position: absolute;
+  left: 14px;
+  color: var(--nav-idle);
+  pointer-events: none;
+}
+.busca-extrato .row-action-btn {
+  min-height: 48px;
+}
+
 /* Folha por cima da tela (<dialog>): lista completa com busca. Embaixo no celular, centralizada
    no desktop. */
 .sheet {

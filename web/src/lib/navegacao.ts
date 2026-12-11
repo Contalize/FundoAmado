@@ -17,8 +17,26 @@ export function periodoDaUrl(mes: string | null, ano: string | null): { mes: num
 // e quebras de linha não casam). Query só com mes, ano e aba.
 const PAR = "(mes|ano|aba)=[a-z0-9_-]{1,20}";
 const UUID = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
-const DESTINO = new RegExp(`^/(dashboard|lancamentos/divisao|projetos/${UUID})([?]${PAR}(&${PAR}){0,2})?$`);
+const DESTINO = new RegExp(`^/(dashboard|cartoes|lancamentos/divisao|projetos/${UUID})([?]${PAR}(&${PAR}){0,2})?$`);
 
 export function caminhoDeVolta(bruto: unknown): string | null {
   return typeof bruto === "string" && DESTINO.test(bruto) ? bruto : null;
+}
+
+// Filtros do Extrato que vão na URL. O link de cada chip de filtro ativo é o Extrato com todos os outros, menos ele.
+export const FILTROS_DO_EXTRATO = ["q", "cartao", "categoria", "tipo", "situacao", "resp"] as const;
+export type FiltroDoExtrato = (typeof FILTROS_DO_EXTRATO)[number];
+
+export function hrefDoExtrato(
+  mes: number,
+  ano: number,
+  filtros: Partial<Record<FiltroDoExtrato, string>>,
+  sem?: FiltroDoExtrato,
+): string {
+  const p = new URLSearchParams({ mes: String(mes), ano: String(ano) });
+  for (const k of FILTROS_DO_EXTRATO) {
+    const v = filtros[k];
+    if (v && k !== sem) p.set(k, v);
+  }
+  return `/lancamentos?${p.toString()}`;
 }

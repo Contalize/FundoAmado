@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeftRight, ArrowRight, Check, Clock, Paperclip } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, Check, Clock, Paperclip, Search, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
 import { ausenteNoBanco, carregarCartoes, carregarContas, todasAsLinhas, unwrap } from "@/lib/consulta";
 import { Monograma } from "@/components/Monograma";
 import { rangeDoMes, periodoAtual, mesDaUrl, anoDaUrl, hojeSP, somarDias } from "@/lib/periodo";
 import { fmtBRL, fmtDataBR, MONTH_NAMES } from "@/lib/format";
-import { parcelaTexto, totaisDaLista } from "@/lib/lancamentos";
+import { normalizarBusca, padraoDeBusca, parcelaTexto, totaisDaLista } from "@/lib/lancamentos";
+import { hrefDoExtrato } from "@/lib/navegacao";
 import { somarMeses } from "@/lib/projecao";
 import { ActionButton } from "@/components/ActionButton";
 import { AbasExtrato } from "@/components/AbasExtrato";
@@ -32,6 +33,7 @@ export default async function LancamentosPage({
     resp?: string;
     situacao?: string;
     tipo?: string;
+    cartao?: string;
   }>;
 }) {
   const ctx = await exigirHousehold();
@@ -47,7 +49,11 @@ export default async function LancamentosPage({
   // injusta); a consulta sai junto com as outras, não depois delas.
   const anterior = somarMeses({ mes, ano }, -1);
   const { inicio: inicioAnterior, fimExclusivo: fimAnterior } = rangeDoMes(anterior.mes, anterior.ano);
-  const semFiltroNaUrl = !(sp.q ?? "").trim() && !sp.categoria && !sp.resp && !sp.situacao && !sp.tipo;
+  const semFiltroNaUrl = !(sp.q ?? "").trim() && !sp.categoria && !sp.resp && !sp.situacao && !sp.tipo && !sp.cartao;
+  // Com texto na busca, procura em todos os meses (o mês da tela não vale). O banco não ignora acento: o padrão traz um
+  // superconjunto e a conferência exata é a de baixo, em memória. Limite para a busca curta ("a") não puxar o histórico.
+  const LIMITE_DA_BUSCA = 500;
+  const padrao = padraoDeBusca((sp.q ?? "").trim().slice(0, 80));
   const linhasAnterior = semFiltroNaUrl
     ? todasAsLinhas<Pick<Lancamento, "tipo" | "valor">>((de, ate) =>
         supabase
@@ -63,18 +69,29 @@ export default async function LancamentosPage({
     : null;
   const [todos, resCategorias, resFormasPagamento, resProjetos, resTransferencias, resContas, resCartoes] =
     await Promise.all([
-      todasAsLinhas<Lancamento>((de, ate) =>
-        supabase
-          .from("lancamentos")
-          .select("*")
-          .eq("household_id", ctx.householdId)
-          .gte("data", inicio)
-          .lt("data", fimExclusivo)
-          .order("data", { ascending: false })
-          .order("id")
-          .range(de, ate)
-          .returns<Lancamento[]>(),
-      ),
+      padrao
+        ? supabase
+            .from("lancamentos")
+            .select("*")
+            .eq("household_id", ctx.householdId)
+            .or(`descricao.ilike.${padrao},fornecedor.ilike.${padrao}`)
+            .order("data", { ascending: false })
+            .order("id")
+            .limit(LIMITE_DA_BUSCA)
+            .returns<Lancamento[]>()
+            .then(unwrap)
+        : todasAsLinhas<Lancamento>((de, ate) =>
+            supabase
+              .from("lancamentos")
+              .select("*")
+              .eq("household_id", ctx.householdId)
+              .gte("data", inicio)
+              .lt("data", fimExclusivo)
+              .order("data", { ascending: false })
+              .order("id")
+              .range(de, ate)
+              .returns<Lancamento[]>(),
+          ),
       supabase
         .from("categorias")
         .select("id, household_id, nome, nivel1, nivel2")
@@ -117,13 +134,17 @@ export default async function LancamentosPage({
     return membro?.profiles?.display_name ?? "—";
   }
 
-  const norm = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const norm = normalizarBusca;
   const q = (sp.q ?? "").trim().slice(0, 80);
+  const buscaGlobal = !!padrao;
+  const buscaNoLimite = buscaGlobal && todos.length >= LIMITE_DA_BUSCA;
   const categoriaFiltro = categoriaPorId.has(sp.categoria ?? "") ? (sp.categoria ?? "") : "";
   const respFiltro =
     sp.resp === "casal" || ctx.members.some((m) => m.id === sp.resp) ? (sp.resp ?? "") : "";
   const situacaoFiltro = sp.situacao === "A Pagar" || sp.situacao === "Pago" ? sp.situacao : "";
   const tipoFiltro = sp.tipo === "Receita" || sp.tipo === "Despesa" ? sp.tipo : "";
+  // Só um cartão da família vale; outro id na URL é ignorado.
+  const cartaoFiltro = cartaoPorId.has(sp.cartao ?? "") ? (sp.cartao ?? "") : "";
   const qNorm = norm(q);
   const lista = todos.filter(
     (l) =>
@@ -131,10 +152,27 @@ export default async function LancamentosPage({
       (!categoriaFiltro || l.categoria_id === categoriaFiltro) &&
       (!situacaoFiltro || l.status_pagamento === situacaoFiltro) &&
       (!tipoFiltro || l.tipo === tipoFiltro) &&
+      (!cartaoFiltro || l.cartao_id === cartaoFiltro) &&
       (!respFiltro ||
         (respFiltro === "casal" ? l.resp_type === "casal" : l.resp_member_id === respFiltro)),
   );
-  const nFiltros = [q, categoriaFiltro, respFiltro, situacaoFiltro, tipoFiltro].filter(Boolean).length;
+  const nFiltros = [q, categoriaFiltro, respFiltro, situacaoFiltro, tipoFiltro, cartaoFiltro].filter(Boolean).length;
+  const filtros = { q, cartao: cartaoFiltro, categoria: categoriaFiltro, tipo: tipoFiltro, situacao: situacaoFiltro, resp: respFiltro };
+  // Os filtros ativos à vista, cada um com o seu ×: tirar um não mexe nos outros.
+  const chipsAtivos = [
+    q && { chave: "q" as const, rotulo: `“${q}”` },
+    cartaoFiltro && { chave: "cartao" as const, rotulo: `Cartão: ${cartaoPorId.get(cartaoFiltro)}` },
+    categoriaFiltro && { chave: "categoria" as const, rotulo: categoriaPorId.get(categoriaFiltro)?.nome ?? "Categoria" },
+    tipoFiltro && { chave: "tipo" as const, rotulo: tipoFiltro === "Receita" ? "Receitas" : "Despesas" },
+    situacaoFiltro && { chave: "situacao" as const, rotulo: situacaoFiltro === "Pago" ? "Pago / recebido" : "Em aberto" },
+    respFiltro && {
+      chave: "resp" as const,
+      rotulo: respFiltro === "casal" ? ctx.householdName : (membroPorId.get(respFiltro)?.profiles?.display_name ?? "—"),
+    },
+  ].filter((c): c is { chave: "q" | "cartao" | "categoria" | "tipo" | "situacao" | "resp"; rotulo: string } => !!c);
+  // Cartões para o filtro: os ativos, mais o escolhido e os que aparecem na lista, mesmo arquivados.
+  const idsCartaoNaLista = new Set(todos.map((l) => l.cartao_id).filter(Boolean));
+  const opcoesCartao = resCartoes.cartoes.filter((c) => !c.arquivado || c.id === cartaoFiltro || idsCartaoNaLista.has(c.id));
   const totais = totaisDaLista(lista);
   const totaisAnterior = nFiltros === 0 && linhasAnterior ? totaisDaLista(await linhasAnterior) : null;
   // Despesa e receita em aberto ficam em barras separadas: somar as duas (e marcar as duas "pagas") misturava o que
@@ -145,7 +183,7 @@ export default async function LancamentosPage({
     { receita: false, itens: abertas.filter((l) => l.tipo === "Despesa" && !l.cartao_id) },
     { receita: true, itens: abertas.filter((l) => l.tipo === "Receita") },
   ].filter((b) => b.itens.length > 1);
-  const limparHref = `/lancamentos?mes=${mes}&ano=${ano}`;
+  const limparHref = hrefDoExtrato(mes, ano, {});
 
   const idsCategoria = new Set(todos.map((l) => l.categoria_id));
   if (categoriaFiltro) idsCategoria.add(categoriaFiltro);
@@ -248,6 +286,54 @@ export default async function LancamentosPage({
       </PageHead>
       <AbasExtrato atual="lancamentos" mes={mes} ano={ano} comDivisao={ctx.members.length > 1} />
 
+      <form method="get" action="/lancamentos" role="search" className="busca-extrato">
+        <input type="hidden" name="mes" value={mes} />
+        <input type="hidden" name="ano" value={ano} />
+        {(["cartao", "categoria", "tipo", "situacao", "resp"] as const).map((k) =>
+          filtros[k] ? <input key={k} type="hidden" name={k} value={filtros[k]} /> : null,
+        )}
+        <label htmlFor="busca-q" className="sr-only">
+          Buscar em todos os meses
+        </label>
+        <Search size={18} aria-hidden className="busca-icone" />
+        <input
+          id="busca-q"
+          name="q"
+          type="search"
+          className="form-control"
+          placeholder="Buscar: descrição ou onde foi"
+          defaultValue={q}
+          key={q}
+          maxLength={80}
+          autoComplete="off"
+          enterKeyHint="search"
+        />
+        <button type="submit" className="row-action-btn">
+          Buscar
+        </button>
+      </form>
+
+      {chipsAtivos.length > 0 && (
+        <div className="chips" role="group" aria-label="Filtros ativos" style={{ marginBottom: 12 }}>
+          {chipsAtivos.map((c) => (
+            <Link
+              key={c.chave}
+              href={hrefDoExtrato(mes, ano, filtros, c.chave)}
+              className="chip"
+              aria-current="true"
+              aria-label={`Tirar o filtro ${c.rotulo}`}
+            >
+              {c.rotulo} <X size={16} aria-hidden />
+            </Link>
+          ))}
+          {chipsAtivos.length > 1 && (
+            <Link href={limparHref} className="chip outra">
+              Limpar tudo
+            </Link>
+          )}
+        </div>
+      )}
+
       {ctx.members.length > 1 && (
         <div className="chips" role="navigation" aria-label="Visão rápida do extrato" style={{ marginBottom: 12 }}>
           <Link
@@ -274,28 +360,34 @@ export default async function LancamentosPage({
         </div>
       )}
 
-      <details className="card" key={`${q}|${categoriaFiltro}|${respFiltro}|${situacaoFiltro}|${tipoFiltro}`}>
+      <details className="card" key={`${q}|${categoriaFiltro}|${respFiltro}|${situacaoFiltro}|${tipoFiltro}|${cartaoFiltro}`}>
         <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>
           Filtros{nFiltros > 0 && ` (${nFiltros})`}
         </summary>
         <form method="get" action="/lancamentos" style={{ marginTop: 14 }}>
           <input type="hidden" name="mes" value={mes} />
           <input type="hidden" name="ano" value={ano} />
-          <div className="form-group">
-            <label className="form-label" htmlFor="filtro-q">
-              Buscar
-            </label>
-            <input
-              id="filtro-q"
-              name="q"
-              type="search"
-              className="form-control"
-              placeholder="Descrição ou onde foi"
-              defaultValue={q}
-              maxLength={80}
-              autoComplete="off"
-            />
-          </div>
+          {q && <input type="hidden" name="q" value={q} />}
+          {opcoesCartao.length > 0 && (
+            <div className="form-group">
+              <span className="form-label">Cartão</span>
+              <div className="chips" role="group" aria-label="Cartão">
+                {[{ id: "", nome: "Todos" }, ...opcoesCartao].map((op) => (
+                  <label key={op.id} className="chip" style={{ cursor: "pointer" }}>
+                    <input
+                      type="radio"
+                      name="cartao"
+                      value={op.id}
+                      defaultChecked={cartaoFiltro === op.id}
+                      style={{ marginRight: 6 }}
+                    />
+                    {op.id && <Monograma nome={op.nome} />}
+                    {op.nome}
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
           {opcoesCategoria.length > 0 && (
             <div className="form-group">
               <span className="form-label">Categoria</span>
@@ -411,14 +503,22 @@ export default async function LancamentosPage({
         </form>
       </details>
 
-      {nFiltros > 0 && todos.length > 0 && (
-        <div style={{ fontSize: 12, color: "var(--ink-3)", margin: "0 4px 10px" }}>
-          {lista.length} de {todos.length} {todos.length === 1 ? "lançamento" : "lançamentos"}
+      {buscaGlobal ? (
+        <div style={{ fontSize: 12, color: "var(--ink-3)", margin: "0 4px 10px" }} role="status">
+          {lista.length} {lista.length === 1 ? "resultado" : "resultados"} em todos os meses
+          {buscaNoLimite && ". Só os mais recentes: escreva mais para achar os antigos"}
         </div>
+      ) : (
+        nFiltros > 0 &&
+        todos.length > 0 && (
+          <div style={{ fontSize: 12, color: "var(--ink-3)", margin: "0 4px 10px" }}>
+            {lista.length} de {todos.length} {todos.length === 1 ? "lançamento" : "lançamentos"}
+          </div>
+        )
       )}
 
       {lista.length > 0 && (
-        <div className="extrato-totais" role="group" aria-label="Totais do período">
+        <div className="extrato-totais" role="group" aria-label={buscaGlobal ? "Totais da busca" : "Totais do período"}>
           <div className="receita">
             <span>Receitas</span>
             <strong>
@@ -468,10 +568,10 @@ export default async function LancamentosPage({
         );
       })}
 
-      {lista.length === 0 && todos.length > 0 ? (
+      {lista.length === 0 && (todos.length > 0 || buscaGlobal) ? (
         <div className="empty">
           <div className="empty-icon">🔎</div>
-          <p>Nenhum lançamento com esses filtros.</p>
+          <p>{buscaGlobal ? `Nada encontrado para “${q}” em nenhum mês.` : "Nenhum lançamento com esses filtros."}</p>
           <Link href={limparHref} className="row-action-btn pago">
             Limpar filtros
           </Link>

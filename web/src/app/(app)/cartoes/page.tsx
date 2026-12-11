@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowRight, Pencil } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { exigirHousehold } from "@/lib/household";
 import { carregarCartoes, carregarContas, todasAsLinhas } from "@/lib/consulta";
@@ -65,8 +67,9 @@ function CamposDoCartao({ c, prefixo }: { c?: Cartao; prefixo: string }) {
   );
 }
 
-export default async function CartoesPage() {
+export default async function CartoesPage({ searchParams }: { searchParams: Promise<{ cartao?: string }> }) {
   const ctx = await exigirHousehold();
+  const sp = await searchParams;
   const supabase = await createClient();
   const [{ disponivel, cartoes }, { contas }] = await Promise.all([
     carregarCartoes(supabase, ctx.householdId),
@@ -96,6 +99,10 @@ export default async function CartoesPage() {
   const ativos = cartoes.filter((c) => !c.arquivado || aPagar.some((p) => p.cartao_id === c.id));
   const arquivados = cartoes.filter((c) => !ativos.includes(c));
   const contasAtivas = contas.filter((c) => !c.arquivada);
+  // Um cartão escolhido no topo (?cartao=): só ele aparece. Id que não é de um cartão da lista é ignorado.
+  const escolhido = ativos.some((c) => c.id === sp.cartao) ? (sp.cartao ?? "") : "";
+  const visiveis = escolhido ? ativos.filter((c) => c.id === escolhido) : ativos;
+  const proximaFatura = (c: Cartao) => faturasAPagar(aPagar.filter((p) => p.cartao_id === c.id))[0];
   const escopo = (c: Cartao) => (c.resp_type === "casal" ? ctx.householdName : "Só meu");
 
   return (
@@ -111,7 +118,24 @@ export default async function CartoesPage() {
         </div>
       ) : (
         <>
-          {ativos.map((c) => {
+          {ativos.length > 1 && (
+            <nav className="chips" aria-label="Escolher cartão" style={{ marginBottom: 12 }}>
+              <Link href="/cartoes" className="chip" aria-current={escolhido === "" ? "page" : undefined}>
+                Todos
+              </Link>
+              {ativos.map((c) => {
+                const f = proximaFatura(c);
+                return (
+                  <Link key={c.id} href={`/cartoes?cartao=${c.id}`} className="chip" aria-current={escolhido === c.id ? "page" : undefined}>
+                    <Monograma nome={c.nome} />
+                    {c.nome}
+                    {f && <span style={{ fontWeight: 500 }}>{fmtBRL(f.total)}</span>}
+                  </Link>
+                );
+              })}
+            </nav>
+          )}
+          {visiveis.map((c) => {
             const minhas = aPagar.filter((p) => p.cartao_id === c.id);
             const faturas = faturasAPagar(minhas);
             const emAberto = faturas.reduce((s, f) => s + Math.round(f.total * 100), 0) / 100;
@@ -130,6 +154,13 @@ export default async function CartoesPage() {
                       {c.arquivado ? " · arquivado" : ""}
                     </div>
                   </div>
+                  {faturas[0] && (
+                    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", textAlign: "right" }}>
+                      <span className="list-meta">Próxima fatura</span>
+                      <span className="list-amount">{fmtBRL(faturas[0].total)}</span>
+                      <span className="list-meta">vence {fmtDataBR(faturas[0].vencimento).slice(0, 5)}</span>
+                    </div>
+                  )}
                 </div>
                 {livre !== null && c.limite !== null && (
                   <p className="list-meta" style={{ marginTop: 6 }}>
@@ -176,8 +207,17 @@ export default async function CartoesPage() {
                               </div>
                             </div>
                             <span className="list-amount">{fmtBRL(it.valor)}</span>
+                            <Link
+                              href={`/lancamentos/${it.id}/editar?voltar=${encodeURIComponent("/cartoes")}`}
+                              className="row-action-btn"
+                              aria-label={`Editar ${it.descricao}`}
+                              title="Editar"
+                            >
+                              <Pencil size={16} aria-hidden />
+                            </Link>
                           </div>
                         ))}
+
                       </details>
                       {/* Só a primeira a vencer: pagar é abrir, escolher a conta e confirmar (dois passos de propósito). */}
                       {i === 0 && (
@@ -212,6 +252,10 @@ export default async function CartoesPage() {
                     {fmtBRL(depois.reduce((s, f) => s + Math.round(f.total * 100), 0) / 100)}.
                   </p>
                 )}
+
+                <Link href={`/lancamentos?cartao=${c.id}`} className="card-link">
+                  Compras deste cartão no Extrato, mês a mês <ArrowRight size={16} aria-hidden />
+                </Link>
 
                 <details style={{ marginTop: 10 }}>
                   <summary style={{ fontSize: 13, cursor: "pointer" }}>Editar cartão</summary>
