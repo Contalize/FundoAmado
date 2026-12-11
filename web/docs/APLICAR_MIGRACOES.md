@@ -278,7 +278,7 @@ O e-mail só abre o site certo se, em Authentication → URL Configuration: **Si
 
 ## Migração 0038: "Não tinha" e "Depois" no Mercado (aplicar ANTES de publicar o código)
 
-> No banco de teste: ver a data abaixo. No banco real: **não aplicada**.
+> No banco de teste: **aplicada em 11/12/2026** pelo `db push`, com backup em `C:\Users\afons\Backups\FundoAmado\2026-12-11-teste-antes-0038\`. No banco real: **não aplicada**.
 
 Aditiva: `itens_compra` ganha `situacao` (`nao_tinha` | `depois` | vazio), com `grant update (situacao)` para `authenticated`. As policies de `itens_compra` valem para a coluna nova. `fechar_compra` não muda: depois que o fechamento dá certo, o app limpa a marca dos itens daquela lista. Sem a 0038, marcar no carrinho continua funcionando; só "Não tinha" e "Depois" falham ao salvar.
 
