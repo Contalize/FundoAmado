@@ -64,6 +64,30 @@ export function comprasParecidas(nome: string, ean: string, candidatas: CompraPa
   return achadas;
 }
 
+// Em qual item da lista entra o produto bipado ("Leite" ← "Leite Integral Shefa 1 L")? Primeiro o item que já tem o mesmo
+// código; senão, UM único item ainda não comprado cujo nome (sem acento nem tamanho) é o começo do nome do produto. Dois ou
+// nenhum: sem sugestão, e a pessoa escolhe. Quem usa a sugestão a mostra (nunca troca o nome em silêncio).
+export interface ItemParaSugerir {
+  nome: string;
+  ean: string | null;
+  comprado: boolean;
+}
+export interface SugestaoDeItem {
+  nome: string;
+  motivo: "codigo" | "nome";
+}
+export function sugerirItemDaLista(itens: ItemParaSugerir[], ean: string, nomeDoProduto: string): SugestaoDeItem | null {
+  const mesmoCodigo = itens.find((i) => i.ean === ean);
+  if (mesmoCodigo) return { nome: mesmoCodigo.nome, motivo: "codigo" };
+  const produto = chaveDoNome(nomeDoProduto);
+  const comecam = itens.filter((i) => {
+    if (i.comprado) return false;
+    const chave = chaveDoNome(i.nome);
+    return chave !== "" && (produto === chave || produto.startsWith(`${chave} `));
+  });
+  return comecam.length === 1 ? { nome: comecam[0].nome, motivo: "nome" } : null;
+}
+
 export interface Produto {
   ean: string;
   nome: string;

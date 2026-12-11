@@ -327,6 +327,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
         acabando={acabando}
         frequentes={frequentes}
         recolherSugestoes={comprando}
+        itensDaLista={itens.map((i) => ({ nome: i.nome, ean: i.ean ?? null, comprado: !!i.comprado_em }))}
       />
 
       <BotaoComparar />

@@ -22,7 +22,16 @@ import {
   type UnidadeEmbalagem,
 } from "@/lib/embalagem";
 import { fmtBRL } from "@/lib/format";
-import { textoDoHistorico, textoDoTamanho, type CompraParecida, type PrecoPago, type Produto, type Tamanho } from "@/lib/produtos";
+import {
+  sugerirItemDaLista,
+  textoDoHistorico,
+  textoDoTamanho,
+  type CompraParecida,
+  type ItemParaSugerir,
+  type PrecoPago,
+  type Produto,
+  type Tamanho,
+} from "@/lib/produtos";
 import { buscarComprasParecidas } from "@/app/(app)/compras/produto-actions";
 
 const comoEmbalagem = (preco: number, t: Tamanho): Embalagem => ({
@@ -43,11 +52,13 @@ export interface Bipado {
 export function ProdutoBipado({
   listaId,
   bipado,
+  itensDaLista,
   onFechar,
   onProximo,
 }: {
   listaId: string;
   bipado: Bipado;
+  itensDaLista: ItemParaSugerir[];
   onFechar: () => void;
   onProximo: () => void;
 }) {
@@ -71,7 +82,12 @@ export function ProdutoBipado({
   // Unidades no pacote (12 rolos): só em multipacote. Não é a quantidade comprada (os chips acima).
   const [pct, setPct] = useState(sugerido && sugerido.pacote > 1 ? String(sugerido.pacote) : "");
   const pacoteNum = lerPacote(pct);
-  const [nome, setNome] = useState(produto?.nome ?? "");
+  // O nome é o do ITEM da lista ("Leite"); o do produto bipado ("Leite Integral Shefa 1 L") vai à parte, para o catálogo.
+  // Sugestão só quando é inequívoca (mesmo código, ou um único item que abre o nome do produto): sempre dita na tela.
+  const sugestao = produto ? sugerirItemDaLista(itensDaLista, ean, produto.nome) : null;
+  const [nome, setNome] = useState(sugestao?.nome ?? "");
+  const nomeDoProduto = produto?.nome ?? nome;
+  const doItem = itensDaLista.filter((i) => !i.comprado && i.nome !== nome).slice(0, 5);
   const atual: Embalagem | null =
     precoNum !== null && tamNum !== null && pacoteNum !== null
       ? { preco: precoNum, tamanho: tamNum, unidade: un, pacote: pacoteNum }
@@ -94,7 +110,7 @@ export function ProdutoBipado({
     setErroParecidas(null);
     startBusca(async () => {
       try {
-        const r = await buscarComprasParecidas(nome, ean);
+        const r = await buscarComprasParecidas(nomeDoProduto, ean);
         if ("erro" in r) return setErroParecidas(r.erro);
         setParecidas(r.compras);
       } catch {
@@ -159,7 +175,7 @@ export function ProdutoBipado({
       <form onSubmit={noCarrinho}>
         <div className="form-group">
           <label className="form-label" htmlFor={`bipado-nome-${ean}`}>
-            Nome
+            Item da lista
           </label>
           <input
             id={`bipado-nome-${ean}`}
@@ -170,9 +186,33 @@ export function ProdutoBipado({
             required
             maxLength={80}
             autoComplete="off"
-            autoFocus={!produto}
-            placeholder="Ex.: Leite integral 1L"
+            autoFocus={!produto || nome === ""}
+            placeholder={produto ? "Qual item da lista é este?" : "Ex.: Leite integral 1L"}
           />
+          {produto && <input type="hidden" name="produto" value={produto.nome} />}
+          {produto?.marca && <input type="hidden" name="marca" value={produto.marca} />}
+          {sugestao && (
+            <p className="form-hint">
+              {sugestao.motivo === "codigo"
+                ? "Sugerido: este código já está nesse item. Confira ou troque."
+                : "Sugerido: o único item da lista que começa igual ao produto. Confira ou troque."}
+            </p>
+          )}
+          {produto && <p className="form-hint">Produto lido: {produto.nome}</p>}
+          {produto && (
+            <div className="chips" role="group" aria-label="Escolher o item da lista">
+              {doItem.map((i) => (
+                <button key={i.nome} type="button" className="chip" onClick={() => setNome(i.nome)}>
+                  {i.nome}
+                </button>
+              ))}
+              {nome !== produto.nome && (
+                <button type="button" className="chip" onClick={() => setNome(produto.nome.slice(0, 80))}>
+                  Item novo, com o nome do produto
+                </button>
+              )}
+            </div>
+          )}
           {!produto && <p className="form-hint">Código {ean} ainda não conhecido: na próxima vez o app já reconhece.</p>}
           {produto?.sugerido && (
             <p className="form-hint">Nome sugerido pelo Open Food Facts. Confira e ajuste se precisar.</p>
@@ -324,7 +364,7 @@ export function ProdutoBipado({
               >
                 <Scale size={14} aria-hidden /> Comparar com outra embalagem
               </button>
-              {nome.trim() && (
+              {nomeDoProduto.trim() && (
                 <button type="button" className="chip" disabled={buscando} onClick={buscarParecidas}>
                   {buscando ? "Buscando…" : "Comparar com compras parecidas"}
                 </button>

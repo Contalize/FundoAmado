@@ -6,6 +6,7 @@ import { adicionarItemNatural, excluirItem } from "@/app/(app)/compras/actions";
 import { avisar } from "@/lib/avisos";
 import { chamarAction } from "@/lib/chamar-action";
 import { separarItens, type ItemAcabando, type ItemDeHistorico } from "@/lib/compras";
+import type { ItemParaSugerir } from "@/lib/produtos";
 import { BarcodeScannerModal } from "./BarcodeScannerModal";
 import { ProdutoBipado, type Bipado } from "./ProdutoBipado";
 import { BotaoMicrofone } from "@/components/BotaoMicrofone";
@@ -15,11 +16,12 @@ interface Props {
   acabando: ItemAcabando[];
   frequentes: ItemDeHistorico[];
   recolherSugestoes: boolean;
+  itensDaLista: ItemParaSugerir[];
 }
 
 // Quick Add em linha única: "2 Leite Integral 5,90", "3kg Frango" ou "leite, pão, ovos".
 // Extrai quantidade, unidade, preço e seção automaticamente, sem abrir modal, e exibe Toast com Desfazer.
-export function AdicionarItem({ listaId, acabando, frequentes, recolherSugestoes }: Props) {
+export function AdicionarItem({ listaId, acabando, frequentes, recolherSugestoes, itensDaLista }: Props) {
   const [erro, setErro] = useState<string | null>(null);
   const [adicionados, setAdicionados] = useState<string[]>([]);
   const [scannerAberto, setScannerAberto] = useState(false);
@@ -164,6 +166,7 @@ export function AdicionarItem({ listaId, acabando, frequentes, recolherSugestoes
           key={bipado.ean}
           listaId={listaId}
           bipado={bipado}
+          itensDaLista={itensDaLista}
           onFechar={() => setBipado(null)}
           onProximo={() => setScannerAberto(true)}
         />
