@@ -1,0 +1,64 @@
+# Funcionalidades do FundoAmado
+
+Antes de remover, esconder, mover ou mudar o jeito de usar (lugar, gesto, número de toques) de uma função listada aqui, pare, diga o antes e o depois e espere o aprovado do dono. Correção de bug que não muda o uso não precisa.
+
+Linha nunca se apaga nem se renumera: muda o status (Ativo, Movido, Aposentado), a data e a decisão. Função nova entra no fim, no mesmo commit. "Toques" conta a partir da barra do app. Marcador: `arquivo em web/src` » `texto`, conferido por `src/lib/funcionalidades.test.ts`.
+
+| ID | Função | Onde fica | Toques | Status | Data e decisão | Marcador |
+|---|---|---|---|---|---|---|
+| F001 | Resumo do mês | Início | 1 | Ativo | | `app/(app)/dashboard/page.tsx` » `Resumo do mês` |
+| F002 | Marcar conta como paga pelo Início | Início, contas a vencer | 2 | Ativo | | `app/(app)/dashboard/page.tsx` » `Marcar pago` |
+| F003 | Pular um fixo só neste mês | Início, linha do fixo | 2 | Ativo | | `app/(app)/dashboard/page.tsx` » `Pular este mês` |
+| F004 | Trocar de mês | topo de Início e Finanças | 1 | Ativo | | `components/MonthSelector.tsx` » `Mês anterior` |
+| F005 | Lançar gasto ou receita rápido | botão Lançar | 1 | Ativo | | `components/FabAcoesRapidas.tsx` » `<LancamentoRapido` |
+| F006 | Falar o lançamento (voz) | botão Lançar | 2 | Ativo | | `components/lancamentos/LancamentoRapido.tsx` » `Falar o lançamento` |
+| F007 | Lançamento "Só meu (privado)" | botão Lançar | 2 | Ativo | | `components/lancamentos/LancamentoRapido.tsx` » `Só meu (privado)` |
+| F008 | Parcelar no cartão | botão Lançar, crédito | 3 | Ativo | | `components/lancamentos/LancamentoRapido.tsx` » `Número de parcelas` |
+| F009 | Item de mercado pelo botão Lançar | Lançar > Item de mercado | 2 | Ativo | | `components/FabAcoesRapidas.tsx` » `Item de mercado` |
+| F010 | Cupom fiscal (NFC-e) com conferência | Lançar > Cupom fiscal | 2 | Movido | 10/12: saiu do "Finalizar compra", fica só no Lançar | `components/FabAcoesRapidas.tsx` » `<ConfirmarCupom` |
+| F011 | Transferir entre contas | Lançar > Transferir | 2 | Ativo | | `components/FabAcoesRapidas.tsx` » `/lancamentos/transferir` |
+| F012 | Importar extrato OFX/CSV e desfazer | Finanças > Importar | 2 | Ativo | | `components/lancamentos/ImportarExtrato.tsx` » `Desfazer importação` |
+| F013 | Extrato com filtros e totais | Finanças | 1 | Ativo | | `app/(app)/lancamentos/page.tsx` » `Totais do período` |
+| F014 | Editar, repetir e excluir lançamento | Finanças, ações da linha | 2 | Ativo | | `components/lancamentos/LancamentoActions.tsx` » `Repetir lançamento` |
+| F015 | Anexar comprovante | Finanças, "mais ações" | 3 | Ativo | | `components/lancamentos/LancamentoActions.tsx` » `Anexar comprovante` |
+| F016 | A pagar e a receber | Finanças > A pagar e receber | 2 | Ativo | | `components/AbasExtrato.tsx` » `A pagar e receber` |
+| F017 | Fluxo de caixa | Finanças > Fluxo de caixa | 2 | Ativo | | `app/(app)/lancamentos/fluxo-de-caixa/page.tsx` » `Quantos dias à frente` |
+| F018 | Cartões e pagar fatura | Finanças > Cartões | 2 | Ativo | | `app/(app)/cartoes/page.tsx` » `Criar cartão` |
+| F019 | Divisão da casa e acerto | Finanças > Divisão | 2 | Ativo | | `components/lancamentos/PainelDivisao.tsx` » `Registrar acerto` |
+| F020 | Análises por lente | Finanças > Análises | 2 | Ativo | | `app/(app)/lancamentos/analises/page.tsx` » `Lente de análise` |
+| F021 | Fixos (despesas e receitas) | Planejar > Fixos | 2 | Ativo | | `components/planejamento/ReceitasFixas.tsx` » `Salvar receita fixa` |
+| F022 | Orçamento por categoria | Planejar > Orçamento | 2 | Ativo | | `app/(app)/orcamento/page.tsx` » `Salvar orçamento` |
+| F023 | Provisões | Planejar > Provisões | 2 | Ativo | | `app/(app)/orcamento/page.tsx` » `Salvar provisão` |
+| F024 | Metas | Planejar > Metas | 2 | Ativo | | `components/planejamento/AbaMetas.tsx` » `Criar meta` |
+| F025 | Projetos e etapas | Projetos | 2 | Ativo | | `components/projetos/FormNovoProjeto.tsx` » `Criar projeto` |
+| F026 | Cotações e escolher fornecedor | Projetos > Fornecedores | 3 | Ativo | | `components/projetos/EscolherCotacao.tsx` » `Escolher esta cotação` |
+| F027 | Convidados do casamento | Projetos > Convidados | 3 | Ativo | | `components/projetos/PainelConvidadosCasamento.tsx` » `Adicionar família ou grupo` |
+| F028 | Simuladores de imóvel e viagem | Projetos > Simulador | 3 | Ativo | | `app/(app)/projetos/[id]/page.tsx` » `Simulador de Viagem` |
+| F029 | Tarefas | Tarefas | 2 | Ativo | | `app/(app)/tarefas/page.tsx` » `Salvar tarefa` |
+| F030 | Mercado: adicionar item escrevendo | Mercado | 1 | Ativo | | `components/compras/AdicionarItem.tsx` » `Adicionar item com quantidade e preço opcional` |
+| F031 | Mercado: adicionar item falando | Mercado | 2 | Ativo | | `components/compras/AdicionarItem.tsx` » `Falar item para a lista` |
+| F032 | Mercado: bipar produto para a lista | Mercado, junto do campo | 2 | Ativo | | `components/compras/AdicionarItem.tsx` » `Bipar código de barras do produto` |
+| F033 | Mercado: sugestões ("acabando" e frequentes) | Mercado, abaixo do campo | 2 | Ativo | | `components/compras/AdicionarItem.tsx` » `Itens frequentes` |
+| F034 | Mercado: marcar item no carrinho | toque na caixa ou no nome | 1 | Ativo | | `components/compras/ItemDaLista.tsx` » `role="checkbox"` |
+| F035 | Mercado: mudar o preço na própria linha | toque no preço | 1 | Ativo | | `components/compras/ItemDaLista.tsx` » `Alterar preço de` |
+| F036 | Mercado: editar ou remover item | "⋯" da linha | 1 | Ativo | | `components/compras/EditarItem.tsx` » `Editar ou remover` |
+| F037 | Comparar duas embalagens | Opções desta lista (fim da tela) | 2 | Movido | 10/12: saiu do botão fixo | `app/(app)/compras/page.tsx` » `<BotaoComparar />` |
+| F038 | Comparar com compras parecidas | folha do produto bipado | 3 | Ativo | | `components/compras/ProdutoBipado.tsx` » `Comparar com compras parecidas` |
+| F039 | Mercado: várias listas | topo do Mercado | 1 | Ativo | | `app/(app)/compras/page.tsx` » `Listas de compras` |
+| F040 | Lista "Só eu vejo" | Mercado > Nova lista | 2 | Ativo | | `app/(app)/compras/page.tsx` » `Só eu vejo esta lista` |
+| F041 | Repetir a última compra | Mercado com lista vazia | 1 | Ativo | | `app/(app)/compras/page.tsx` » `Repetir a última compra` |
+| F042 | Finalizar compra e lançar o gasto | Mercado, com carrinho | 1 | Ativo | | `components/compras/FinalizarCompraModal.tsx` » `Finalizar compra` |
+| F043 | Despensa | Mercado, bloco no fim | 2 | Movido | 10/12: nasce recolhida e foi para o fim | `app/(app)/compras/page.tsx` » `<PainelDespensa` |
+| F044 | Repor da despensa para a lista | Despensa > Repor | 3 | Movido | 10/12: "Repor" não zera mais o estoque | `components/compras/PainelDespensa.tsx` » `Repor` |
+| F045 | Casa: rotinas e itens da casa | Casa (módulo) | 2 | Ativo | | `app/(app)/casa/page.tsx` » `Salvar item da casa` |
+| F046 | Casal: datas e ideias | Casal (módulo) | 2 | Ativo | | `app/(app)/casal/page.tsx` » `Salvar na lista do casal` |
+| F047 | Pets: cuidados e gasto do pet | Pets (módulo) | 2 | Ativo | | `app/(app)/pets/page.tsx` » `Lançar gasto do pet` |
+| F048 | Escolher módulos | Mais > Escolher módulos | 2 | Ativo | | `components/TabBar.tsx` » `Escolher módulos` |
+| F049 | Categorias | Conta > Categorias | 3 | Ativo | | `app/(app)/conta/categorias/page.tsx` » `Criar categoria` |
+| F050 | Contas e saldo | Conta > Contas | 3 | Ativo | | `app/(app)/conta/contas/page.tsx` » `Criar conta` |
+| F051 | Formas de pagamento | Conta > Formas | 3 | Ativo | | `app/(app)/conta/formas/page.tsx` » `Criar forma` |
+| F052 | Convidar alguém | Conta > Convites | 3 | Ativo | | `components/InviteCard.tsx` » `Gerar convite` |
+| F053 | Regime de bens | Conta > Regime | 3 | Ativo | | `app/(app)/conta/page.tsx` » `/conta/regime` |
+| F054 | Histórico de alterações e cópia CSV | Conta > Histórico | 3 | Ativo | | `app/(app)/conta/historico/page.tsx` » `Baixar uma cópia (CSV)` |
+| F055 | Privacidade e termos | Conta | 3 | Ativo | | `app/(app)/conta/page.tsx` » `/privacidade` |
+| F056 | Sair da conta | Conta | 3 | Ativo | | `components/LogoutButton.tsx` » `Sair da conta` |

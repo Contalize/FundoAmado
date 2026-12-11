@@ -8,6 +8,7 @@
 3. **Mudança cirúrgica:** toda linha alterada se liga ao pedido. Não "melhore" código vizinho; código morto alheio, mencione. Limpe só o que a sua mudança deixou órfão.
 4. **Meta verificável:** bug → teste que falha, depois passa. Tarefa em vários passos → plano curto com a verificação de cada passo.
 5. **Concluído = verificado:** relate o que rodou e o que **não** foi possível testar.
+6. **Funcionalidade não some:** antes de remover, esconder, mover ou mudar o jeito de usar (lugar, gesto, número de toques) de uma função listada em `web/docs/FUNCIONALIDADES.md`, pare, diga o antes e o depois e espere o aprovado do dono. Correção de bug que não muda o uso não precisa. Função nova entra na lista no mesmo commit.
 
 ## Stack e comandos (dentro de `web/`)
 Next.js 16 (App Router, `src/proxy.ts` no lugar de middleware), React 19, TypeScript strict, Tailwind 4 + `globals.css`, `@supabase/ssr`, Vitest. Alias `@/` → `src/`. **Antes de escrever código Next, leia o guia em `web/node_modules/next/dist/docs/`** (ver `web/AGENTS.md`).

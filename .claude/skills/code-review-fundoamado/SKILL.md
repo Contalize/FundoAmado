@@ -14,6 +14,7 @@ description: Revisão de código do FundoAmado antes de concluir uma tarefa: bug
 4. Opcional, mudança grande ou sensível: subagente `revisor-seguranca` (somente leitura) e `/code-review` nativo.
 
 ## O que procurar (em ordem de peso)
+0. **Função que sumiu ou mudou de uso (bloqueia):** antes de remover, esconder, mover ou mudar o jeito de usar (lugar, gesto, número de toques) de uma função listada em `web/docs/FUNCIONALIDADES.md`, pare, diga o antes e o depois e espere o aprovado do dono. Correção de bug que não muda o uso não precisa. Compare com o que está no ar (`git diff origin/main`); linha apagada, marcador afrouxado ou status trocado sem decisão datada também reprovam. Teste verde não dispensa a leitura: ele não vê função escondida.
 1. **Bug real:** caso de borda, `null`/vazio, mês/fuso, duplo envio, erro engolido, `await` faltando, estado de formulário.
 2. **Segurança/privacidade:** ver `security-review` e `household-security`.
 3. **Integridade financeira:** ver `financial-integrity`.
