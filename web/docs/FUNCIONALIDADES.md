@@ -37,11 +37,11 @@ Linha nunca se apaga nem se renumera: muda o status (Ativo, Movido, Aposentado),
 | F029 | Tarefas | Tarefas | 2 | Ativo | | `app/(app)/tarefas/page.tsx` » `Salvar tarefa` |
 | F030 | Mercado: adicionar item escrevendo | Mercado | 1 | Ativo | | `components/compras/AdicionarItem.tsx` » `Adicionar item com quantidade e preço opcional` |
 | F031 | Mercado: adicionar item falando | Mercado | 2 | Ativo | | `components/compras/AdicionarItem.tsx` » `Falar item para a lista` |
-| F032 | Mercado: bipar produto para a lista | Mercado, junto do campo | 2 | Ativo | | `components/compras/AdicionarItem.tsx` » `Bipar código de barras do produto` |
+| F032 | Mercado: bipar produto para a lista | Mercado, junto do campo | 2 | Movido | 11/12: aprovado; a folha do bipe pede o "Item da lista" (sugerido só pelo mesmo código ou por um único item que abre o nome do produto; senão vazio, com chips) e o produto fica à parte, no catálogo. O nome do item nunca é trocado pelo do produto | `components/compras/AdicionarItem.tsx` » `Bipar código de barras do produto` |
 | F033 | Mercado: sugestões ("acabando" e frequentes) | Mercado, abaixo do campo | 2 | Ativo | | `components/compras/AdicionarItem.tsx` » `Itens frequentes` |
 | F034 | Mercado: marcar item no carrinho | toque na caixa | 1 | Movido | 11/12: aprovado; o nome abre a ficha, só a caixa marca | `components/compras/ItemDaLista.tsx` » `role="checkbox"` |
 | F035 | Mercado: mudar o preço na própria linha | toque no preço (item que já tem preço) | 1 | Movido | 11/12: aprovado; saiu o "R$ —", sem preço usa a ficha | `components/compras/ItemDaLista.tsx` » `Alterar preço de` |
-| F036 | Mercado: editar ou remover item (ficha) | toque no nome | 1 | Movido | 11/12: aprovado; saiu o "⋯". Facelift: "Remover" e "Salvar" fixos no rodapé | `components/compras/EditarItem.tsx` » `Abrir ficha de` |
+| F036 | Mercado: editar ou remover item (ficha) | toque no nome | 1 | Movido | 11/12: aprovado; saiu o "⋯". Facelift: "Remover" e "Salvar" fixos no rodapé; ao bipar na ficha, mais uma linha com a última compra do item de qualquer marca | `components/compras/EditarItem.tsx` » `Abrir ficha de` |
 | F037 | Comparar embalagens | Mercado, abaixo de "Adicionar" | 1 | Movido | 11/12: aprovado; saiu de "Opções desta lista" | `app/(app)/compras/page.tsx` » `<BotaoComparar />` |
 | F038 | Comparar com compras parecidas | folha do produto bipado | 3 | Ativo | | `components/compras/ProdutoBipado.tsx` » `Comparar com compras parecidas` |
 | F039 | Mercado: várias listas | topo do Mercado | 1 | Ativo | | `app/(app)/compras/page.tsx` » `Listas de compras` |
