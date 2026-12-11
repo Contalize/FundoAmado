@@ -332,14 +332,12 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
       <BotaoComparar />
 
       {ativos.length > 0 && (
-        <div className="card" style={{ padding: "12px 14px", marginBottom: 12 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink-2)" }}>
+        <div className="card compra-progresso">
+          <div className="compra-progresso-topo">
+            <span>
               No carrinho: <strong>{noCarrinho.length}</strong> de {ativos.length} ({pctCarrinho}%)
             </span>
-            <span style={{ fontSize: 15, fontWeight: 700, color: "var(--casal)", fontVariantNumeric: "tabular-nums" }}>
-              Subtotal: {fmtBRL(totalCarrinho)}
-            </span>
+            <span className="subtotal">Subtotal: {fmtBRL(totalCarrinho)}</span>
           </div>
           <div
             className="budget-bar compra-orcamento"
@@ -348,12 +346,11 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
             aria-valuemin={0}
             aria-valuemax={100}
             aria-label="Progresso dos itens no carrinho"
-            style={{ marginTop: 8, marginBottom: comPreco > 0 ? 6 : 0 }}
           >
             <div className="budget-fill casal" style={{ width: `${pctCarrinho}%`, transition: "width 0.2s ease" }} />
           </div>
           {comPreco > 0 && (
-            <p className="list-meta" style={{ margin: 0 }}>
+            <p className="list-meta">
               Total estimado da lista: <strong>{fmtBRL(totalEstimado)}</strong>
               {comPreco < ativos.length && ` (${comPreco} de ${ativos.length} ${ativos.length === 1 ? "item" : "itens"} com preço)`}
             </p>

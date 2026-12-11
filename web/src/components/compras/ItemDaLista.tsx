@@ -183,27 +183,15 @@ export function ItemDaLista({
       ) : precoUnit ? (
         <button
           type="button"
-          className="chip"
+          className="chip compra-preco"
           aria-label={`Alterar preço de ${item.nome}`}
           onClick={() => {
             setValorMoeda(precoOtimista ?? 0);
             setEditandoPreco(true);
           }}
-          style={{
-            padding: "2px 10px",
-            flexDirection: "column",
-            justifyContent: "center",
-            gap: 0,
-            fontSize: 12,
-            fontWeight: 700,
-            flex: "none",
-            color: "var(--casal)",
-          }}
         >
           {precoUnit.split(" · ").map((parte) => (
-            <span key={parte} style={{ display: "block", whiteSpace: "nowrap" }}>
-              {parte}
-            </span>
+            <span key={parte}>{parte}</span>
           ))}
         </button>
       ) : null}

@@ -2669,7 +2669,7 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 0 4px;
+  margin: 0;
   font-size: 12px;
   font-weight: 700;
   color: var(--ink-3);
@@ -2684,8 +2684,39 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
 .compra-secoes {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  column-gap: 12px;
+  column-gap: 6px;
   align-items: start;
+}
+/* Mercado compacto: a lista é o que importa. */
+.compra-grupo {
+  padding: 8px 12px 0;
+}
+.compra-grupo .row-actions {
+  margin-bottom: 12px;
+}
+.compra-progresso {
+  padding: 8px 12px;
+}
+.compra-progresso-topo {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.compra-progresso-topo .subtotal {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--casal);
+  font-variant-numeric: tabular-nums;
+}
+.compra-progresso .compra-orcamento {
+  margin: 6px 0 4px;
+}
+.compra-progresso .list-meta {
+  margin: 0;
 }
 .compra-lista {
   margin: 0;
@@ -2704,7 +2735,7 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
 .compra-check {
   flex: none;
   width: 44px;
-  min-height: 52px;
+  min-height: 48px;
   display: flex;
   align-items: center;
   padding: 0;
@@ -2715,10 +2746,10 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
 .compra-abrir {
   flex: 1;
   min-width: 0;
-  min-height: 52px;
+  min-height: 48px;
   display: flex;
   align-items: center;
-  padding: 6px 4px;
+  padding: 4px;
   border: none;
   background: none;
   font-family: inherit;
@@ -2730,7 +2761,21 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
   width: 100%;
   min-height: 44px;
   justify-content: center;
-  margin-bottom: 12px;
+  margin-bottom: 6px;
+}
+.chip.compra-preco {
+  flex: none;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0;
+  padding: 2px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--casal);
+}
+.compra-preco span {
+  white-space: nowrap;
 }
 .compra-ficha-acoes {
   display: flex;
@@ -3005,7 +3050,7 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
 }
 /* Orçamento do mercado numa faixa curta, entre o resumo e a lista. */
 .compra-mercado {
-  margin: 0 4px 12px;
+  margin: 0 4px 8px;
 }
 .compra-mercado-linha {
   display: flex;
