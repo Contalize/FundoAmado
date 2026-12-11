@@ -22,6 +22,7 @@ import {
 } from "@/lib/compras";
 import { categoriaServeTipo } from "@/lib/lancamentos";
 import { periodoAtual, rangeDoMes } from "@/lib/periodo";
+import { subtituloDoProduto } from "@/lib/produtos";
 import { ehUuid } from "@/lib/form";
 import { fmtBRL, MONTH_NAMES } from "@/lib/format";
 import { ActionButton } from "@/components/ActionButton";
@@ -271,6 +272,19 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
       : nada,
   ]);
   const itens = unwrap(resItens);
+  // Marca (ou nome do produto) do código bipado, por baixo do nome do item. Só enfeite: se a leitura falha, a linha fica como era.
+  const eansDaLista = [...new Set(itens.flatMap((i) => (i.ean ? [i.ean] : [])))];
+  const { data: codigos } = eansDaLista.length
+    ? await supabase
+        .from("products_catalog")
+        .select("barcode_ean, name, brand")
+        .eq("household_id", ctx.householdId)
+        .in("barcode_ean", eansDaLista)
+        .returns<{ barcode_ean: string; name: string; brand: string | null }[]>()
+    : { data: [] };
+  const produtoDoCodigo = new Map((codigos ?? []).map((c) => [c.barcode_ean, c]));
+  const subtituloDe = (i: { nome: string; ean?: string | null }) =>
+    subtituloDoProduto(i.nome, i.ean ? produtoDoCodigo.get(i.ean) : undefined);
   const { pendentes, noCarrinho, adiados } = dividirLista(itens);
   const ativos = [...pendentes, ...noCarrinho]; // o que conta no progresso e no total desta ida ao mercado
   const historico = unwrap(resHistorico);
@@ -390,6 +404,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
                 <ItemDaLista
                   key={i.id}
                   item={i}
+                  subtitulo={subtituloDe(i)}
                   precoReferencia={ultimoPreco(
                     historico.filter((h) => h.comprado_em !== i.comprado_em),
                     i.nome,
@@ -418,6 +433,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
                 <ItemDaLista
                   key={i.id}
                   item={i}
+                  subtitulo={subtituloDe(i)}
                   precoReferencia={ultimoPreco(
                     historico.filter((h) => h.comprado_em !== i.comprado_em),
                     i.nome,
@@ -457,7 +473,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
           </h2>
           <ul className="compra-lista">
             {adiados.map((i) => (
-              <ItemDaLista key={i.id} item={i} />
+              <ItemDaLista key={i.id} item={i} subtitulo={subtituloDe(i)} />
             ))}
           </ul>
         </section>

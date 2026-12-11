@@ -155,6 +155,14 @@ export function textoDaUltimaDoItem(u: UltimaDoItem): string {
   return `${preco}${custo ? ` · ${fmtCusto(custo.valor)} / ${BASE_DO_EIXO[custo.eixo]}` : ""}${u.marca ? ` (${u.marca})` : ""} em ${u.data.slice(8, 10)}/${u.data.slice(5, 7)}`;
 }
 
+// O que vai por baixo do nome do item na lista: a marca do código bipado ("Shefa") ou, sem marca, o nome do produto quando
+// ele diz mais que o do item. O tamanho não entra: a linha já mostra "1 × 1 l". Sem código no catálogo, nada.
+export function subtituloDoProduto(itemNome: string, produto: { name: string; brand: string | null } | undefined): string | null {
+  if (!produto) return null;
+  if (produto.brand) return produto.brand;
+  return normalizar(produto.name) === normalizar(itemNome) ? null : produto.name;
+}
+
 export const normalizarEan = (bruto: string): string | null => {
   const ean = bruto.replace(/\D/g, "");
   return /^\d{8,14}$/.test(ean) ? ean : null;

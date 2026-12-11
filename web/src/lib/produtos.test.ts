@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adaptarOpenFoodFacts, normalizarEan, sugerirItemDaLista, textoDaUltimaDoItem, textoDoHistorico, ultimaDoItem } from "./produtos";
+import { adaptarOpenFoodFacts, normalizarEan, sugerirItemDaLista, textoDaUltimaDoItem, subtituloDoProduto, textoDoHistorico, ultimaDoItem } from "./produtos";
 
 // O formatador de moeda põe espaço sem quebra depois de "R$": o teste compara sem ligar para qual espaço.
 const semNbsp = (s: string | null) => s?.replace(/ /g, " ") ?? null;
@@ -96,6 +96,15 @@ describe("sugerirItemDaLista", () => {
 
   it("nome do item só com tamanho ou símbolos não casa com tudo", () => {
     expect(sugerirItemDaLista([item("1 L")], "1", "Leite Shefa")).toBeNull();
+  });
+});
+
+describe("subtituloDoProduto", () => {
+  it("a marca do código; sem marca, o nome do produto se for diferente do item; igual ao item ou sem catálogo, nada", () => {
+    expect(subtituloDoProduto("Leite", { name: "Leite Integral Shefa 1 L", brand: "Shefa" })).toBe("Shefa");
+    expect(subtituloDoProduto("Leite", { name: "Leite Integral Shefa 1 L", brand: null })).toBe("Leite Integral Shefa 1 L");
+    expect(subtituloDoProduto("leite", { name: "LEITE", brand: null })).toBeNull();
+    expect(subtituloDoProduto("Leite", undefined)).toBeNull();
   });
 });
 

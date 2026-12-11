@@ -3054,6 +3054,14 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
   font-weight: 500;
   color: var(--ink-3);
 }
+/* A marca do código bipado por baixo do nome do item: detalhe, não título. */
+.compra-sub {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--ink-3);
+}
 .compra-item.feito .compra-nome {
   color: var(--ink-3);
   text-decoration: line-through;

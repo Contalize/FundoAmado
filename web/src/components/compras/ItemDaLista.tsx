@@ -18,9 +18,11 @@ import { EditarItem } from "./EditarItem";
 export function ItemDaLista({
   item,
   precoReferencia,
+  subtitulo,
 }: {
   item: ItemCompra;
   precoReferencia?: number | null;
+  subtitulo?: string | null;
 }) {
   const [, startTransition] = useTransition();
   const [comprado, setComprado] = useOptimistic(item.comprado_em !== null);
@@ -146,6 +148,7 @@ export function ItemDaLista({
               · ▼ {variacao.diffPct}% ({fmtBRL(precoReferencia ?? 0)})
             </span>
           )}
+          {subtitulo && <span className="compra-sub">{subtitulo}</span>}
         </span>
       </EditarItem>
 
