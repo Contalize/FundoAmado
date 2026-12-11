@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
-import { Barcode, Minus, Plus, Scale, Trash2, X } from "lucide-react";
+import { Ban, Barcode, Check, Hourglass, Minus, Plus, Scale, Trash2, X } from "lucide-react";
 import { editarItem } from "@/app/(app)/compras/actions";
 import { chamarAction } from "@/lib/chamar-action";
 import {
@@ -37,10 +37,10 @@ const TIPOS: [TipoDePreco, string][] = [
 
 type Marca = "comprei" | "nao_tinha" | "depois";
 
-const MARCAS: [Marca, string][] = [
-  ["comprei", "Comprei"],
-  ["nao_tinha", "Não tinha"],
-  ["depois", "Depois"],
+const MARCAS: [Marca, string, typeof Check][] = [
+  ["comprei", "Comprei", Check],
+  ["nao_tinha", "Não tinha", Ban],
+  ["depois", "Depois", Hourglass],
 ];
 
 const mesmaEmbalagem = (a: Tamanho | null, b: Tamanho | null) =>
@@ -76,6 +76,14 @@ export function EditarItem({ item, onRemover, children }: Props) {
     setEmbalagem(original);
     setEan(item.ean ?? null);
     ref.current?.showModal();
+    // A seção do item já aparece na linha que rola de lado (sem rolar a folha).
+    requestAnimationFrame(() => {
+      const faixa = ref.current?.querySelector<HTMLElement>(".ficha-secao .chips");
+      const escolhida = faixa?.querySelector<HTMLElement>('[aria-pressed="true"]');
+      if (!faixa || !escolhida) return;
+      const sobra = (faixa.clientWidth - escolhida.offsetWidth) / 2;
+      faixa.scrollLeft += escolhida.getBoundingClientRect().left - faixa.getBoundingClientRect().left - sobra;
+    });
   }
 
   function fechar() {
@@ -171,7 +179,7 @@ export function EditarItem({ item, onRemover, children }: Props) {
       <button type="button" className="compra-abrir" aria-haspopup="dialog" aria-label={`Abrir ficha de ${item.nome}`} onClick={abrir}>
         {children}
       </button>
-      <dialog ref={ref} className="sheet" aria-labelledby={titulo} onClose={() => setLendo(false)}>
+      <dialog ref={ref} className="sheet ficha" aria-labelledby={titulo} onClose={() => setLendo(false)}>
         <div className="sheet-head">
           <h2 id={titulo}>Ficha do item</h2>
           <button type="button" className="sheet-close" aria-label="Fechar" onClick={fechar}>
@@ -220,12 +228,11 @@ export function EditarItem({ item, onRemover, children }: Props) {
           </div>
           <div className="form-group">
             <span className="form-label">O preço é</span>
-            <div className="chips" role="group" aria-label="O preço é">
+            <div className="segmento" role="group" aria-label="O preço é">
               {TIPOS.map(([valor, rotulo]) => (
                 <button
                   key={valor}
                   type="button"
-                  className="chip"
                   aria-pressed={tipo === valor}
                   onClick={() => aplicar(mudarTipoDePreco(qtd, embalagem, valor))}
                 >
@@ -234,7 +241,7 @@ export function EditarItem({ item, onRemover, children }: Props) {
               ))}
             </div>
           </div>
-          <div className="form-group">
+          <div className="form-group ficha-qtd">
             <label className="form-label" htmlFor={`${titulo}-qtd`}>
               Quantidade <span>(opcional)</span>
             </label>
@@ -257,7 +264,7 @@ export function EditarItem({ item, onRemover, children }: Props) {
             </div>
             {tipo === "pacote" && embalagem && <p className="form-hint">Cada pacote: {textoDoTamanho(embalagem)}</p>}
           </div>
-          <div className="form-group">
+          <div className="form-group ficha-preco">
             <label className="form-label" htmlFor={`${titulo}-preco`}>
               {tipo === "pacote" ? "Preço de cada um, em R$" : `Preço do ${unidadeDoTipo}, em R$`} <span>(opcional)</span>
             </label>
@@ -285,7 +292,7 @@ export function EditarItem({ item, onRemover, children }: Props) {
               </p>
             )}
           </div>
-          <div className="form-group">
+          <div className="form-group ficha-secao">
             <span className="form-label">Seção do mercado</span>
             <div className="chips" role="group" aria-label="Seção do mercado">
               {SECOES.map((s) => (
@@ -295,57 +302,58 @@ export function EditarItem({ item, onRemover, children }: Props) {
               ))}
             </div>
           </div>
-          {erro && (
-            <p className="login-error" role="alert">
-              {erro}
-            </p>
-          )}
-          {erro && ean !== null && ean !== (item.ean ?? null) && (
+          {/* Os três blocos se explicam na tela; o nome do grupo fica para o leitor de tela. */}
+          <div className="marcas" role="group" aria-label="Neste mercado">
+            {/* type="button": o Enter num campo continua sendo o Salvar. */}
+            {MARCAS.map(([marca, rotulo, Icone]) => (
+              <button
+                key={marca}
+                type="button"
+                className={`marca marca-${marca}`}
+                aria-pressed={marcaAtual === marca}
+                disabled={pending}
+                onClick={() => gravar(marca)}
+              >
+                <Icone size={20} aria-hidden />
+                {rotulo}
+              </button>
+            ))}
+          </div>
+          <div className="ficha-rodape">
+            {erro && (
+              <p className="login-error" role="alert">
+                {erro}
+              </p>
+            )}
+            {erro && ean !== null && ean !== (item.ean ?? null) && (
+              <button
+                type="button"
+                className="chip"
+                onClick={() => {
+                  setEan(item.ean ?? null);
+                  setEmbalagem(original);
+                  setLido(null);
+                  setErro(null);
+                }}
+              >
+                Descartar o código lido
+              </button>
+            )}
             <button
               type="button"
-              className="chip"
+              className="row-action-btn excluir"
               onClick={() => {
-                setEan(item.ean ?? null);
-                setEmbalagem(original);
-                setLido(null);
-                setErro(null);
+                fechar();
+                onRemover();
               }}
             >
-              Descartar o código lido
+              <Trash2 size={16} aria-hidden /> Remover da lista
             </button>
-          )}
-          <div className="form-group">
-            <span className="form-label">Neste mercado</span>
-            <div className="chips" role="group" aria-label="Neste mercado">
-              {/* type="button": o Enter num campo continua sendo o Salvar. */}
-              {MARCAS.map(([marca, rotulo]) => (
-                <button
-                  key={marca}
-                  type="button"
-                  className="chip"
-                  aria-pressed={marcaAtual === marca}
-                  disabled={pending}
-                  onClick={() => gravar(marca)}
-                >
-                  {rotulo}
-                </button>
-              ))}
-            </div>
+            <button type="submit" className="btn-submit" disabled={pending}>
+              Salvar
+            </button>
           </div>
-          <button type="submit" className="btn-submit" disabled={pending}>
-            Salvar
-          </button>
         </form>
-        <button
-          type="button"
-          className="row-action-btn excluir compra-remover-item"
-          onClick={() => {
-            fechar();
-            onRemover();
-          }}
-        >
-          <Trash2 size={16} aria-hidden /> Remover da lista
-        </button>
       </dialog>
       <BarcodeScannerModal aberto={lendo} onFechar={() => setLendo(false)} onProduto={aoLer} />
     </>

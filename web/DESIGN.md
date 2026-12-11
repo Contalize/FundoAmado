@@ -24,6 +24,8 @@ Rejeitado, não repetir: par índigo × verde em gráficos (reprovou daltonismo/
 | `--card-bg` | `#ffffff` | Cartões, cabeçalho |
 | `--card-bd` | `#e9e4e2` | Borda de cartão |
 | `--field-bd` | `#8f8884` | Borda de campo (3,2:1, WCAG 1.4.11) |
+| `--bloco` | `#f1ecea` | Bloco dentro de folha (11/12). `--ink-3` 6,0:1; `--teal-dk` 4,5:1; **`--red` não** (4,1:1) |
+| `--m-nao` / `--m-depois` | `#f8e8cc` / `#e6e2df` | Marcas "Não tinha" e "Depois" com texto `--ink` (13,3 e 12,5:1). "Comprei", a principal, é `--teal-dk` com branco (5,3:1) |
 | `--nav-idle` | `#6e6763` | Item de menu inativo (5,3:1) |
 | `--afonso` / `--mariana` | `#2563eb` / `#db2777` | Identidade de cada pessoa (+ `-bg` a 9%) |
 | `--casal` | `#047857` | Compartilhado/casal (5,5:1) |
@@ -65,8 +67,8 @@ Movimento de confirmação (aviso de sucesso com ✓): ≤ 200 ms, só em respos
 
 ## 4. Espaço, borda, raio, sombra
 
-- Raio: `--radius: 18px` (cartões) · `--radius-sm: 12px` (botões, campos, sheets) · 8 px (skeleton) · 50% (avatar). Não inventar outro raio.
-- Espaço: múltiplos de 4 (8 · 12 · 16 · 20). Cartão: padding 16, `margin-bottom: 12`.
+- Raio: `--radius: 12px` (cartões, blocos) · `--radius-sm: 10px` (botões, campos) · 8 px (skeleton) · 50% (avatar). Não inventar outro raio.
+- Compacto (11/12): 4 a 6 px entre blocos do mesmo assunto, 12 px ou mais entre assuntos. Espaço: 4 · 6 · 8 · 12 · 16. Cartão: padding 12, `margin-bottom: 6`.
 - Sombra única de cartão: `--card-shadow: 0 1px 2px rgba(34,33,31,.06), 0 2px 10px rgba(34,33,31,.04)`. Cabeçalho: `0 1px 2px rgba(34,33,31,.04)`. Sem sombra grande nem brilho.
 - Borda: 1 px `--card-bd`.
 - Layout: no celular, coluna `#app` de até 480 px com barra de abas inferior (`--tab-h: 72px`). **≥ 1024 px:** `#app` sem limite, barra lateral fixa (`--sidebar-w: 216px`), conteúdo de até `--content-w: 1120px` (todas as páginas usam a mesma largura; formulários ficam estreitos em `.form-estreito`), o documento rola (não um `.content` aninhado). Os cortes de 640 e 900 px valem só para a apresentação pública em "/" (`.vitrine-*`). Respeitar `--safe-t`/`--safe-b` (entalhe do iPhone).
@@ -83,6 +85,8 @@ Movimento de confirmação (aviso de sucesso com ✓): ≤ 200 ms, só em respos
 | Valor | `.input-value` | Sem setas de número; teclado numérico no celular |
 | Chips | `.chips` / `.chip` | Seleção por `aria-pressed`/`aria-current`; usar para opções curtas (categoria, pagador) |
 | Tipo (receita/despesa) | `.tipo-btn` | Par exclusivo |
+| Barra segmentada | `.segmento` | Escolha única entre 2 ou 3 opções curtas, numa barra só; seleção por `aria-pressed` |
+| Ficha em blocos | `.ficha`, `.marcas` / `.marca`, `.ficha-rodape` | Só dentro da `.ficha` o campo perde a borda e o bloco vira o campo (foco contorna o bloco, rótulo sempre visível). Ações fixas no rodapé, com `--safe-b` |
 | Sheet/modal | `.sheet` (`<dialog>`) | Fecha com Esc e toque fora; foco volta ao gatilho |
 | Navegação | `.tab-bar` + `.tab-item` (celular), barra lateral (≥ 1024 px) | Item ativo `--teal-dk`, inativo `--nav-idle`; ícones `lucide-react` + rótulo sempre |
 | Ação rápida | `FabAcoesRapidas.tsx` | Um único acionador flutuante |

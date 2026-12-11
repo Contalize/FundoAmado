@@ -40,11 +40,15 @@
   --purple: #7c3aed;
 
   /* ── Layout ── */
-  --radius: 18px;
-  --radius-sm: 12px;
+  --radius: 12px;
+  --radius-sm: 10px;
   --tab-h: 72px;
   --sidebar-w: 216px;
   --surface: #f6f3f2;
+  /* Bloco dentro de folha e as marcas do item do mercado ("Comprei" é --teal-dk). */
+  --bloco: #f1ecea;
+  --m-nao: #f8e8cc;
+  --m-depois: #e6e2df;
 
   /* ── Cartões e campos ── */
   --card-bg: #ffffff;
@@ -98,9 +102,9 @@ body {
   background: var(--card-bg);
   border: 1px solid var(--card-bd);
   border-radius: var(--radius);
-  padding: 16px;
+  padding: 12px;
   box-shadow: var(--card-shadow);
-  margin-bottom: 12px;
+  margin-bottom: 6px;
   position: relative;
   overflow: hidden;
 }
@@ -2759,6 +2763,200 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
   color: var(--ink);
   cursor: pointer;
 }
+/* Ficha do item: uma folha de blocos quase colados, marcas grandes e Remover/Salvar fixos no rodapé. */
+.ficha {
+  padding-bottom: 0;
+  /* Com o teclado aberto, o campo focado rola para cima do rodapé fixo. */
+  scroll-padding-bottom: calc(84px + var(--safe-b));
+}
+.ficha[open] {
+  gap: 6px;
+}
+.ficha > *,
+.ficha form {
+  flex-shrink: 0;
+}
+.ficha form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ficha .compra-ficha-acoes > button {
+  border-radius: var(--radius);
+}
+.ficha .form-group {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--bloco);
+}
+/* Campo sem borda: o bloco é o campo, e o foco contorna o bloco. */
+.ficha .form-group:has(input:focus) {
+  box-shadow: inset 0 0 0 2px var(--teal-dk);
+}
+.ficha .form-control:focus-visible {
+  outline: none;
+}
+.ficha .form-label {
+  margin-bottom: 2px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.ficha .form-control {
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: 18px;
+  font-weight: 700;
+  box-shadow: none;
+}
+.ficha .ficha-preco .form-control {
+  min-height: 48px;
+  font-size: 40px;
+  font-weight: 800;
+  letter-spacing: -1px;
+}
+.ficha .form-hint {
+  margin: 2px 0 0;
+}
+.ficha .ficha-qtd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+.ficha .ficha-qtd .form-label {
+  margin: 0;
+}
+.ficha .ficha-qtd .compra-passo {
+  width: 152px;
+  gap: 4px;
+}
+.ficha .compra-passo button {
+  width: 44px;
+  border: none;
+  border-radius: 50%;
+}
+.ficha .compra-passo input {
+  text-align: center;
+}
+/* Poucas opções numa barra só, sem pílulas. */
+.segmento {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  overflow: hidden;
+  border: 1.5px solid var(--field-bd);
+  border-radius: var(--radius-sm);
+  background: #fff;
+}
+.segmento button {
+  min-height: 44px;
+  padding: 4px;
+  border: none;
+  background: none;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.segmento button + button {
+  border-left: 1.5px solid var(--field-bd);
+}
+.segmento button[aria-pressed="true"] {
+  background: #f3e6e3;
+  box-shadow: inset 0 0 0 2px var(--teal-dk);
+  color: #6e423d;
+  font-weight: 700;
+}
+.segmento button:focus-visible {
+  outline-offset: -4px;
+}
+.ficha .ficha-secao .chips {
+  gap: 4px;
+  /* A folga é do contorno de foco, que a rolagem cortaria. */
+  margin: -4px;
+  padding: 4px;
+}
+/* No toque, uma linha que rola de lado; com mouse não há como arrastar, então as seções quebram. */
+@media (pointer: coarse) {
+  .ficha .ficha-secao .chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ficha .ficha-secao .chip {
+    flex: none;
+  }
+}
+.marcas {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin-top: 2px;
+}
+.marca {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 68px;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  cursor: pointer;
+}
+.marca-comprei {
+  background: var(--teal-dk);
+  color: #fff;
+}
+.marca-nao_tinha {
+  background: var(--m-nao);
+}
+.marca-depois {
+  background: var(--m-depois);
+}
+.marca[aria-pressed="true"] {
+  border-color: var(--ink);
+}
+.marca-comprei[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px #fff;
+}
+.marca:disabled {
+  opacity: 0.6;
+}
+.ficha-rodape {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 6px 0 calc(12px + var(--safe-b));
+  background: #fff;
+}
+.ficha-rodape > .login-error {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.ficha-rodape > button {
+  width: 100%;
+  min-height: 52px;
+  margin: 0;
+  padding-inline: 8px;
+  justify-content: center;
+  border-radius: var(--radius);
+}
+.ficha-rodape > .chip {
+  grid-column: 1 / -1;
+  min-height: 44px;
+}
 .compra-box {
   flex: none;
   width: 26px;
@@ -2804,10 +3002,6 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
 .budget-fill.estimado {
   background: repeating-linear-gradient(135deg, #fbbf24 0 6px, #fcd34d 6px 12px);
   border-radius: 0;
-}
-.compra-remover-item {
-  align-self: flex-start;
-  margin-top: 4px;
 }
 /* Orçamento do mercado numa faixa curta, entre o resumo e a lista. */
 .compra-mercado {
