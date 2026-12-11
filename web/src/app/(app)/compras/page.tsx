@@ -7,6 +7,7 @@ import { exigirHousehold } from "@/lib/household";
 import { ausenteNoBanco, unwrap } from "@/lib/consulta";
 import {
   agruparPorSecao,
+  dividirLista,
   categoriaDoMercado,
   itensAcabando,
   itensFrequentes,
@@ -270,8 +271,8 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
       : nada,
   ]);
   const itens = unwrap(resItens);
-  const pendentes = itens.filter((i) => !i.comprado_em);
-  const noCarrinho = itens.filter((i) => i.comprado_em);
+  const { pendentes, noCarrinho, adiados } = dividirLista(itens);
+  const ativos = [...pendentes, ...noCarrinho]; // o que conta no progresso e no total desta ida ao mercado
   const historico = unwrap(resHistorico);
   const naLista = itens.map((i) => i.nome);
   const acabando = itensAcabando(historico, naLista, new Date());
@@ -290,10 +291,10 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
         }
       : null;
   // Subtotal considera quantidade * preço unitário de cada item.
-  const comPreco = itens.filter((i) => i.preco != null).length;
-  const totalEstimado = subtotalItens(itens);
+  const comPreco = ativos.filter((i) => i.preco != null).length;
+  const totalEstimado = subtotalItens(ativos);
   const totalCarrinho = subtotalItens(noCarrinho);
-  const pctCarrinho = itens.length > 0 ? Math.round((noCarrinho.length / itens.length) * 100) : 0;
+  const pctCarrinho = ativos.length > 0 ? Math.round((noCarrinho.length / ativos.length) * 100) : 0;
 
   return (
     <>
@@ -330,11 +331,11 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
 
       <BotaoComparar />
 
-      {itens.length > 0 && (
+      {ativos.length > 0 && (
         <div className="card" style={{ padding: "12px 14px", marginBottom: 12 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
             <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink-2)" }}>
-              No carrinho: <strong>{noCarrinho.length}</strong> de {itens.length} ({pctCarrinho}%)
+              No carrinho: <strong>{noCarrinho.length}</strong> de {ativos.length} ({pctCarrinho}%)
             </span>
             <span style={{ fontSize: 15, fontWeight: 700, color: "var(--casal)", fontVariantNumeric: "tabular-nums" }}>
               Subtotal: {fmtBRL(totalCarrinho)}
@@ -354,7 +355,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
           {comPreco > 0 && (
             <p className="list-meta" style={{ margin: 0 }}>
               Total estimado da lista: <strong>{fmtBRL(totalEstimado)}</strong>
-              {comPreco < itens.length && ` (${comPreco} de ${itens.length} ${itens.length === 1 ? "item" : "itens"} com preço)`}
+              {comPreco < ativos.length && ` (${comPreco} de ${ativos.length} ${ativos.length === 1 ? "item" : "itens"} com preço)`}
             </p>
           )}
         </div>
@@ -448,6 +449,19 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
               action={limparComprados.bind(null, atual.id)}
             />
           </div>
+        </section>
+      )}
+
+      {adiados.length > 0 && (
+        <section className="card compra-grupo">
+          <h2 className="compra-secao">
+            Não tinha e depois <span>{adiados.length}</span>
+          </h2>
+          <ul className="compra-lista">
+            {adiados.map((i) => (
+              <ItemDaLista key={i.id} item={i} />
+            ))}
+          </ul>
         </section>
       )}
 

@@ -321,6 +321,8 @@ export interface ItemCompra {
   pack_size?: number | string | null;
   pack_unit?: string | null;
   pack_count?: number | null;
+  // "Não tinha" / "Depois" nesta ida ao mercado (0038); ausente antes da migration.
+  situacao?: "nao_tinha" | "depois" | null;
   comprado_em: string | null;
   arquivado_em: string | null;
   created_by: string;

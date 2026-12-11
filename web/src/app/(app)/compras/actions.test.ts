@@ -394,6 +394,49 @@ describe("editarItem", () => {
     expect(feitas[0].filtros).toEqual(expect.arrayContaining([["id", [ITEM]], ["household_id", ["h1"]]]));
   });
 
+  it("'Não tinha' e 'Depois' tiram do carrinho; 'Comprei' põe; 'pendente' limpa os dois", async () => {
+    const gravar = async (marca: string) => {
+      estado.chamadas = [];
+      preparar();
+      expect((await editarItem(ITEM, form({ nome: "Café", secao: "Mercearia", estado: marca }))).error).toBeNull();
+      return gravacoes()[0].arg as Record<string, unknown>;
+    };
+    expect(await gravar("nao_tinha")).toMatchObject({ situacao: "nao_tinha", comprado_em: null });
+    expect(await gravar("depois")).toMatchObject({ situacao: "depois", comprado_em: null });
+    expect(await gravar("pendente")).toMatchObject({ situacao: null, comprado_em: null });
+    const comprei = await gravar("comprei");
+    expect(comprei.situacao).toBeNull();
+    expect(comprei.comprado_em).toMatch(/^\d{4}-/);
+  });
+
+  it("ficha antiga não tira do carrinho o que a outra pessoa pegou", async () => {
+    const filtros = async (extra: Record<string, string>) => {
+      estado.chamadas = [];
+      preparar();
+      await editarItem(ITEM, form({ nome: "Café", secao: "Mercearia", ...extra }));
+      return gravacoes()[0].filtros.map((f) => f[0]);
+    };
+    expect(await filtros({ estado: "pendente" })).toContain("comprado_em");
+    // A ficha mostrava "Comprei": desmarcar é o pedido.
+    expect(await filtros({ estado: "pendente", noCarrinho: "1" })).not.toContain("comprado_em");
+    expect(await filtros({ estado: "comprei" })).not.toContain("comprado_em");
+    expect(await filtros({})).not.toContain("comprado_em");
+  });
+
+  it("banco sem a 0038: 'Comprei' pela ficha ainda salva", async () => {
+    preparar();
+    estado.escritasEmOrdem = [{ data: null, error: { code: "PGRST204", message: "situacao" } }];
+    expect((await editarItem(ITEM, form({ nome: "Café", secao: "Mercearia", estado: "comprei" }))).error).toBeNull();
+    expect(gravacoes()[1].arg).not.toHaveProperty("situacao");
+    expect(gravacoes()[1].arg).toHaveProperty("comprado_em");
+  });
+
+  it("estado inventado não chega ao banco", async () => {
+    const r = await editarItem(ITEM, form({ nome: "Café", secao: "Mercearia", estado: "sumiu" }));
+    expect(r.error).toBe("Item inválido.");
+    expect(estado.chamadas).toHaveLength(0);
+  });
+
   it("quantidade em kg grava sem tamanho de pacote", async () => {
     preparar();
     await editarItem(ITEM, form({ nome: "Arroz", quantidade: "2 kg", secao: "Mercearia", preco: "6", tam: "5", un: "kg" }));
@@ -525,6 +568,26 @@ describe("alternarItem", () => {
     expect((await alternarItem(ITEM, true)).error).toMatch(/Recarregue/);
   });
 
+  it("o Desfazer da caixa devolve a marca que o item tinha", async () => {
+    await alternarItem(ITEM, false, "depois");
+    expect(gravacoes()[0].arg).toEqual({ comprado_em: null, situacao: "depois" });
+    estado.chamadas = [];
+    expect((await alternarItem(ITEM, false, "sumiu" as never)).error).toBe("Item inválido.");
+    expect(estado.chamadas).toHaveLength(0);
+  });
+
+  it("marcar tira o 'Não tinha'/'Depois'", async () => {
+    await alternarItem(ITEM, true);
+    expect(gravacoes()[0].arg).toMatchObject({ situacao: null });
+  });
+
+  it("banco sem a 0038: marcar continua funcionando", async () => {
+    estado.escritasEmOrdem = [{ data: null, error: { code: "PGRST204", message: "situacao" } }];
+    expect((await alternarItem(ITEM, true)).error).toBeNull();
+    expect(gravacoes()).toHaveLength(2);
+    expect(gravacoes()[1].arg).not.toHaveProperty("situacao");
+  });
+
   it("id ou valor inválido não chega ao banco", async () => {
     expect((await alternarItem("x", true)).error).toBe("Item inválido.");
     expect((await alternarItem(ITEM, "sim" as unknown as boolean)).error).toBe("Item inválido.");
@@ -642,7 +705,41 @@ describe("finalizarCompraNoMercado", () => {
       status_pagamento: "Pago",
       fornecedor: "Atacadão",
     });
-    expect(gravacoes().map((g) => g.tabela)).toEqual(["fechar_compra", "products_catalog", "pantry_items"]);
+    expect(gravacoes().map((g) => g.tabela)).toEqual(["fechar_compra", "itens_compra", "products_catalog", "pantry_items"]);
+  });
+
+  const liberacao = () => gravacoes().find((g) => g.tabela === "itens_compra");
+
+  it("fechada a compra, 'Não tinha' e 'Depois' voltam a pendentes, só nesta lista e família", async () => {
+    await finalizarCompraNoMercado(LISTA, compra());
+    expect(liberacao()).toMatchObject({ op: "update", arg: { situacao: null } });
+    expect(liberacao()!.filtros).toEqual([
+      ["household_id", ["h1"]],
+      ["lista_id", [LISTA]],
+      ["situacao", ["is", null]],
+    ]);
+  });
+
+  it("compra recusada: os marcados continuam como estão", async () => {
+    estado.escritasEmOrdem = [{ data: null, error: { code: "P0001", message: "carrinho mudou" } }];
+    await finalizarCompraNoMercado(LISTA, compra());
+    expect(liberacao()).toBeUndefined();
+  });
+
+  it("se a volta falhar, a compra continua fechada e a tela avisa", async () => {
+    estado.escritasEmOrdem = [{ data: LANC, error: null }, { data: null, error: { code: "XX000", message: "x" } }];
+    const r = await finalizarCompraNoMercado(LISTA, compra());
+    expect(r.lancamentoId).toBe(LANC);
+    expect(r.error).toMatch(/continuam marcados/);
+    expect(gravacoes().some((g) => g.tabela === "desfazer_compra" || g.op === "delete")).toBe(false);
+  });
+
+  it("se a volta e a despensa falharem, a tela fala das duas coisas", async () => {
+    const x = { data: null, error: { code: "XX000", message: "x" } };
+    estado.escritasEmOrdem = [{ data: LANC, error: null }, x, x];
+    const r = await finalizarCompraNoMercado(LISTA, compra());
+    expect(r.error).toMatch(/continuam marcados/);
+    expect(r.error).toMatch(/despensa/);
   });
 
   it("crédito: vai para o cartão, a pagar no vencimento da fatura", async () => {
@@ -706,7 +803,7 @@ describe("finalizarCompraNoMercado", () => {
       estado.escritasEmOrdem = [{ data: LANC, error: null }];
       estado.leituras["compartilhada_com"] = lista;
       expect((await finalizarCompraNoMercado(LISTA, compra({ respType: "member" }))).error).toBeNull();
-      expect(gravacoes().map((g) => g.tabela)).toEqual(["fechar_compra"]);
+      expect(gravacoes().map((g) => g.tabela)).toEqual(["fechar_compra", "itens_compra"]);
     }
   });
 
@@ -842,6 +939,7 @@ describe("cupom fiscal", () => {
     expect(r).toMatchObject({ error: null, lancamentoId: LANC, baixouLista: true });
     expect(rpc("fechar_compra")).toMatchObject({ p_lista: LISTA, p_itens: [I1] });
     expect(rpc("fechar_compra")!.p_lancamento).toMatchObject({ import_chave: `nfce:${CHAVE}`, valor: 142.8 });
+    expect(gravacoes().find((g) => g.tabela === "itens_compra")).toMatchObject({ op: "update", arg: { situacao: null } });
   });
 
   it("sem vNF (QR v2): a soma dos itens escolhidos, se todos têm preço", async () => {

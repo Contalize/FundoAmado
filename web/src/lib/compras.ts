@@ -192,6 +192,17 @@ const centavosDaLinha = (preco: number | null | undefined, quantidade?: string |
 
 export const totalDaLinha = (preco: number, quantidade?: string | null): number => centavosDaLinha(preco, quantidade) / 100;
 
+
+// Os três grupos da tela. "Não tinha" e "Depois" (0038) não somam no total nem entram no carrinho; marcado no carrinho
+// vale mais que a marca antiga.
+export function dividirLista<T extends { comprado_em: string | null; situacao?: string | null }>(itens: T[]) {
+  return {
+    pendentes: itens.filter((i) => !i.comprado_em && !i.situacao),
+    noCarrinho: itens.filter((i) => i.comprado_em),
+    adiados: itens.filter((i) => !i.comprado_em && i.situacao),
+  };
+}
+
 // Subtotal considerando quantidade × preço unitário de cada item com preço.
 export function subtotalItens(itens: { preco?: number | null; quantidade?: string | null }[]): number {
   return itens.reduce((s, i) => s + centavosDaLinha(i.preco, i.quantidade), 0) / 100;

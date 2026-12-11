@@ -41,7 +41,7 @@ export function ItemDaLista({
           rotulo: "Desfazer",
           aoTocar: () => {
             startTransition(async () => {
-              const { error } = await chamarAction(() => alternarItem(item.id, !proximo));
+              const { error } = await chamarAction(() => alternarItem(item.id, !proximo, proximo ? item.situacao : null));
               if (error) avisar(error);
             });
           },
@@ -103,7 +103,8 @@ export function ItemDaLista({
       ? fmtBRL(totalDaLinha(precoOtimista, item.quantidade))
       : null;
   const variacao = variacaoPreco(precoOtimista, precoReferencia);
-  const detalhe = [quantidade, precoUnit].filter(Boolean).map((d) => `, ${d}`).join("");
+  const marca = !comprado && item.situacao ? (item.situacao === "depois" ? "Depois" : "Não tinha") : null;
+  const detalhe = [quantidade, precoUnit, marca].filter(Boolean).map((d) => `, ${d}`).join("");
 
   return (
     <li className={`compra-item${comprado ? " feito" : ""}`}>
@@ -124,6 +125,7 @@ export function ItemDaLista({
           {item.nome}
           {quantidade && <span className="compra-qtd"> · {quantidade}</span>}
           {subtotal && <span className="compra-qtd"> · {subtotal}</span>}
+          {marca && <span className="compra-qtd"> · {marca}</span>}
           {variacao?.subiuMuito && (
             <span
               className="compra-qtd"

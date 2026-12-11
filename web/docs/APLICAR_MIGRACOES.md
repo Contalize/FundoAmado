@@ -275,3 +275,11 @@ O e-mail só abre o site certo se, em Authentication → URL Configuration: **Si
 - Arquivos testados (SHA-256, primeiros 16 caracteres; HEAD `4d4372d`): 0016 `bbb19ca11c0dbb5e`, 0017 `628499a03dc3318d`, 0018 `8df2520fe0f352f3`. Se alguma migração mudar depois deste commit, este roteiro e o `verificacao.sql` precisam ser retestados.
 - Testado em Postgres 17.6 local (mesmo número do real) com o Supabase imitado: `verificacao.sql` dá 29 de 51 antes e 51 de 51 depois; 53 testes de mutação passaram (estragar uma coisa de cada vez e ver a linha certa falhar); também roda no PG 16.2.
 - **Não** foi rodado no banco real (projeto pausado e o classificador negou a leitura pelo MCP), nem no SQL Editor do Supabase, nem contra o PostgREST. A primeira execução real de `verificacao.sql` será a sua, no passo 1.4; ela só lê.
+
+## Migração 0038: "Não tinha" e "Depois" no Mercado (aplicar ANTES de publicar o código)
+
+> No banco de teste: ver a data abaixo. No banco real: **não aplicada**.
+
+Aditiva: `itens_compra` ganha `situacao` (`nao_tinha` | `depois` | vazio), com `grant update (situacao)` para `authenticated`. As policies de `itens_compra` valem para a coluna nova. `fechar_compra` não muda: depois que o fechamento dá certo, o app limpa a marca dos itens daquela lista. Sem a 0038, marcar no carrinho continua funcionando; só "Não tinha" e "Depois" falham ao salvar.
+
+Provada em PGlite (0001..0037 do zero e a 0038 por cima, 12 checagens). Reverter: `alter table public.itens_compra drop column situacao;` (só perde as marcas).

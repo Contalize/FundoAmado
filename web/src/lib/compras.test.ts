@@ -20,6 +20,7 @@ import {
   separarItens,
   situacaoDoMercado,
   somarPrecos,
+  dividirLista,
   subtotalItens,
   sugerirSecao,
   totalSeTodosComPreco,
@@ -436,5 +437,35 @@ describe("preço por kg fica visível na linha e na ficha", () => {
   it("vale também para 1 kg e para litro", () => {
     expect(texto(25, "1 kg")).toBe("R$ 25,00/kg · R$ 25,00");
     expect(texto(8, "1,5 l")).toBe("R$ 8,00/l · R$ 12,00");
+  });
+});
+
+describe("dividirLista ('Não tinha' e 'Depois', 0038)", () => {
+  const item = (id: string, preco: number, extra: { comprado_em?: string; situacao?: "nao_tinha" | "depois" } = {}) => ({
+    id,
+    preco,
+    quantidade: null,
+    comprado_em: extra.comprado_em ?? null,
+    situacao: extra.situacao ?? null,
+  });
+  const itens = [
+    item("a", 10),
+    item("b", 20, { comprado_em: "2026-12-11T10:00:00Z" }),
+    item("c", 40, { situacao: "nao_tinha" }),
+    item("d", 80, { situacao: "depois" }),
+  ];
+
+  it("adiado não está a comprar nem no carrinho, e não soma no total da lista", () => {
+    const { pendentes, noCarrinho, adiados } = dividirLista(itens);
+    expect(pendentes.map((i) => i.id)).toEqual(["a"]);
+    expect(noCarrinho.map((i) => i.id)).toEqual(["b"]);
+    expect(adiados.map((i) => i.id)).toEqual(["c", "d"]);
+    expect(subtotalItens([...pendentes, ...noCarrinho])).toBe(30);
+  });
+
+  it("o que está no carrinho continua no carrinho, mesmo com marca antiga", () => {
+    const r = dividirLista([item("e", 5, { comprado_em: "2026-12-11T10:00:00Z", situacao: "depois" })]);
+    expect(r.noCarrinho).toHaveLength(1);
+    expect(r.adiados).toHaveLength(0);
   });
 });

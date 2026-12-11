@@ -35,6 +35,14 @@ const TIPOS: [TipoDePreco, string][] = [
   ["l", "Por litro"],
 ];
 
+type Marca = "comprei" | "nao_tinha" | "depois";
+
+const MARCAS: [Marca, string][] = [
+  ["comprei", "Comprei"],
+  ["nao_tinha", "Não tinha"],
+  ["depois", "Depois"],
+];
+
 const mesmaEmbalagem = (a: Tamanho | null, b: Tamanho | null) =>
   a?.tamanho === b?.tamanho && a?.unidade === b?.unidade && a?.pacote === b?.pacote;
 
@@ -55,6 +63,7 @@ export function EditarItem({ item, onRemover, children }: Props) {
   const [aviso, setAviso] = useState<string | null>(null);
   const [lendo, setLendo] = useState(false);
   const tipo = tipoDePreco(qtd);
+  const marcaAtual: Marca | null = item.comprado_em ? "comprei" : (item.situacao ?? null);
 
   function abrir() {
     setErro(null);
@@ -127,13 +136,15 @@ export function EditarItem({ item, onRemover, children }: Props) {
     );
   }
 
-  function salvar(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  // Com `marca`, salva a ficha e marca o item num toque; tocar na marca que já está volta o item para a lista.
+  function gravar(marca?: Marca) {
     const dados = new FormData();
     dados.set("nome", nome);
     dados.set("quantidade", qtd);
     dados.set("secao", secao);
     dados.set("preco", preco > 0 ? preco.toFixed(2) : "");
+    if (marca) dados.set("estado", marca === marcaAtual ? "pendente" : marca);
+    if (item.comprado_em) dados.set("noCarrinho", "1");
     // Código e tamanho só vão quando mudaram: o que a outra pessoa gravou não é desfeito por uma ficha aberta antes.
     if (ean !== (item.ean ?? null)) dados.set("ean", ean ?? "");
     if (!mesmaEmbalagem(embalagem, original)) {
@@ -146,6 +157,11 @@ export function EditarItem({ item, onRemover, children }: Props) {
       setErro(error);
       if (!error) fechar();
     });
+  }
+
+  function salvar(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    gravar();
   }
 
   const unidadeDoTipo = tipo === "kg" ? "kg" : "litro";
@@ -298,6 +314,24 @@ export function EditarItem({ item, onRemover, children }: Props) {
               Descartar o código lido
             </button>
           )}
+          <div className="form-group">
+            <span className="form-label">Neste mercado</span>
+            <div className="chips" role="group" aria-label="Neste mercado">
+              {/* type="button": o Enter num campo continua sendo o Salvar. */}
+              {MARCAS.map(([marca, rotulo]) => (
+                <button
+                  key={marca}
+                  type="button"
+                  className="chip"
+                  aria-pressed={marcaAtual === marca}
+                  disabled={pending}
+                  onClick={() => gravar(marca)}
+                >
+                  {rotulo}
+                </button>
+              ))}
+            </div>
+          </div>
           <button type="submit" className="btn-submit" disabled={pending}>
             Salvar
           </button>

@@ -65,6 +65,7 @@ Linha nunca se apaga nem se renumera: muda o status (Ativo, Movido, Aposentado),
 | F057 | Mercado: bipar o código de um item da lista | ficha > Bipar código | 2 | Ativo | 11/12: novo | `components/compras/EditarItem.tsx` » `Bipar código` |
 | F058 | Comparar pela ficha e usar o preço no item | ficha > Comparar | 2 | Ativo | 11/12: novo | `components/compras/ComparadorEmbalagens.tsx` » `Usar este preço` |
 | F059 | Preço do pacote, por kg ou por litro | ficha > "O preço é" | 2 | Ativo | 11/12: novo | `components/compras/EditarItem.tsx` » `Por litro` |
+| F060 | Marcar Comprei, Não tinha ou Depois (adiado não soma) | ficha > Neste mercado | 2 | Ativo | 11/12: novo | `components/compras/EditarItem.tsx` » `Não tinha` |
 
 ## Pendências conhecidas
 

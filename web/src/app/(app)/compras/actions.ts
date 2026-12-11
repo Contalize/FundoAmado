@@ -193,6 +193,15 @@ export async function editarItem(id: string, formData: FormData): Promise<Action
     const porPeso = tipoDePreco(quantidade) !== "pacote";
     const tamanho = porPeso || formData.has("tam") ? lerEmbalagem(porPeso ? new FormData() : formData) : null;
     if (tamanho && "erro" in tamanho) return falha(tamanho.erro);
+    // "Comprei", "Não tinha" e "Depois" da ficha; sem o campo, a marca do item não muda.
+    const marca = texto(formData, "estado");
+    if (marca && !["comprei", "nao_tinha", "depois", "pendente"].includes(marca)) return falha("Item inválido.");
+    const comMarca = marca
+      ? {
+          comprado_em: marca === "comprei" ? new Date().toISOString() : null,
+          situacao: marca === "nao_tinha" || marca === "depois" ? marca : null,
+        }
+      : {};
 
     const { data: atual, error: erroItem } = await supabase
       .from("itens_compra")
@@ -219,15 +228,25 @@ export async function editarItem(id: string, formData: FormData): Promise<Action
     const dono = ean ? outros?.find((i) => i.ean === ean) : undefined;
     if (dono) return falha(`Este código de barras já está em "${dono.nome}" nesta lista.`);
 
-    const { data, error } = await supabase
-      .from("itens_compra")
-      .update({ nome, quantidade, secao, preco, ...(formData.has("ean") ? { ean } : {}), ...(tamanho ? tamanho.campos : {}) })
-      .eq("id", id)
-      .eq("household_id", ctx.householdId)
-      .is("arquivado_em", null)
-      .select("id");
+    // Ficha aberta antes de a outra pessoa pôr o item no carrinho: "Não tinha"/"Depois" dali não o tira de lá.
+    const foraDoCarrinho = marca !== "" && marca !== "comprei" && !formData.has("noCarrinho");
+    const campos = { nome, quantidade, secao, preco, ...(formData.has("ean") ? { ean } : {}), ...(tamanho ? tamanho.campos : {}) };
+    const atualizar = (extra: object) => {
+      const consulta = supabase
+        .from("itens_compra")
+        .update({ ...campos, ...extra })
+        .eq("id", id)
+        .eq("household_id", ctx.householdId)
+        .is("arquivado_em", null);
+      return (foraDoCarrinho ? consulta.is("comprado_em", null) : consulta).select("id");
+    };
+    let { data, error } = await atualizar(comMarca);
+    // Sem a 0038, "Comprei" e desmarcar continuam salvando; só "Não tinha"/"Depois" precisam da coluna.
+    if (comMarca.situacao === null && SEM_COLUNA.includes(error?.code ?? "")) {
+      ({ data, error } = await atualizar({ comprado_em: comMarca.comprado_em }));
+    }
     if (error) return falha(msgErro(error, "Não foi possível salvar o item."));
-    // Outra pessoa pode ter limpado ou excluído o item entre a leitura e o update.
+    // Outra pessoa pode ter limpado, excluído ou pegado o item entre a leitura e o update.
     if (!data?.length) return falha("Item não encontrado. Recarregue a página.");
     revalidar();
     return OK;
@@ -355,7 +374,9 @@ export async function biparNoCarrinho(listaId: string, formData: FormData): Prom
           .eq("household_id", ctx.householdId)
           .is("arquivado_em", null)
           .select("id");
-      let { data, error } = await atualizar(comTam);
+      // O bipe também tira o "Não tinha"/"Depois"; coluna que falta (0033 ou 0038) não impede de pôr no carrinho.
+      let { data, error } = await atualizar({ ...comTam, situacao: null });
+      if (SEM_COLUNA.includes(error?.code ?? "")) ({ data, error } = await atualizar(comTam));
       if (semColunaNova(error)) ({ data, error } = await atualizar({}));
       if (error) return falha(msgErro(error, "Não foi possível pôr no carrinho."));
       // A outra pessoa pode ter fechado a compra (arquivando o item) entre a leitura e o update.
@@ -426,16 +447,24 @@ export async function biparNoCarrinho(listaId: string, formData: FormData): Prom
 }
 
 // Marca (no carrinho) ou desmarca (volta a comprar). Item arquivado não volta por aqui.
-export async function alternarItem(id: string, comprado: boolean): Promise<ActionResult> {
+// `volta`: a marca que o item tinha, para o "Desfazer" devolver (0038).
+export async function alternarItem(id: string, comprado: boolean, volta?: "nao_tinha" | "depois" | null): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
     if (!ehUuid(id) || typeof comprado !== "boolean") return falha("Item inválido.");
-    const { data, error } = await supabase
-      .from("itens_compra")
-      .update({ comprado_em: comprado ? new Date().toISOString() : null })
-      .eq("id", id)
-      .eq("household_id", ctx.householdId)
-      .is("arquivado_em", null)
-      .select("id");
+    if (volta != null && volta !== "nao_tinha" && volta !== "depois") return falha("Item inválido.");
+    const comprado_em = comprado ? new Date().toISOString() : null;
+    const marcar = (campos: object) =>
+      supabase
+        .from("itens_compra")
+        .update(campos)
+        .eq("id", id)
+        .eq("household_id", ctx.householdId)
+        .is("arquivado_em", null)
+        .select("id");
+    // Marcar no carrinho tira o "Não tinha"/"Depois". Sem a 0038 a coluna não existe: marca como antes.
+    const situacao = comprado ? null : (volta ?? undefined);
+    let { data, error } = await marcar(situacao === undefined ? { comprado_em } : { comprado_em, situacao });
+    if (situacao !== undefined && SEM_COLUNA.includes(error?.code ?? "")) ({ data, error } = await marcar({ comprado_em }));
     if (error) return falha(msgErro(error, "Não foi possível atualizar o item."));
     if (!data?.length) return falha("Item não encontrado. Recarregue a página.");
     revalidar();
@@ -638,6 +667,23 @@ async function abastecerDespensa(
 }
 
 const DESPENSA_FALHOU = "A compra foi lançada, mas a despensa e o catálogo não foram atualizados.";
+const ADIADOS_FICARAM = 'A compra foi lançada, mas "Não tinha" e "Depois" continuam marcados. Abra o item para desmarcar.';
+
+// "Não tinha" e "Depois" valem para uma ida ao mercado: fechada a compra, voltam a pendentes (0038). Fica fora de
+// fechar_compra de propósito: se falhar, a compra continua fechada e só a marca fica.
+async function liberarAdiados(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  householdId: string,
+  listaId: string,
+): Promise<string | null> {
+  const { error } = await supabase
+    .from("itens_compra")
+    .update({ situacao: null })
+    .eq("household_id", householdId)
+    .eq("lista_id", listaId)
+    .not("situacao", "is", null);
+  return error && !SEM_COLUNA.includes(error.code ?? "") ? ADIADOS_FICARAM : null;
+}
 
 // `ids`: só os itens que a pessoa viu (o que a outra marcar no meio-tempo fica no carrinho).
 export async function limparComprados(listaId: string, ids?: string[]): Promise<ActionResult> {
@@ -825,7 +871,8 @@ export async function finalizarCompraNoMercado(
       },
     });
     if (error) return falha(msgErro(error, "Não foi possível fechar a compra."));
-    const resultado = { ...OK, lancamentoId: String(lancamentoId) };
+    const aviso = await liberarAdiados(supabase, ctx.householdId, listaId);
+    const resultado = { ...OK, error: aviso, lancamentoId: String(lancamentoId) };
 
     revalidar();
     revalidatePath("/lancamentos");
@@ -842,7 +889,7 @@ export async function finalizarCompraNoMercado(
       atualizarCatalogo(supabase, ctx.householdId, comEanEPreco(itensComprados), fornecedor),
       comDespensa ? abastecerDespensa(supabase, ctx, itensComprados.map(paraDespensa)) : null,
     ]);
-    return erroItens || erroCatalogo || erroDespensa ? { ...resultado, error: DESPENSA_FALHOU } : resultado;
+    return erroItens || erroCatalogo || erroDespensa ? { ...resultado, error: [aviso, DESPENSA_FALHOU].filter(Boolean).join(" ") } : resultado;
   });
 }
 
@@ -1239,9 +1286,10 @@ export async function processarCupomAutomatico(
       return falha(erroGasto ? msgErro(erroGasto, padrao) : padrao);
     }
 
+    const aviso = listaAlvo ? await liberarAdiados(supabase, ctx.householdId, listaAlvo.id) : null;
     revalidar();
     revalidatePath("/lancamentos");
-    const resultado = { ...OK, lancamentoId, valor: valorFinal, baixouLista: Boolean(listaAlvo) };
+    const resultado = { ...OK, error: aviso, lancamentoId, valor: valorFinal, baixouLista: Boolean(listaAlvo) };
     if (restrita) return resultado;
     const arquivados = comprados;
 
@@ -1286,7 +1334,7 @@ export async function processarCupomAutomatico(
       ]),
     ]);
     if ((erroNovos && !ausenteNoBanco(erroNovos)) || erroCatalogo || erroDespensa) {
-      return { ...resultado, error: DESPENSA_FALHOU };
+      return { ...resultado, error: [aviso, DESPENSA_FALHOU].filter(Boolean).join(" ") };
     }
     return resultado;
   });
