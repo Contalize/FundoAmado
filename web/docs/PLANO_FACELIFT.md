@@ -274,3 +274,7 @@ Listado, não feito (fora do escopo aprovado: textos, ordem, cor com contraste a
 - **13** "Lance a renda" em mês passado abre com a data de hoje.
 - **14** o microfone usa o texto do render em que foi tocado (já existia).
 - Ideias de menos toques no Lançar (chip "Hoje" no lugar de "Quando?", lembrar o escopo): mudam o uso e o D6; só com decisão do dono.
+
+## Publicação
+
+**Publicado em 11/12/2026:** `main` = `7ce660d` (fast-forward, 7 commits da `facelift`, sem migração, action, proxy nem `next.config.ts`). Deploy de produção `fundoamado-6wscadwgt`; anterior (para `vercel rollback`) `fundoamado-hn1f7lgts`. Fica para depois: microfone, rolagem do "+" e fatia 3.
