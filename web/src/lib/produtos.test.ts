@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adaptarOpenFoodFacts, normalizarEan, sugerirItemDaLista, textoDoHistorico } from "./produtos";
+import { adaptarOpenFoodFacts, normalizarEan, sugerirItemDaLista, textoDaUltimaDoItem, textoDoHistorico, ultimaDoItem } from "./produtos";
 
 // O formatador de moeda põe espaço sem quebra depois de "R$": o teste compara sem ligar para qual espaço.
 const semNbsp = (s: string | null) => s?.replace(/ /g, " ") ?? null;
@@ -96,5 +96,28 @@ describe("sugerirItemDaLista", () => {
 
   it("nome do item só com tamanho ou símbolos não casa com tudo", () => {
     expect(sugerirItemDaLista([item("1 L")], "1", "Leite Shefa")).toBeNull();
+  });
+});
+
+describe("ultimaDoItem e textoDaUltimaDoItem", () => {
+  const c = (nome: string, preco: number | null, extra: object = {}) => ({ nome, ean: null, preco, comprado_em: "2026-11-02T10:00:00Z", ...extra });
+
+  it("a mais nova com preço entre as de mesmo nome; sem preço ou sem compra, fora", () => {
+    const r = ultimaDoItem([c("Pão", 8), c("leite", null), c("Leite", 4.9), c("LEITE", 5.5)], "Leite");
+    expect(r?.preco).toBe(4.9);
+    expect(ultimaDoItem([c("Leite", 4.9, { comprado_em: null })], "Leite")).toBeNull();
+  });
+
+  it("não junta 'Leite' com 'Leite condensado' nem com o nome de produto antigo", () => {
+    expect(ultimaDoItem([c("Leite condensado", 6), c("Leite Italac 1 L", 4.9)], "Leite")).toBeNull();
+  });
+
+  it("texto com custo por base, marca e data; por litro/kg mostra a unidade; sem tamanho não inventa custo", () => {
+    const base = { preco: 5.2, data: "2026-11-02", ean: null, marca: null };
+    expect(semNbsp(textoDaUltimaDoItem({ ...base, embalagem: { tamanho: 1, unidade: "l", pacote: 1 }, marca: "Italac" }))).toBe(
+      "R$ 5,20 · R$ 0,52 / 100 ml (Italac) em 02/11",
+    );
+    expect(semNbsp(textoDaUltimaDoItem({ ...base, embalagem: null }))).toBe("R$ 5,20 em 02/11");
+    expect(semNbsp(textoDaUltimaDoItem({ ...base, embalagem: null, tipo: "kg" }))).toBe("R$ 5,20/kg em 02/11");
   });
 });

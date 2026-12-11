@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const banco = vi.hoisted(() => ({
   semTamanho: false,
   consultas: [] as { tabela: string; colunas: string }[],
+  filtros: [] as [string, unknown][],
   catalogo: null as unknown,
   itens: [] as unknown[],
 }));
@@ -15,7 +16,11 @@ vi.mock("@/lib/supabase/server", () => ({
     from: (tabela: string) => {
       const cadeia: Record<string, unknown> = {};
       let colunas = "";
-      for (const m of ["eq", "in", "not", "order", "limit", "returns", "maybeSingle"]) cadeia[m] = () => cadeia;
+      for (const m of ["in", "not", "order", "limit", "returns", "maybeSingle"]) cadeia[m] = () => cadeia;
+      cadeia.eq = (coluna: string, valor: unknown) => {
+        banco.filtros.push([`${tabela}.${coluna}`, valor]);
+        return cadeia;
+      };
       cadeia.select = (c: string) => {
         colunas = c;
         return cadeia;
@@ -33,12 +38,13 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-import { buscarComprasParecidas, buscarProduto } from "./produto-actions";
+import { buscarComprasParecidas, buscarProduto, buscarUltimaDoItem } from "./produto-actions";
 
 afterEach(() => {
   vi.unstubAllGlobals();
   banco.semTamanho = false;
   banco.consultas = [];
+  banco.filtros = [];
   banco.catalogo = null;
   banco.itens = [];
 });
@@ -120,5 +126,49 @@ describe("buscarComprasParecidas: comparar com…", () => {
     banco.semTamanho = false;
     expect(await buscarComprasParecidas("  ", "7891000100103")).toEqual({ compras: [] });
     expect(await buscarComprasParecidas("Leite", "123")).toEqual({ erro: "Código de barras inválido." });
+  });
+});
+
+describe("buscarUltimaDoItem: mesmo item, qualquer marca", () => {
+  const compra = (nome: string, preco: number, extra: object = {}) => ({
+    nome,
+    ean: null,
+    preco,
+    comprado_em: "2026-11-20T10:00:00Z",
+    quantidade: null,
+    pack_size: null,
+    pack_unit: null,
+    pack_count: null,
+    ...extra,
+  });
+
+  it("acha pelo nome do item (sem acento nem caixa), traz o tamanho e a marca do catálogo do código", async () => {
+    banco.itens = [compra("Pão", 8), compra("LEITE", 4.9, { ean: "7891000100103", pack_size: "1.000", pack_unit: "l" })];
+    banco.catalogo = { brand: "Italac" };
+    const r = await buscarUltimaDoItem("leite");
+    expect(r).toEqual({
+      ultima: { preco: 4.9, data: "2026-11-20", embalagem: { tamanho: 1, unidade: "l", pacote: 1 }, ean: "7891000100103", marca: "Italac" },
+    });
+  });
+
+  it("só olha a família (household_id) e as listas dela", async () => {
+    banco.itens = [compra("Leite", 4.9, { ean: "7891000100103" })];
+    banco.catalogo = { brand: null };
+    await buscarUltimaDoItem("Leite");
+    expect(banco.filtros).toEqual(
+      expect.arrayContaining([
+        ["itens_compra.household_id", "h1"],
+        ["products_catalog.household_id", "h1"],
+      ]),
+    );
+  });
+
+  it("nunca comprou: ultima nula; nome vazio ou enorme: nada é lido", async () => {
+    banco.itens = [compra("Pão", 8)];
+    expect(await buscarUltimaDoItem("Leite")).toEqual({ ultima: null });
+    banco.consultas = [];
+    expect(await buscarUltimaDoItem("  ")).toEqual({ ultima: null });
+    expect(await buscarUltimaDoItem("x".repeat(81))).toEqual({ ultima: null });
+    expect(banco.consultas).toEqual([]);
   });
 });

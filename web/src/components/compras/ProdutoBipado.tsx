@@ -24,6 +24,7 @@ import {
 import { fmtBRL } from "@/lib/format";
 import {
   sugerirItemDaLista,
+  textoDaUltimaDoItem,
   textoDoHistorico,
   textoDoTamanho,
   type CompraParecida,
@@ -31,8 +32,9 @@ import {
   type PrecoPago,
   type Produto,
   type Tamanho,
+  type UltimaDoItem,
 } from "@/lib/produtos";
-import { buscarComprasParecidas } from "@/app/(app)/compras/produto-actions";
+import { buscarComprasParecidas, buscarUltimaDoItem } from "@/app/(app)/compras/produto-actions";
 
 const comoEmbalagem = (preco: number, t: Tamanho): Embalagem => ({
   preco,
@@ -87,7 +89,28 @@ export function ProdutoBipado({
   const sugestao = produto ? sugerirItemDaLista(itensDaLista, ean, produto.nome) : null;
   const [nome, setNome] = useState(sugestao?.nome ?? "");
   const nomeDoProduto = produto?.nome ?? nome;
-  const doItem = itensDaLista.filter((i) => !i.comprado && i.nome !== nome).slice(0, 5);
+  // Mesmo item, qualquer marca: a última compra do item pelo nome (só leitura). O resultado vale para o nome pedido; se
+  // o nome muda, a linha some até a nova resposta chegar.
+  const [doItem, setDoItem] = useState<{ nome: string; ultima: UltimaDoItem | null } | null>(null);
+  const nomeDoItem = nome.trim();
+  useEffect(() => {
+    if (nomeDoItem.length < 2) return;
+    let atual = true;
+    const t = setTimeout(async () => {
+      try {
+        const r = await buscarUltimaDoItem(nomeDoItem);
+        if (atual && "ultima" in r) setDoItem({ nome: nomeDoItem, ultima: r.ultima });
+      } catch {
+        // Sem conexão: a linha do item fica de fora, o resto do bipe segue.
+      }
+    }, 350);
+    return () => {
+      atual = false;
+      clearTimeout(t);
+    };
+  }, [nomeDoItem]);
+  const ultimaDoItem = doItem?.nome === nomeDoItem ? doItem.ultima : null;
+  const itensParaEscolher = itensDaLista.filter((i) => !i.comprado && i.nome !== nome).slice(0, 5);
   const atual: Embalagem | null =
     precoNum !== null && tamNum !== null && pacoteNum !== null
       ? { preco: precoNum, tamanho: tamNum, unidade: un, pacote: pacoteNum }
@@ -95,6 +118,11 @@ export function ProdutoBipado({
   // Compara com a última compra que tem tamanho (o preço dela também é o da embalagem). Sem tamanho dos dois lados, nada.
   const anterior = historico.find((h) => h.embalagem);
   const vs = atual && anterior?.embalagem ? compararComUltima(atual, comoEmbalagem(anterior.preco, anterior.embalagem)) : null;
+  // Contra a última do ITEM (outra marca, outro tamanho): por base só quando os dois lados têm tamanho e a mesma dimensão.
+  const vsItem =
+    atual && ultimaDoItem && !ultimaDoItem.tipo && ultimaDoItem.embalagem
+      ? compararComUltima(atual, comoEmbalagem(ultimaDoItem.preco, ultimaDoItem.embalagem))
+      : null;
   // Por que o indicador não aparece (a pessoa não deve ficar sem saber).
   const semBase =
     atual && !vs && historico.length > 0
@@ -201,7 +229,7 @@ export function ProdutoBipado({
           {produto && <p className="form-hint">Produto lido: {produto.nome}</p>}
           {produto && (
             <div className="chips" role="group" aria-label="Escolher o item da lista">
-              {doItem.map((i) => (
+              {itensParaEscolher.map((i) => (
                 <button key={i.nome} type="button" className="chip" onClick={() => setNome(i.nome)}>
                   {i.nome}
                 </button>
@@ -266,7 +294,20 @@ export function ProdutoBipado({
             </p>
           )}
           <p className="form-hint">Preço da embalagem inteira (a granel: tamanho 1 kg e o preço do kg). Promoção entra como foi paga.</p>
-          <p className="form-hint">{textoHistorico ?? "Primeira vez: o preço de hoje começa o histórico deste produto."}</p>
+          <p className="form-hint">
+            {textoHistorico ? `Este produto: ${textoHistorico}` : "Primeira vez: o preço de hoje começa o histórico deste produto."}
+          </p>
+          {ultimaDoItem && (
+            <p className="form-hint">
+              {nomeDoItem}, qualquer marca: última {textoDaUltimaDoItem(ultimaDoItem)}
+              {atual &&
+                (vsItem
+                  ? vsItem.tipo === "igual"
+                    ? " · custo igual ao de agora"
+                    : ` · agora ${fmtPct(vsItem.pct)} ${vsItem.tipo === "menor" ? "mais barato" : "mais caro"}`
+                  : " · não dá para comparar (falta tamanho ou a unidade é outra)")}
+            </p>
+          )}
           {ultimo !== null && preco === "" && (
             <button type="button" className="chip" onClick={() => setPreco(ultimo.toFixed(2).replace(".", ","))}>
               Mesmo preço: {fmtBRL(ultimo)}

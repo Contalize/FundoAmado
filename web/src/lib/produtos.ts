@@ -3,8 +3,8 @@
 // sai do app"). Vai só o número do código, do servidor; a Política de Privacidade (§4) diz isso. Acha comida
 // conhecida e quase nenhuma ração (VISAO_PRODUTO §3.12): sem resposta, a pessoa dá o nome, como antes.
 
-import { normalizar } from "@/lib/compras";
-import { ehUnidade, type UnidadeEmbalagem } from "@/lib/embalagem";
+import { normalizar, tipoDePreco } from "@/lib/compras";
+import { BASE_DO_EIXO, custoNormalizado, ehUnidade, fmtCusto, type UnidadeEmbalagem } from "@/lib/embalagem";
 import { fmtBRL } from "@/lib/format";
 
 // Tamanho de CADA unidade (400 g, 1,5 l, 30 m) e quantas vêm no pacote (12 rolos), como foram digitados. Nunca multiplica
@@ -109,6 +109,50 @@ export interface PrecoPago {
   embalagem?: Tamanho | null; // tamanho daquela compra; compras anteriores à 0033 não têm
   // Só quando o preço pago foi por kg ou litro; sem o campo, é o de um pacote.
   tipo?: "kg" | "l";
+}
+
+// A última compra do ITEM ("Leite"), de qualquer marca: a mais nova com preço entre as compras de mesmo nome (sem
+// acento nem caixa). Compras antigas em que o nome virou o do produto ("Leite Italac 1 L") não entram: não se reescreve
+// dado gravado, e casar por prefixo juntaria leite condensado com leite.
+export interface UltimaDoItem {
+  preco: number;
+  data: string; // AAAA-MM-DD
+  embalagem: Tamanho | null;
+  tipo?: "kg" | "l";
+  ean: string | null;
+  marca: string | null; // preenchida por quem lê o catálogo do código
+}
+export interface CompraDoItem {
+  nome: string;
+  ean: string | null;
+  preco: number | string | null;
+  comprado_em: string | null;
+  quantidade?: string | null;
+  pack_size?: number | string | null;
+  pack_unit?: string | null;
+  pack_count?: number | null;
+}
+export function ultimaDoItem(compras: CompraDoItem[], nome: string): UltimaDoItem | null {
+  const chave = normalizar(nome);
+  if (!chave) return null;
+  const c = compras.find((i) => i.preco != null && i.comprado_em && normalizar(i.nome) === chave);
+  if (!c) return null;
+  const tipo = tipoDePreco(c.quantidade);
+  return {
+    preco: Number(c.preco),
+    data: c.comprado_em!.slice(0, 10),
+    embalagem: tamanhoDe(c.pack_size, c.pack_unit, c.pack_count),
+    ...(tipo !== "pacote" ? { tipo } : {}),
+    ean: c.ean,
+    marca: null,
+  };
+}
+
+// "Última vez: R$ 5,20 · R$ 0,52 / 100 ml (Italac) em 02/11". O custo por base só quando a compra tem tamanho.
+export function textoDaUltimaDoItem(u: UltimaDoItem): string {
+  const custo = !u.tipo && u.embalagem ? custoNormalizado({ preco: u.preco, ...u.embalagem }) : null;
+  const preco = u.tipo ? `${fmtBRL(u.preco)}/${u.tipo === "l" ? "l" : "kg"}` : fmtBRL(u.preco);
+  return `${preco}${custo ? ` · ${fmtCusto(custo.valor)} / ${BASE_DO_EIXO[custo.eixo]}` : ""}${u.marca ? ` (${u.marca})` : ""} em ${u.data.slice(8, 10)}/${u.data.slice(5, 7)}`;
 }
 
 export const normalizarEan = (bruto: string): string | null => {

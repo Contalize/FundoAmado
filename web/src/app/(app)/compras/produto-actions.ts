@@ -10,9 +10,12 @@ import {
   comprasParecidas,
   normalizarEan,
   tamanhoDe,
+  ultimaDoItem,
+  type CompraDoItem,
   type CompraParecida,
   type PrecoPago,
   type Produto,
+  type UltimaDoItem,
 } from "@/lib/produtos";
 
 export type BuscaProdutoResultado =
@@ -174,4 +177,35 @@ export async function buscarComprasParecidas(
     }
   }
   return { compras: comprasParecidas(nome, ean, candidatas) };
+}
+
+// "Mesmo item, qualquer marca": a última compra do item ("Leite") pelo nome, sem olhar o código. Só leitura; a marca vem
+// do catálogo do código daquela compra. Se a leitura falha, é erro (nunca "nunca comprou").
+export async function buscarUltimaDoItem(nome: string): Promise<{ ultima: UltimaDoItem | null } | { erro: string }> {
+  const ctx = await getHouseholdContext();
+  if (!ctx) return { erro: MSG_SEM_SESSAO };
+  if (typeof nome !== "string" || !nome.trim() || nome.length > 80) return { ultima: null };
+
+  const supabase = await createClient();
+  const listasFamilia = await listasDaFamilia(supabase, ctx.householdId);
+  const { data, error } = await supabase
+    .from("itens_compra")
+    .select("nome, ean, preco, comprado_em, quantidade, pack_size, pack_unit, pack_count")
+    .eq("household_id", ctx.householdId)
+    .in("lista_id", listasFamilia)
+    .not("preco", "is", null)
+    .not("comprado_em", "is", null)
+    .order("created_at", { ascending: false })
+    .limit(400)
+    .returns<CompraDoItem[]>();
+  if (error) return { erro: "Não foi possível ler o histórico do item." };
+  const ultima = ultimaDoItem(data ?? [], nome);
+  if (!ultima || !ultima.ean) return { ultima };
+  const { data: produto } = await supabase
+    .from("products_catalog")
+    .select("brand")
+    .eq("household_id", ctx.householdId)
+    .eq("barcode_ean", ultima.ean)
+    .maybeSingle<{ brand: string | null }>();
+  return { ultima: { ...ultima, marca: produto?.brand ?? null } };
 }

@@ -3,6 +3,7 @@
 import { useId, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { Ban, Barcode, Check, Hourglass, Minus, Plus, Scale, Trash2, X } from "lucide-react";
 import { editarItem } from "@/app/(app)/compras/actions";
+import { buscarUltimaDoItem } from "@/app/(app)/compras/produto-actions";
 import { chamarAction } from "@/lib/chamar-action";
 import {
   mudarTipoDePreco,
@@ -16,10 +17,10 @@ import {
   type QuantidadeEEmbalagem,
   type TipoDePreco,
 } from "@/lib/compras";
-import { EVENTO_COMPARAR, type DetalheComparar, type EmbalagemEscolhida } from "@/lib/embalagem";
+import { compararComUltima, EVENTO_COMPARAR, fmtPct, type DetalheComparar, type EmbalagemEscolhida } from "@/lib/embalagem";
 import { fmtBRL } from "@/lib/format";
 import { digitosParaValor, formatarCentavosBRL } from "@/lib/moeda";
-import { tamanhoDe, textoDoTamanho, type PrecoPago, type Produto, type Tamanho } from "@/lib/produtos";
+import { tamanhoDe, textoDaUltimaDoItem, textoDoTamanho, type PrecoPago, type Produto, type Tamanho, type UltimaDoItem } from "@/lib/produtos";
 import type { ItemCompra } from "@/lib/supabase/types";
 import { BarcodeScannerModal } from "./BarcodeScannerModal";
 
@@ -59,7 +60,7 @@ export function EditarItem({ item, onRemover, children }: Props) {
   const [secao, setSecao] = useState<ItemCompra["secao"]>(item.secao);
   const [embalagem, setEmbalagem] = useState<Tamanho | null>(original);
   const [ean, setEan] = useState<string | null>(item.ean ?? null);
-  const [lido, setLido] = useState<{ nome: string | null; ultimo: number | null } | null>(null);
+  const [lido, setLido] = useState<{ nome: string | null; ultimo: number | null; doItem?: UltimaDoItem | null } | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [lendo, setLendo] = useState(false);
   const tipo = tipoDePreco(qtd);
@@ -107,6 +108,12 @@ export function EditarItem({ item, onRemover, children }: Props) {
     setEan(codigo);
     setAviso(null);
     setLido({ nome: produto?.nome ?? null, ultimo: pago ?? null });
+    // Mesmo item, qualquer marca: a última compra do item pelo nome (só leitura). Sem resposta, a linha só não aparece.
+    buscarUltimaDoItem(item.nome)
+      .then((r) => {
+        if ("ultima" in r) setLido((l) => (l ? { ...l, doItem: r.ultima } : l));
+      })
+      .catch(() => {});
   }
 
   function usarDaComparacao({ preco: escolhido, embalagem: nova, doItem }: EmbalagemEscolhida) {
@@ -198,6 +205,24 @@ export function EditarItem({ item, onRemover, children }: Props) {
           {lido && (
             <p className="form-hint" style={{ margin: 0 }}>
               Lido: {lido.nome ?? "produto ainda sem nome"}. O nome, a quantidade e o preço do item continuam como estão.
+            </p>
+          )}
+          {lido?.doItem && (
+            <p className="form-hint" style={{ margin: 0 }}>
+              {item.nome}, qualquer marca: última {textoDaUltimaDoItem(lido.doItem)}
+              {embalagem && preco > 0 && tipo === "pacote" && !lido.doItem.tipo && lido.doItem.embalagem
+                ? (() => {
+                    const vs = compararComUltima(
+                      { preco, ...embalagem },
+                      { preco: lido.doItem.preco, ...lido.doItem.embalagem },
+                    );
+                    return vs
+                      ? vs.tipo === "igual"
+                        ? " · custo igual ao deste item"
+                        : ` · este item está ${fmtPct(vs.pct)} ${vs.tipo === "menor" ? "mais barato" : "mais caro"}`
+                      : " · não dá para comparar (unidade diferente)";
+                  })()
+                : ""}
             </p>
           )}
           {lido?.ultimo != null && (
