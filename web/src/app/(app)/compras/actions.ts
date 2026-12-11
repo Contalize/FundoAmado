@@ -26,7 +26,7 @@ import { categoriaServeTipo, validarLancamento } from "@/lib/lancamentos";
 import { resolverPagador } from "@/lib/pagador";
 import { hojeSP } from "@/lib/periodo";
 import { ehUnidade, lerNumero, lerPacote } from "@/lib/embalagem";
-import { normalizarEan } from "@/lib/produtos";
+import { normalizarEan, textoParaCatalogo } from "@/lib/produtos";
 import { extrairDadosNFCe } from "@/lib/cupom";
 import { vencimentoDaCompra } from "@/lib/cartoes";
 import { contaServeResp } from "@/lib/contas";
@@ -340,8 +340,9 @@ export async function biparNoCarrinho(listaId: string, formData: FormData): Prom
     if (!nome || nome.length > 80) return falha("Dê um nome ao produto (até 80 letras).");
     // `nome` é o do item na lista (o meu: "Leite"); `produto` e `marca` são os do código lido ("Leite Integral Shefa 1 L").
     // Só o catálogo guarda o produto: o nome do item nunca o sobrescreve. Sem `produto` (cliente antigo), vale o `nome`.
-    const produto = texto(formData, "produto").slice(0, 120) || nome;
-    const marca = texto(formData, "marca").slice(0, 80);
+    const doFormulario = texto(formData, "produto") !== "";
+    const produto = textoParaCatalogo(texto(formData, "produto"), 120) || nome;
+    const marca = textoParaCatalogo(texto(formData, "marca"), 80);
     if (preco === "invalido") return falha("Preço inválido.");
     // O preço é o da unidade; a quantidade (2 a 99) só entra no item quando passa de 1. Tamanho de embalagem não é quantidade.
     const qtd = quantidadeDoBipe(texto(formData, "qtd"));
@@ -356,14 +357,20 @@ export async function biparNoCarrinho(listaId: string, formData: FormData): Prom
 
     const { data: naLista, error: erroLeitura } = await supabase
       .from("itens_compra")
-      .select("id, nome, ean, quantidade")
+      .select("id, nome, ean, quantidade, comprado_em")
       .eq("household_id", ctx.householdId)
       .eq("lista_id", listaId)
       .is("arquivado_em", null)
-      .returns<{ id: string; nome: string; ean: string | null; quantidade?: string | null }[]>();
+      .returns<{ id: string; nome: string; ean: string | null; quantidade?: string | null; comprado_em?: string | null }[]>();
     if (erroLeitura) return falha(msgErro(erroLeitura, "Não foi possível pôr no carrinho."));
+    // O item que a pessoa escolheu (o nome) vale mais que o código. Só cliente antigo, sem `produto`, ainda acha pelo código.
     const existente =
-      (naLista ?? []).find((i) => i.ean === ean) ?? (naLista ?? []).find((i) => normalizar(i.nome) === normalizar(nome));
+      (naLista ?? []).find((i) => normalizar(i.nome) === normalizar(nome)) ??
+      (doFormulario ? undefined : (naLista ?? []).find((i) => i.ean === ean));
+    // Já no carrinho com outro produto: atualizar trocaria o preço e o código do que já foi pego (dinheiro some em silêncio).
+    if (existente?.comprado_em && existente.ean !== ean) {
+      return falha(`"${existente.nome}" já está no carrinho com outro produto. Ajuste a quantidade na ficha do item.`);
+    }
 
     const agora = new Date().toISOString();
     const comPreco = preco !== null ? { preco } : {};
@@ -421,7 +428,8 @@ export async function biparNoCarrinho(listaId: string, formData: FormData): Prom
         .from("products_catalog")
         .update({
           name: produto,
-          ...(marca ? { brand: marca } : {}),
+          // Produto lido do código: nome e marca vão juntos (sem marca, a antiga não fica ao lado do nome novo).
+          ...(doFormulario ? { brand: marca || null } : {}),
           ...(preco !== null ? { last_paid_price: preco } : {}),
           updated_at: agora,
         })

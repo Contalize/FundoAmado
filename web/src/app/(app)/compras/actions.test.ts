@@ -1012,7 +1012,7 @@ describe("biparNoCarrinho: quantidade", () => {
   });
 
   it("item que já está na lista com quantidade 1: a quantidade dele não é sobrescrita", async () => {
-    estado.leituras["id, nome, ean, quantidade"] = { data: [{ id: ITEM, nome: "Leite 1L", ean: null }], error: null };
+    estado.leituras["id, nome, ean, quantidade, comprado_em"] = { data: [{ id: ITEM, nome: "Leite 1L", ean: null }], error: null };
     await biparNoCarrinho(LISTA, bipe({ qtd: "1" }));
     const update = gravacoes()[0];
     expect(update.op).toBe("update");
@@ -1021,7 +1021,7 @@ describe("biparNoCarrinho: quantidade", () => {
   });
 
   it("item por kg bipado com preço de embalagem passa a contar 1 pacote (não multiplica pelo peso)", async () => {
-    estado.leituras["id, nome, ean, quantidade"] = { data: [{ id: ITEM, nome: "Leite 1L", ean: null, quantidade: "2 kg" }], error: null };
+    estado.leituras["id, nome, ean, quantidade, comprado_em"] = { data: [{ id: ITEM, nome: "Leite 1L", ean: null, quantidade: "2 kg" }], error: null };
     await biparNoCarrinho(LISTA, bipe({}));
     expect(gravacoes()[0].arg).toMatchObject({ preco: 5.9, quantidade: "1" });
   });
@@ -1045,11 +1045,46 @@ describe("biparNoCarrinho: o item é meu, o produto é do catálogo", () => {
   });
 
   it("'Leite' já na lista: o item é atualizado com o nome dele e nada duplica", async () => {
-    estado.leituras["id, nome, ean, quantidade"] = { data: [{ id: ITEM, nome: "Leite", ean: null }], error: null };
+    estado.leituras["id, nome, ean, quantidade, comprado_em"] = { data: [{ id: ITEM, nome: "Leite", ean: null }], error: null };
     await biparNoCarrinho(LISTA, bipe({}));
     expect(noItem().op).toBe("update");
     expect(noItem().arg).toMatchObject({ preco: 5.2, ean: EAN });
     expect(noItem().arg).not.toHaveProperty("nome");
+  });
+
+  it("o item escolhido vale mais que o código: código em 'Leite', nome 'Pão' → atualiza o Pão", async () => {
+    estado.leituras["id, nome, ean, quantidade, comprado_em"] = {
+      data: [{ id: ITEM, nome: "Leite", ean: EAN }, { id: "33333333-3333-4333-8333-333333333333", nome: "Pão", ean: null }],
+      error: null,
+    };
+    await biparNoCarrinho(LISTA, bipe({ nome: "Pão" }));
+    expect(noItem().op).toBe("update");
+    expect(noItem().filtros).toEqual(expect.arrayContaining([["id", ["33333333-3333-4333-8333-333333333333"]]]));
+  });
+
+  it("nome que não está na lista não é puxado para o item que tem o código: nasce item novo", async () => {
+    estado.leituras["id, nome, ean, quantidade, comprado_em"] = { data: [{ id: ITEM, nome: "Leite", ean: EAN }], error: null };
+    await biparNoCarrinho(LISTA, bipe({ nome: "Bebida láctea" }));
+    expect(noItem().op).toBe("insert");
+  });
+
+  it("item já no carrinho com outro produto: recusa em vez de trocar o preço e o código do que já foi pego", async () => {
+    estado.leituras["id, nome, ean, quantidade, comprado_em"] = {
+      data: [{ id: ITEM, nome: "Leite", ean: "7890000000017", comprado_em: "2026-12-11T10:00:00Z" }],
+      error: null,
+    };
+    const r = await biparNoCarrinho(LISTA, bipe({}));
+    expect(r.error).toMatch(/já está no carrinho com outro produto/);
+    expect(gravacoes()).toEqual([]);
+  });
+
+  it("mesmo código de novo, item já no carrinho: atualiza como antes", async () => {
+    estado.leituras["id, nome, ean, quantidade, comprado_em"] = {
+      data: [{ id: ITEM, nome: "Leite", ean: EAN, comprado_em: "2026-12-11T10:00:00Z" }],
+      error: null,
+    };
+    expect((await biparNoCarrinho(LISTA, bipe({}))).error).toBeNull();
+    expect(noItem().op).toBe("update");
   });
 
   it("item novo leva o nome da pessoa, não o do produto", async () => {
@@ -1076,6 +1111,19 @@ describe("biparNoCarrinho: o item é meu, o produto é do catálogo", () => {
     await biparNoCarrinho(LISTA, form({ ean: EAN, nome: "Leite 1L", preco: "5,90" }));
     expect(noCatalogo().arg).toMatchObject({ name: "Leite 1L" });
     expect(noCatalogo().arg).not.toHaveProperty("brand");
+  });
+
+  it("produto e marca do cliente: controle e direção de texto viram espaço; corte não parte emoji", async () => {
+    await biparNoCarrinho(LISTA, bipe({ produto: "Leite\u202EShefa\u0000 1 L", marca: "😀".repeat(100) }));
+    const arg = noCatalogo().arg as { name: string; brand: string };
+    expect(arg.name).toBe("Leite Shefa  1 L");
+    expect(Array.from(arg.brand)).toHaveLength(80);
+    expect(arg.brand.endsWith("😀")).toBe(true);
+  });
+
+  it("produto lido sem marca: a marca antiga do catálogo não fica ao lado do nome novo", async () => {
+    await biparNoCarrinho(LISTA, form({ ean: EAN, nome: "Leite", produto: "Leite Italac", preco: "5,00" }));
+    expect(noCatalogo().arg).toMatchObject({ name: "Leite Italac", brand: null });
   });
 
   it("nome de produto e marca grandes demais são cortados no limite da coluna", async () => {

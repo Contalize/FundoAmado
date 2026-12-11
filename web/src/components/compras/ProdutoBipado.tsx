@@ -221,7 +221,7 @@ export function ProdutoBipado({
             required
             maxLength={80}
             autoComplete="off"
-            autoFocus={!produto || nome === ""}
+            autoFocus={!produto}
             placeholder={produto ? "Qual item da lista é este?" : "Ex.: Leite integral 1L"}
           />
           {produto && <input type="hidden" name="produto" value={produto.nome} />}
@@ -233,9 +233,9 @@ export function ProdutoBipado({
                 : "Sugerido: o único item da lista que começa igual ao produto. Para trocar, apague o nome."}
             </p>
           )}
-          {!sugestaoAceita && (produto || itensParaEscolher.length > 0) && (
+          {(produto || itensParaEscolher.length > 0) && (
             <div className="chips" role="group" aria-label="Escolher o item da lista">
-              {itensParaEscolher.map((i) => (
+              {(sugestaoAceita ? [] : itensParaEscolher).map((i) => (
                 <button key={i.nome} type="button" className="chip" onClick={() => setNome(i.nome)}>
                   {i.nome}
                 </button>
@@ -249,7 +249,7 @@ export function ProdutoBipado({
           )}
           {!produto && <p className="form-hint">Código {ean} ainda não conhecido: na próxima vez o app já reconhece.</p>}
           {produto?.sugerido && (
-            <p className="form-hint">Nome sugerido pelo Open Food Facts. Confira e ajuste se precisar.</p>
+            <p className="form-hint">Produto reconhecido pelo Open Food Facts; o nome fica só para o app reconhecer o código.</p>
           )}
         </div>
         <div className="form-group">
@@ -303,7 +303,7 @@ export function ProdutoBipado({
           <p className="form-hint">
             {textoHistorico ? `Este produto: ${textoHistorico}` : "Primeira vez: o preço de hoje começa o histórico deste produto."}
           </p>
-          {ultimaDoItem && (
+          {ultimaDoItem && ultimaDoItem.ean !== ean && (
             <p className="form-hint">
               {nomeDoItem}, qualquer marca: última {textoDaUltimaDoItem(ultimaDoItem)}
               {atual &&

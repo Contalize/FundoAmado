@@ -177,6 +177,11 @@ const texto = (v: unknown): string | null => {
   return limpo || null;
 };
 
+// Texto que veio do cliente para o catálogo: sem caracteres de controle nem de direção, cortado em pontos de código (a
+// coluna confere char_length; cortar no meio de um emoji deixaria meia letra).
+export const textoParaCatalogo = (v: string, max: number): string =>
+  Array.from((texto(v) ?? "")).slice(0, max).join("");
+
 // Resposta de GET /api/v2/product/{ean}.json do Open Food Facts. Sem imagem de propósito: mostrá-la faria o
 // navegador da pessoa falar direto com o servidor deles.
 export function adaptarOpenFoodFacts(ean: string, json: unknown): Produto | null {
