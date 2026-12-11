@@ -1,138 +1,295 @@
 "use client";
 
-import { useId, useRef, useState, useTransition, type FormEvent } from "react";
-import { Ellipsis, Trash2, X } from "lucide-react";
+import { useId, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { Barcode, Minus, Plus, Scale, Trash2, X } from "lucide-react";
 import { editarItem } from "@/app/(app)/compras/actions";
 import { chamarAction } from "@/lib/chamar-action";
-import { SECOES } from "@/lib/compras";
+import {
+  mudarTipoDePreco,
+  passoQuantidade,
+  quantidadeEhTamanho,
+  SECOES,
+  tipoDePreco,
+  totalDaLinha,
+  multiplicadorQuantidade,
+  type QuantidadeEEmbalagem,
+  type TipoDePreco,
+} from "@/lib/compras";
+import { EVENTO_COMPARAR, type DetalheComparar, type EmbalagemEscolhida } from "@/lib/embalagem";
+import { fmtBRL } from "@/lib/format";
 import { digitosParaValor, formatarCentavosBRL } from "@/lib/moeda";
+import { tamanhoDe, textoDoTamanho, type PrecoPago, type Produto, type Tamanho } from "@/lib/produtos";
 import type { ItemCompra } from "@/lib/supabase/types";
+import { BarcodeScannerModal } from "./BarcodeScannerModal";
 
 interface Props {
   item: ItemCompra;
   onRemover: () => void;
+  children: ReactNode; // o nome e o resumo na linha: tocar neles abre a ficha
 }
 
-export function EditarItem({ item, onRemover }: Props) {
+const TIPOS: [TipoDePreco, string][] = [
+  ["pacote", "Do pacote"],
+  ["kg", "Por kg"],
+  ["l", "Por litro"],
+];
+
+const mesmaEmbalagem = (a: Tamanho | null, b: Tamanho | null) =>
+  a?.tamanho === b?.tamanho && a?.unidade === b?.unidade && a?.pacote === b?.pacote;
+
+// Ficha do item. Nada é gravado até o Salvar: bipar e comparar só preenchem os campos.
+export function EditarItem({ item, onRemover, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const titulo = useId();
   const [erro, setErro] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const [precoValor, setPrecoValor] = useState<number>(item.preco ?? 0);
-  const [precoDisplay, setPrecoDisplay] = useState<string>(
-    item.preco != null && item.preco > 0 ? formatarCentavosBRL(item.preco) : "",
-  );
+  const original = tamanhoDe(item.pack_size, item.pack_unit, item.pack_count);
+  const [nome, setNome] = useState(item.nome);
+  const [qtd, setQtd] = useState(item.quantidade ?? "");
+  const [preco, setPreco] = useState(item.preco ?? 0);
   const [secao, setSecao] = useState<ItemCompra["secao"]>(item.secao);
+  const [embalagem, setEmbalagem] = useState<Tamanho | null>(original);
+  const [ean, setEan] = useState<string | null>(item.ean ?? null);
+  const [lido, setLido] = useState<{ nome: string | null; ultimo: number | null } | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [lendo, setLendo] = useState(false);
+  const tipo = tipoDePreco(qtd);
 
-  function atualizarMoeda(bruto: string) {
-    const num = digitosParaValor(bruto);
-    setPrecoValor(num);
-    setPrecoDisplay(formatarCentavosBRL(num));
+  function abrir() {
+    setErro(null);
+    setAviso(null);
+    setLido(null);
+    setNome(item.nome);
+    setQtd(item.quantidade ?? "");
+    setPreco(item.preco ?? 0);
+    setSecao(item.secao);
+    setEmbalagem(original);
+    setEan(item.ean ?? null);
+    ref.current?.showModal();
+  }
+
+  function fechar() {
+    setLendo(false);
+    ref.current?.close();
+  }
+
+  const aplicar = (r: QuantidadeEEmbalagem) => {
+    setQtd(r.quantidade);
+    setEmbalagem(r.embalagem);
+  };
+
+  function aoLer({ ean: codigo, produto, historico }: { ean: string; produto: Produto | null; historico: PrecoPago[] }) {
+    setLendo(false);
+    if (ean && ean !== codigo && !window.confirm("Este item já tem outro código de barras. Trocar pelo que você leu agora?")) return;
+    const trocou = ean !== null && ean !== codigo;
+    const pago = historico.find((h) => (h.tipo ?? "pacote") === tipo)?.preco ?? (tipo === "pacote" ? produto?.ultimoPreco : null);
+    const conhecida = produto?.embalagem ?? historico.find((h) => h.embalagem)?.embalagem ?? null;
+    // Preço por kg não tem tamanho de pacote. No resto, o tamanho do código lido entra se não havia um (ou se o código mudou).
+    if (tipo === "pacote" && (trocou || !embalagem)) setEmbalagem(conhecida);
+    setEan(codigo);
+    setAviso(null);
+    setLido({ nome: produto?.nome ?? null, ultimo: pago ?? null });
+  }
+
+  function usarDaComparacao({ preco: escolhido, embalagem: nova, doItem }: EmbalagemEscolhida) {
+    setPreco(escolhido);
+    // Item por kg/litro e preço escolhido de 1 kg/1 litro: muda só o preço, o peso fica.
+    if (tipo !== "pacote" && nova?.tamanho === 1 && nova.unidade === tipo && nova.pacote === 1) return;
+    const avisos: string[] = [];
+    // O preço comparado é o de um pacote: peso na quantidade vira 1 pacote; contagem ("3 un") fica.
+    if (tipo !== "pacote" || quantidadeEhTamanho(qtd)) {
+      setQtd("1");
+      if (tipo !== "pacote") avisos.push("A quantidade passou a 1 pacote.");
+    }
+    // O código bipado é de uma embalagem: se a escolhida é outra, ele não pode levar este preço para o histórico dela.
+    if (ean && (!doItem || (embalagem && !mesmaEmbalagem(embalagem, nova)))) {
+      setEan(null);
+      avisos.push("O código de barras era de outra embalagem e sai ao salvar. Bipe a que você levou.");
+    }
+    setAviso(avisos.join(" ") || null);
+    setEmbalagem(nova);
+  }
+
+  function comparar() {
+    const base = tipo === "pacote" ? embalagem : { tamanho: 1, unidade: tipo, pacote: 1 };
+    window.dispatchEvent(
+      new CustomEvent<DetalheComparar>(EVENTO_COMPARAR, {
+        detail: {
+          zerar: true,
+          tamanho: base ? String(base.tamanho).replace(".", ",") : "",
+          unidade: base?.unidade ?? "g",
+          preco: preco > 0 ? preco.toFixed(2).replace(".", ",") : "",
+          pacote: base && base.pacote > 1 ? String(base.pacote) : "",
+          aoUsar: usarDaComparacao,
+        },
+      }),
+    );
   }
 
   function salvar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const dados = new FormData(e.currentTarget);
+    const dados = new FormData();
+    dados.set("nome", nome);
+    dados.set("quantidade", qtd);
+    dados.set("secao", secao);
+    dados.set("preco", preco > 0 ? preco.toFixed(2) : "");
+    // Código e tamanho só vão quando mudaram: o que a outra pessoa gravou não é desfeito por uma ficha aberta antes.
+    if (ean !== (item.ean ?? null)) dados.set("ean", ean ?? "");
+    if (!mesmaEmbalagem(embalagem, original)) {
+      dados.set("tam", embalagem ? String(embalagem.tamanho) : "");
+      dados.set("un", embalagem?.unidade ?? "");
+      dados.set("pct", embalagem ? String(embalagem.pacote) : "");
+    }
     startTransition(async () => {
       const { error } = await chamarAction(() => editarItem(item.id, dados));
       setErro(error);
-      if (!error) ref.current?.close();
+      if (!error) fechar();
     });
   }
 
+  const unidadeDoTipo = tipo === "kg" ? "kg" : "litro";
+
   return (
     <>
-      <button
-        type="button"
-        className="compra-remover"
-        aria-label={`Editar ou remover ${item.nome}`}
-        onClick={() => {
-          setErro(null);
-          setPrecoValor(item.preco ?? 0);
-          setPrecoDisplay(item.preco != null && item.preco > 0 ? formatarCentavosBRL(item.preco) : "");
-          setSecao(item.secao);
-          ref.current?.showModal();
-        }}
-      >
-        <Ellipsis size={20} aria-hidden />
+      <button type="button" className="compra-abrir" aria-haspopup="dialog" aria-label={`Abrir ficha de ${item.nome}`} onClick={abrir}>
+        {children}
       </button>
-      <dialog ref={ref} className="sheet" aria-labelledby={titulo}>
+      <dialog ref={ref} className="sheet" aria-labelledby={titulo} onClose={() => setLendo(false)}>
         <div className="sheet-head">
-          <h2 id={titulo}>Editar item</h2>
-          <button type="button" className="sheet-close" aria-label="Fechar" onClick={() => ref.current?.close()}>
+          <h2 id={titulo}>Ficha do item</h2>
+          <button type="button" className="sheet-close" aria-label="Fechar" onClick={fechar}>
             <X size={20} aria-hidden />
           </button>
         </div>
-        <form key={`${item.nome}|${item.quantidade}|${item.secao}|${item.preco}`} onSubmit={salvar}>
+        <div className="compra-ficha-acoes">
+          <button type="button" className="row-action-btn" onClick={() => setLendo(true)}>
+            <Barcode size={18} aria-hidden /> Bipar código
+          </button>
+          <button type="button" className="row-action-btn" onClick={comparar}>
+            <Scale size={18} aria-hidden /> Comparar
+          </button>
+        </div>
+        <div aria-live="polite">
+          {lido && (
+            <p className="form-hint" style={{ margin: 0 }}>
+              Lido: {lido.nome ?? "produto ainda sem nome"}. O nome, a quantidade e o preço do item continuam como estão.
+            </p>
+          )}
+          {lido?.ultimo != null && (
+            <button type="button" className="chip" onClick={() => setPreco(lido.ultimo!)}>
+              Último pago: {fmtBRL(lido.ultimo)}
+            </button>
+          )}
+          {aviso && (
+            <p className="form-hint" style={{ margin: 0 }}>
+              {aviso}
+            </p>
+          )}
+        </div>
+        <form onSubmit={salvar}>
           <div className="form-group">
             <label className="form-label" htmlFor={`${titulo}-nome`}>
               Item
             </label>
             <input
               id={`${titulo}-nome`}
-              name="nome"
               className="form-control"
-              defaultValue={item.nome}
+              value={nome}
+              onChange={(e) => setNome(e.target.value)}
               maxLength={80}
               autoComplete="off"
-              autoFocus
               required
             />
+          </div>
+          <div className="form-group">
+            <span className="form-label">O preço é</span>
+            <div className="chips" role="group" aria-label="O preço é">
+              {TIPOS.map(([valor, rotulo]) => (
+                <button
+                  key={valor}
+                  type="button"
+                  className="chip"
+                  aria-pressed={tipo === valor}
+                  onClick={() => aplicar(mudarTipoDePreco(qtd, embalagem, valor))}
+                >
+                  {rotulo}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="form-group">
             <label className="form-label" htmlFor={`${titulo}-qtd`}>
               Quantidade <span>(opcional)</span>
             </label>
-            <input
-              id={`${titulo}-qtd`}
-              name="quantidade"
-              className="form-control"
-              defaultValue={item.quantidade ?? ""}
-              placeholder="Ex.: 2 kg"
-              maxLength={30}
-              autoComplete="off"
-            />
+            <div className="compra-passo">
+              <button type="button" aria-label="Diminuir quantidade" onClick={() => aplicar(passoQuantidade(qtd, embalagem, -1))}>
+                <Minus size={18} aria-hidden />
+              </button>
+              <input
+                id={`${titulo}-qtd`}
+                className="form-control"
+                value={qtd}
+                onChange={(e) => setQtd(e.target.value)}
+                placeholder="1"
+                maxLength={30}
+                autoComplete="off"
+              />
+              <button type="button" aria-label="Aumentar quantidade" onClick={() => aplicar(passoQuantidade(qtd, embalagem, 1))}>
+                <Plus size={18} aria-hidden />
+              </button>
+            </div>
+            {tipo === "pacote" && embalagem && <p className="form-hint">Cada pacote: {textoDoTamanho(embalagem)}</p>}
           </div>
           <div className="form-group">
             <label className="form-label" htmlFor={`${titulo}-preco`}>
-              Preço em R$ <span>(opcional)</span>
+              {tipo === "pacote" ? "Preço de cada um, em R$" : `Preço do ${unidadeDoTipo}, em R$`} <span>(opcional)</span>
             </label>
             <input
               id={`${titulo}-preco`}
               type="text"
               inputMode="decimal"
               className="form-control"
-              value={precoDisplay}
-              onChange={(e) => atualizarMoeda(e.target.value)}
+              value={preco > 0 ? formatarCentavosBRL(preco) : ""}
+              onChange={(e) => setPreco(digitosParaValor(e.target.value))}
               placeholder="0,00"
             />
-            <input
-              type="hidden"
-              name="preco"
-              value={precoValor > 0 ? precoValor.toFixed(2) : ""}
-            />
+            {preco > 0 && (
+              <p className="form-hint">
+                {tipo === "pacote"
+                  ? `${String(multiplicadorQuantidade(qtd)).replace(".", ",")} × ${fmtBRL(preco)}`
+                  : `${qtd.trim()} × ${fmtBRL(preco)} o ${unidadeDoTipo}`}{" "}
+                = <strong>{fmtBRL(totalDaLinha(preco, qtd))}</strong>
+              </p>
+            )}
           </div>
           <div className="form-group">
             <span className="form-label">Seção do mercado</span>
             <div className="chips" role="group" aria-label="Seção do mercado">
               {SECOES.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  className="chip"
-                  aria-pressed={secao === s}
-                  onClick={() => setSecao(s)}
-                >
+                <button key={s} type="button" className="chip" aria-pressed={secao === s} onClick={() => setSecao(s)}>
                   {s}
                 </button>
               ))}
             </div>
-            <input type="hidden" name="secao" value={secao} />
           </div>
           {erro && (
             <p className="login-error" role="alert">
               {erro}
             </p>
+          )}
+          {erro && ean !== null && ean !== (item.ean ?? null) && (
+            <button
+              type="button"
+              className="chip"
+              onClick={() => {
+                setEan(item.ean ?? null);
+                setEmbalagem(original);
+                setLido(null);
+                setErro(null);
+              }}
+            >
+              Descartar o código lido
+            </button>
           )}
           <button type="submit" className="btn-submit" disabled={pending}>
             Salvar
@@ -142,13 +299,14 @@ export function EditarItem({ item, onRemover }: Props) {
           type="button"
           className="row-action-btn excluir compra-remover-item"
           onClick={() => {
-            ref.current?.close();
+            fechar();
             onRemover();
           }}
         >
           <Trash2 size={16} aria-hidden /> Remover da lista
         </button>
       </dialog>
+      <BarcodeScannerModal aberto={lendo} onFechar={() => setLendo(false)} onProduto={aoLer} />
     </>
   );
 }

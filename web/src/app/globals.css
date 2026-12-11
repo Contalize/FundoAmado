@@ -1205,6 +1205,7 @@ body {
 }
 .compra-comparar-resultado {
   min-height: 64px;
+  flex-shrink: 0; /* na gaveta flex, encolheria e o botão de baixo cobriria o texto */
 }
 .cat-group-label {
   font-size: 12px;
@@ -2695,18 +2696,66 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
 .compra-item:last-child {
   border-bottom: none;
 }
+/* A caixa marca; o nome abre a ficha. Dois alvos separados, os dois com 44 px ou mais. */
 .compra-check {
+  flex: none;
+  width: 44px;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+.compra-abrir {
   flex: 1;
   min-width: 0;
   min-height: 52px;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 0;
+  padding: 6px 4px;
   border: none;
   background: none;
   font-family: inherit;
   text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+}
+.compra-comparar-abrir {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+.compra-ficha-acoes {
+  display: flex;
+  gap: 8px;
+}
+.compra-ficha-acoes > button {
+  flex: 1;
+  min-height: 44px;
+  justify-content: center;
+}
+.compra-passo {
+  display: flex;
+  gap: 8px;
+}
+.compra-passo input {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+.compra-passo button {
+  flex: none;
+  width: 48px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--field-bd);
+  border-radius: 8px;
+  background: var(--card-bg);
   color: var(--ink);
   cursor: pointer;
 }
@@ -2738,23 +2787,6 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
 .compra-item.feito .compra-nome {
   color: var(--ink-3);
   text-decoration: line-through;
-}
-.compra-remover {
-  flex: none;
-  width: 44px;
-  min-height: 52px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: none;
-  background: none;
-  color: var(--ink-3);
-  cursor: pointer;
-}
-@media (hover: hover) {
-.compra-remover:hover {
-  color: var(--red);
-}
 }
 .compra-total {
   margin-left: auto;

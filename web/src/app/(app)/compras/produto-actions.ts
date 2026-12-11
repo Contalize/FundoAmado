@@ -1,6 +1,7 @@
 "use server";
 
 import { MSG_SEM_SESSAO } from "@/lib/actions";
+import { tipoDePreco } from "@/lib/compras";
 import { listasDaFamilia } from "@/lib/consulta";
 import { getHouseholdContext } from "@/lib/household";
 import { createClient } from "@/lib/supabase/server";
@@ -68,7 +69,7 @@ export async function buscarProduto(codigo: string): Promise<BuscaProdutoResulta
         }>(),
       supabase
         .from("itens_compra")
-        .select(`nome, preco, comprado_em${pack}`)
+        .select(`nome, preco, comprado_em, quantidade${pack}`)
         .eq("household_id", ctx.householdId)
         .in("lista_id", listasFamilia)
         .eq("ean", ean)
@@ -79,6 +80,7 @@ export async function buscarProduto(codigo: string): Promise<BuscaProdutoResulta
             nome: string;
             preco: number | null;
             comprado_em: string | null;
+            quantidade?: string | null;
             pack_size?: number | string | null;
             pack_unit?: string | null;
             pack_count?: number | null;
@@ -94,11 +96,15 @@ export async function buscarProduto(codigo: string): Promise<BuscaProdutoResulta
   const historico: PrecoPago[] = linhas
     .filter((i) => i.preco != null && i.comprado_em)
     .slice(0, 5)
-    .map((i) => ({
-      preco: Number(i.preco),
-      data: i.comprado_em!.slice(0, 10),
-      embalagem: tamanhoDe(i.pack_size, i.pack_unit, i.pack_count),
-    }));
+    .map((i) => {
+      const tipo = tipoDePreco(i.quantidade);
+      return {
+        preco: Number(i.preco),
+        data: i.comprado_em!.slice(0, 10),
+        embalagem: tamanhoDe(i.pack_size, i.pack_unit, i.pack_count),
+        ...(tipo !== "pacote" ? { tipo } : {}),
+      };
+    });
   const c = catalogo.data;
   const nome = c?.name ?? linhas[0]?.nome;
   if (!nome) {
@@ -118,7 +124,7 @@ export async function buscarProduto(codigo: string): Promise<BuscaProdutoResulta
       imagemUrl: c?.image_url ?? null,
       unidade: c?.unit ?? null,
       embalagem: tamanhoDe(c?.pack_size, c?.pack_unit, c?.pack_count),
-      ultimoPreco: historico[0]?.preco ?? (c?.last_paid_price != null ? Number(c.last_paid_price) : null),
+      ultimoPreco: historico.find((h) => !h.tipo)?.preco ?? (c?.last_paid_price != null ? Number(c.last_paid_price) : null),
     },
   };
 }

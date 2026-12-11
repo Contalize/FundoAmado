@@ -307,7 +307,7 @@ describe("adicionarItem — vários de uma vez", () => {
   });
 
   it("último preço conhecido de cada item", async () => {
-    estado.leituras["nome, preco"] = { data: [{ nome: "Café", preco: 18.9 }], error: null };
+    estado.leituras["nome, preco, quantidade"] = { data: [{ nome: "Café", preco: 18.9 }], error: null };
     await adicionarItem(LISTA, form({ nome: "café, sal" }));
     const [cafe, sal] = gravacoes()[0].arg as Record<string, unknown>[];
     expect(cafe).toMatchObject({ preco: 18.9 });
@@ -330,13 +330,13 @@ describe("adicionarItem — preço", () => {
   });
 
   it("sem preço informado, usa o último preço conhecido do item (outra grafia vale)", async () => {
-    estado.leituras["nome, preco"] = { data: [{ nome: "CAFE", preco: 18.9 }, { nome: "Leite", preco: 5 }], error: null };
+    estado.leituras["nome, preco, quantidade"] = { data: [{ nome: "CAFE", preco: 18.9 }, { nome: "Leite", preco: 5 }], error: null };
     await adicionarItem(LISTA, form({ nome: "Café" }));
     expect(gravacoes()[0].arg).toMatchObject([{ preco: 18.9 }]);
   });
 
   it("o preço informado vale mais que o histórico", async () => {
-    estado.leituras["nome, preco"] = { data: [{ nome: "Café", preco: 18.9 }], error: null };
+    estado.leituras["nome, preco, quantidade"] = { data: [{ nome: "Café", preco: 18.9 }], error: null };
     await adicionarItem(LISTA, form({ nome: "Café", preco: "20" }));
     expect(gravacoes()[0].arg).toMatchObject([{ preco: 20 }]);
   });
@@ -347,7 +347,7 @@ describe("adicionarItem — preço", () => {
   });
 
   it("falha ao ler o histórico (ex.: antes da 0013) não impede de adicionar", async () => {
-    estado.leituras["nome, preco"] = { data: null, error: { code: "42703", message: "column preco does not exist" } };
+    estado.leituras["nome, preco, quantidade"] = { data: null, error: { code: "42703", message: "column preco does not exist" } };
     const r = await adicionarItem(LISTA, form({ nome: "Café" }));
     expect(r.error).toBeNull();
     expect(inserido()).not.toHaveProperty("preco");
@@ -377,6 +377,44 @@ describe("editarItem", () => {
     // o teste de repetição olha a lista do próprio item e ignora ele mesmo
     const leituraDosOutros = estado.chamadas.find((x) => x.colunas === "nome");
     expect(leituraDosOutros?.filtros).toEqual(expect.arrayContaining([["lista_id", [LISTA]], ["id", [ITEM]]]));
+  });
+
+  it("bipe pela ficha: grava código e tamanho só no item aberto, sem inserir nada", async () => {
+    preparar();
+    estado.leituras["nome, ean"] = { data: [{ nome: "Outro item", ean: "7890000000000" }], error: null };
+    const r = await editarItem(ITEM, form({ nome: "Requeijão", secao: "Outros", ean: "7891000100103", tam: "400", un: "g", pct: "1" }));
+    expect(r.error).toBeNull();
+    const feitas = gravacoes();
+    expect(feitas).toHaveLength(1);
+    expect(feitas[0]).toMatchObject({
+      tabela: "itens_compra",
+      op: "update",
+      arg: { ean: "7891000100103", pack_size: 400, pack_unit: "g", pack_count: null },
+    });
+    expect(feitas[0].filtros).toEqual(expect.arrayContaining([["id", [ITEM]], ["household_id", ["h1"]]]));
+  });
+
+  it("quantidade em kg grava sem tamanho de pacote", async () => {
+    preparar();
+    await editarItem(ITEM, form({ nome: "Arroz", quantidade: "2 kg", secao: "Mercearia", preco: "6", tam: "5", un: "kg" }));
+    expect(gravacoes()[0].arg).toMatchObject({ quantidade: "2 kg", pack_size: null, pack_unit: null, pack_count: null });
+  });
+
+  it("recusa código que já está em outro item da mesma lista", async () => {
+    preparar();
+    estado.leituras["nome, ean"] = { data: [{ nome: "Requeijão", ean: "7891000100103" }], error: null };
+    const r = await editarItem(ITEM, form({ nome: "A", secao: "Outros", ean: "7891000100103" }));
+    expect(r.error).toBe('Este código de barras já está em "Requeijão" nesta lista.');
+    expect(gravacoes()).toHaveLength(0);
+  });
+
+  it("recusa código e tamanho inválidos antes do banco; vazio apaga", async () => {
+    expect((await editarItem(ITEM, form({ nome: "A", secao: "Outros", ean: "12" }))).error).toBe("Código de barras inválido.");
+    expect((await editarItem(ITEM, form({ nome: "A", secao: "Outros", tam: "5", un: "folhas" }))).error).toMatch(/Tamanho/);
+    expect(estado.chamadas).toHaveLength(0);
+    preparar();
+    await editarItem(ITEM, form({ nome: "A", secao: "Outros", ean: "", tam: "", un: "" }));
+    expect(gravacoes()[0].arg).toMatchObject({ ean: null, pack_size: null, pack_unit: null, pack_count: null });
   });
 
   it("não deixa o nome repetir outro item da lista (acento e caixa não contam)", async () => {
@@ -876,12 +914,18 @@ describe("biparNoCarrinho: quantidade", () => {
   });
 
   it("item que já está na lista com quantidade 1: a quantidade dele não é sobrescrita", async () => {
-    estado.leituras["id, nome, ean"] = { data: [{ id: ITEM, nome: "Leite 1L", ean: null }], error: null };
+    estado.leituras["id, nome, ean, quantidade"] = { data: [{ id: ITEM, nome: "Leite 1L", ean: null }], error: null };
     await biparNoCarrinho(LISTA, bipe({ qtd: "1" }));
     const update = gravacoes()[0];
     expect(update.op).toBe("update");
     expect(update.arg).toMatchObject({ preco: 5.9 });
     expect(update.arg).not.toHaveProperty("quantidade");
+  });
+
+  it("item por kg bipado com preço de embalagem passa a contar 1 pacote (não multiplica pelo peso)", async () => {
+    estado.leituras["id, nome, ean, quantidade"] = { data: [{ id: ITEM, nome: "Leite 1L", ean: null, quantidade: "2 kg" }], error: null };
+    await biparNoCarrinho(LISTA, bipe({}));
+    expect(gravacoes()[0].arg).toMatchObject({ preco: 5.9, quantidade: "1" });
   });
 
   it("tamanho de embalagem não vira quantidade: '400 g' é recusado e nada é gravado", async () => {

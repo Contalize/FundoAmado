@@ -9,6 +9,10 @@ import {
   itensAcabando,
   itensFrequentes,
   multiplicadorQuantidade,
+  mudarTipoDePreco,
+  passoQuantidade,
+  tipoDePreco,
+  totalDaLinha,
   normalizar,
   precoValido,
   SECOES,
@@ -361,5 +365,60 @@ describe("itensFrequentes", () => {
 
   it("histórico vazio → nada", () => {
     expect(itensFrequentes([], [])).toEqual([]);
+  });
+});
+
+describe("preço do pacote × por kg (ficha do item)", () => {
+  const cinco = { tamanho: 5, unidade: "kg" as const, pacote: 1 };
+
+  it("o tipo vem da própria quantidade: kg ou litro; o resto é preço do pacote", () => {
+    expect(["5 kg", "1,2kg", "2 L", "2 l"].map(tipoDePreco)).toEqual(["kg", "kg", "l", "l"]);
+    expect(["", "2", "3 un", "500 g", "350 ml", "2 pct", "meia dúzia"].map(tipoDePreco)).toEqual(Array(7).fill("pacote"));
+  });
+
+  it("pacote de 5 kg a R$ 25 soma R$ 25, e não R$ 125", () => {
+    const r = mudarTipoDePreco("5 kg", null, "pacote");
+    expect(r).toEqual({ quantidade: "1", embalagem: cinco });
+    expect(totalDaLinha(25, r.quantidade)).toBe(25);
+  });
+
+  it("volta para o preço por kg com o peso total, sem tamanho de embalagem", () => {
+    expect(mudarTipoDePreco("2", cinco, "kg")).toEqual({ quantidade: "10 kg", embalagem: null });
+    expect(mudarTipoDePreco("500 g", null, "kg")).toEqual({ quantidade: "0,5 kg", embalagem: null });
+    expect(mudarTipoDePreco("3", null, "kg")).toEqual({ quantidade: "3 kg", embalagem: null });
+    expect(mudarTipoDePreco("", null, "l")).toEqual({ quantidade: "1 l", embalagem: null });
+  });
+
+  it("− e +: um pacote por vez, 0,1 no peso, nunca abaixo de um passo", () => {
+    expect(passoQuantidade("", null, 1).quantidade).toBe("2");
+    expect(passoQuantidade("", null, -1).quantidade).toBe("");
+    expect(passoQuantidade("3 un", null, -1).quantidade).toBe("2 un");
+    expect(passoQuantidade("1,2 kg", null, 1).quantidade).toBe("1,3 kg");
+    expect(passoQuantidade("0,1 kg", null, -1).quantidade).toBe("0,1 kg");
+    expect(passoQuantidade("500 g", null, 1)).toEqual({ quantidade: "2", embalagem: { tamanho: 500, unidade: "g", pacote: 1 } });
+    expect(passoQuantidade("meia dúzia", null, 1).quantidade).toBe("meia dúzia");
+  });
+
+  it("soma linha por linha em centavos: o total é a soma do que cada linha mostra", () => {
+    expect(totalDaLinha(69.9, "0,345 kg")).toBe(24.12);
+    const duas = [
+      { preco: 0.99, quantidade: "1,5 kg" },
+      { preco: 0.99, quantidade: "1,5 kg" },
+    ];
+    expect(totalDaLinha(0.99, "1,5 kg")).toBe(1.49);
+    expect(subtotalItens(duas)).toBe(2.98);
+  });
+});
+
+describe("último preço respeita o tipo (pacote × kg)", () => {
+  const historico = [
+    { nome: "Arroz", preco: 25, quantidade: "1" },
+    { nome: "Arroz", preco: 6, quantidade: "2 kg" },
+  ];
+
+  it("preço de pacote não vira preço do kg, nem o contrário", () => {
+    expect(ultimoPreco(historico, "arroz", "pacote")).toBe(25);
+    expect(ultimoPreco(historico, "arroz", "kg")).toBe(6);
+    expect(ultimoPreco(historico, "arroz", "l")).toBeNull();
   });
 });

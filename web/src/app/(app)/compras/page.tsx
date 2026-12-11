@@ -13,6 +13,7 @@ import {
   normalizar,
   situacaoDoMercado,
   subtotalItens,
+  tipoDePreco,
   totalSeTodosComPreco,
   ultimaCompra,
   ultimoPreco,
@@ -226,12 +227,12 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
       .returns<ItemCompra[]>(),
     supabase
       .from("itens_compra")
-      .select("nome, secao, comprado_em, preco")
+      .select("nome, secao, comprado_em, preco, quantidade")
       .eq("household_id", ctx.householdId)
       .in("lista_id", listasFamilia)
       .order("created_at", { ascending: false })
       .limit(400)
-      .returns<(ItemDeHistorico & { comprado_em: string | null; preco: number | null })[]>(),
+      .returns<(ItemDeHistorico & { comprado_em: string | null; preco: number | null; quantidade: string | null })[]>(),
     // Só para "Repetir a última compra" (a lista tem que estar vazia para o botão aparecer).
     supabase
       .from("itens_compra")
@@ -327,6 +328,8 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
         recolherSugestoes={comprando}
       />
 
+      <BotaoComparar />
+
       {itens.length > 0 && (
         <div className="card" style={{ padding: "12px 14px", marginBottom: 12 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
@@ -391,6 +394,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
                   precoReferencia={ultimoPreco(
                     historico.filter((h) => h.comprado_em !== i.comprado_em),
                     i.nome,
+                    tipoDePreco(i.quantidade),
                   )}
                 />
               ))}
@@ -418,6 +422,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
                   precoReferencia={ultimoPreco(
                     historico.filter((h) => h.comprado_em !== i.comprado_em),
                     i.nome,
+                    tipoDePreco(i.quantidade),
                   )}
                 />
               ))}
@@ -454,7 +459,6 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
       <details className="card">
         <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Opções desta lista</summary>
         <div className="row-actions">
-          <BotaoComparar />
           {(atual.compartilhada_com === null || atual.created_by === ctx.userId) && (
           <ActionButton
             className="row-action-btn excluir"

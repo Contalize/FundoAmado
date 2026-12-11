@@ -9,6 +9,8 @@ import {
   ehUnidade,
   lerNumero,
   type Embalagem,
+  embalagemParaGuardar,
+  fmtCusto,
   type UnidadeEmbalagem,
 } from "./embalagem";
 
@@ -186,5 +188,32 @@ describe("multipacote e metro (os casos do dono)", () => {
   it("dízima não derruba a comparação (R$ 7,99 dividido em 3 unidades)", () => {
     const r = compararEmbalagens(e(7.99, 1, "un", 3), e(2.66, 1, "un"));
     expect(r?.tipo).toBe("empate"); // 2,6633 contra 2,66: 0,12%
+  });
+});
+
+describe("comparar: cm, folhas, preço por metro e entradas absurdas", () => {
+  it("cm conta como comprimento", () => {
+    const r = compararEmbalagens({ preco: 10, tamanho: 3000, unidade: "cm" }, { preco: 10, tamanho: 30, unidade: "m" });
+    expect(r?.tipo).toBe("empate");
+  });
+
+  it("folhas e unidades nunca se comparam", () => {
+    const r = compararEmbalagens({ preco: 10, tamanho: 100, unidade: "folhas" }, { preco: 10, tamanho: 100, unidade: "un" });
+    expect(r?.tipo).toBe("incomparavel");
+  });
+
+  it("custo abaixo de R$ 0,10 aparece com quatro casas", () => {
+    expect(fmtCusto(20 / 360)).toContain("0,0556");
+    expect(fmtCusto(14.4 / 240)).toContain("0,0600");
+    expect(fmtCusto(1.5)).toContain("1,50");
+  });
+
+  it("número absurdo não vira conta", () => {
+    expect(compararEmbalagens({ preco: 1e308, tamanho: 1e308, unidade: "kg" }, { preco: 1, tamanho: 1, unidade: "kg" })).toBeNull();
+  });
+
+  it("para gravar: cm vira metro, folhas fica sem tamanho", () => {
+    expect(embalagemParaGuardar({ preco: 5, tamanho: 50, unidade: "cm" })).toEqual({ tamanho: 0.5, unidade: "m", pacote: 1 });
+    expect(embalagemParaGuardar({ preco: 5, tamanho: 100, unidade: "folhas" })).toBeNull();
   });
 });

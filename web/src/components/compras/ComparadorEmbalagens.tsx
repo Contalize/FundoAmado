@@ -5,23 +5,27 @@ import { Scale, X } from "lucide-react";
 import {
   BASE_DO_EIXO,
   compararEmbalagens,
+  embalagemParaGuardar,
   EVENTO_COMPARAR,
+  fmtCusto,
   fmtPct,
   lerNumero,
   lerPacote,
-  UNIDADES,
+  NOME_DO_EIXO,
+  UNIDADES_COMPARAR,
   type CustoNormalizado,
   type DetalheComparar,
   type Embalagem,
-  type UnidadeEmbalagem,
+  type UnidadeComparar,
 } from "@/lib/embalagem";
 import { fmtBRL } from "@/lib/format";
 
 interface Campos {
   tamanho: string;
-  unidade: UnidadeEmbalagem;
+  unidade: UnidadeComparar;
   preco: string;
   pacote: string; // unidades no pacote; vazio = 1
+  doItem?: boolean; // a embalagem que veio da ficha
 }
 
 const VAZIO: Campos = { tamanho: "", unidade: "g", preco: "", pacote: "" };
@@ -39,13 +43,16 @@ const rotulo = (c: Campos) => {
   const n = lerPacote(c.pacote) ?? 1;
   return `${n > 1 ? `${n} × ` : ""}${c.tamanho.trim()} ${c.unidade}`;
 };
-const custo = (c: CustoNormalizado) => `${fmtBRL(c.valor)} / ${BASE_DO_EIXO[c.eixo]}`;
+const custo = (c: CustoNormalizado) => `${fmtCusto(c.valor)} / ${BASE_DO_EIXO[c.eixo]}`;
 
-// O botão fica dentro de "Opções desta lista"; a gaveta fica fora dele, porque um <dialog> dentro de um <details>
-// fechado não aparece (e a folha do bipe também a abre).
+// O botão fica à vista, abaixo de "Adicionar"; a gaveta fica fora, porque a folha do bipe e a ficha do item também a abrem.
 export function BotaoComparar() {
   return (
-    <button type="button" className="row-action-btn" onClick={() => window.dispatchEvent(new CustomEvent(EVENTO_COMPARAR))}>
+    <button
+      type="button"
+      className="row-action-btn compra-comparar-abrir"
+      onClick={() => window.dispatchEvent(new CustomEvent(EVENTO_COMPARAR))}
+    >
       <Scale size={16} aria-hidden /> Comparar embalagens
     </button>
   );
@@ -62,9 +69,11 @@ export function ComparadorEmbalagens() {
   // A unidade da B acompanha a da A até a pessoa mexer na B (g com kg, por exemplo).
   const [bManual, setBManual] = useState(false);
   const r = compararEmbalagens(embalagem(a), embalagem(b));
+  // Só quando a ficha de um item abriu a gaveta: devolve o preço escolhido para ela.
+  const [usarNaFicha, setUsarNaFicha] = useState<DetalheComparar["aoUsar"] | null>(null);
 
-  // Abre pelo botão das opções da lista (sem detalhe) ou pela folha do bipe: aí a embalagem do produto bipado entra como A e o foco vai para o tamanho da B. Só preenche a A
-  // se a gaveta estiver vazia: o que a pessoa já digitou não é sobrescrito.
+  // Abre pelo botão da tela (sem detalhe), pela folha do bipe (a embalagem bipada entra como A, só se a gaveta estiver
+  // vazia: o que a pessoa já digitou não é sobrescrito) ou pela ficha do item (zera tudo e usa só o item atual).
   const estaVazia = useRef(true);
   const bManualRef = useRef(false);
   useEffect(() => {
@@ -74,12 +83,18 @@ export function ComparadorEmbalagens() {
   useEffect(() => {
     const aoPedir = (ev: Event) => {
       const d = (ev as CustomEvent<DetalheComparar>).detail;
-      if (d && estaVazia.current) {
-        setA({ tamanho: d.tamanho, unidade: d.unidade, preco: d.preco, pacote: d.pacote });
+      const nova = d && (d.zerar || estaVazia.current);
+      if (d?.zerar) {
+        setB({ ...VAZIO, unidade: d.unidade });
+        setBManual(false);
+      } else if (nova) {
         setB((atual) => (bManualRef.current ? atual : { ...atual, unidade: d.unidade }));
       }
+      if (nova) setA({ tamanho: d.tamanho, unidade: d.unidade, preco: d.preco, pacote: d.pacote, doItem: d.zerar });
+      setUsarNaFicha(() => d?.aoUsar ?? null);
       ref.current?.showModal();
-      setTimeout(() => (estaVazia.current ? primeiro : tamanhoB).current?.focus(), 0);
+      const faltaA = nova ? !d.tamanho : estaVazia.current;
+      setTimeout(() => (faltaA ? primeiro : tamanhoB).current?.focus(), 0);
     };
     window.addEventListener(EVENTO_COMPARAR, aoPedir);
     return () => window.removeEventListener(EVENTO_COMPARAR, aoPedir);
@@ -90,6 +105,28 @@ export function ComparadorEmbalagens() {
     setB(VAZIO);
     setBManual(false);
     primeiro.current?.focus();
+  }
+
+  // O que veio de um item não fica para o próximo.
+  function aoFechar() {
+    if (!usarNaFicha) return;
+    setA(VAZIO);
+    setB(VAZIO);
+    setBManual(false);
+    setUsarNaFicha(null);
+  }
+
+  function compararVencedora(vencedora: Campos) {
+    setA(vencedora);
+    setB({ ...VAZIO, unidade: vencedora.unidade });
+    setBManual(false);
+    tamanhoB.current?.focus();
+  }
+
+  function usar(c: Campos, botao: HTMLElement) {
+    const e = embalagem(c);
+    usarNaFicha?.({ preco: Math.round(e.preco * 100) / 100, embalagem: embalagemParaGuardar(e), doItem: !!c.doItem });
+    botao.closest("dialog")?.close();
   }
 
   function mudarA(c: Campos) {
@@ -119,11 +156,11 @@ export function ComparadorEmbalagens() {
             value={c.unidade}
             onChange={(e) => {
               if (nome === "B") setBManual(true);
-              set({ ...c, unidade: e.target.value as UnidadeEmbalagem });
+              set({ ...c, unidade: e.target.value as UnidadeComparar });
             }}
             style={{ width: 84 }}
           >
-            {UNIDADES.map((u) => (
+            {UNIDADES_COMPARAR.map((u) => (
               <option key={u} value={u}>
                 {u}
               </option>
@@ -160,6 +197,7 @@ export function ComparadorEmbalagens() {
       ref={ref}
       className="sheet"
       aria-labelledby="comparador-titulo"
+      onClose={aoFechar}
       onClick={(ev) => {
         if (ev.target === ev.currentTarget) ref.current?.close();
       }}
@@ -175,7 +213,9 @@ export function ComparadorEmbalagens() {
       <div aria-live="polite" className="compra-comparar-resultado">
         {!r && <p className="form-hint">Preencha tamanho e preço das duas para comparar.</p>}
         {r?.tipo === "incomparavel" && (
-          <p className="form-hint">Não dá para comparar: uma é peso, outra é volume ou unidade.</p>
+          <p className="form-hint">
+            Não dá para comparar {NOME_DO_EIXO[r.a.eixo]} com {NOME_DO_EIXO[r.b.eixo]}. Use o mesmo tipo de medida nas duas.
+          </p>
         )}
         {r && r.tipo !== "incomparavel" && (
           <>
@@ -204,6 +244,26 @@ export function ComparadorEmbalagens() {
           </>
         )}
       </div>
+      {r && r.tipo !== "incomparavel" && (
+        <>
+          {/* Com vencedora clara, só ela; em empate ou diferença pequena, a pessoa escolhe. */}
+          {usarNaFicha &&
+            (r.tipo === "vence" && !r.pequena ? [r.vencedor] : (["a", "b"] as const)).map((lado) => (
+              <button key={lado} type="button" className="btn-submit" style={{ marginTop: 0 }} onClick={(ev) => usar(lado === "a" ? a : b, ev.currentTarget)}>
+                Usar este preço: {lado.toUpperCase()} ({fmtBRL(embalagem(lado === "a" ? a : b).preco)})
+              </button>
+            ))}
+          {r.tipo === "vence" && (
+            <button
+              type="button"
+              className="row-action-btn compra-comparar-abrir"
+              onClick={() => compararVencedora(r.vencedor === "a" ? a : b)}
+            >
+              Comparar a vencedora com outra
+            </button>
+          )}
+        </>
+      )}
       <p className="form-hint" style={{ margin: 0 }}>
         Compara só o custo por quantidade, com o preço da embalagem inteira. Confira marca, folhas e concentração.
       </p>

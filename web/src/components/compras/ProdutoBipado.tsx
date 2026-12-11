@@ -12,6 +12,7 @@ import {
   compararComUltima,
   custoNormalizado,
   EVENTO_COMPARAR,
+  fmtCusto,
   fmtPct,
   lerNumero,
   lerPacote,
@@ -54,7 +55,8 @@ export function ProdutoBipado({
   const [erro, setErro] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const { ean, produto, historico } = bipado;
-  const ultimo = produto?.ultimoPreco ?? historico[0]?.preco ?? null;
+  // Aqui o preço é o da embalagem: um preço por kg do histórico não serve de "mesmo preço".
+  const ultimo = produto?.ultimoPreco ?? historico.find((h) => !h.tipo)?.preco ?? null;
   const textoHistorico = textoDoHistorico(historico);
   // Preço começa vazio: o último vem como dica e botão, para não gravar preço velho sem querer.
   const [preco, setPreco] = useState("");
@@ -299,10 +301,10 @@ export function ProdutoBipado({
           <div aria-live="polite">
             {vs && (
               <p className="form-hint" style={{ fontWeight: 600 }}>
-                {fmtBRL(vs.atual.valor)} / {BASE_DO_EIXO[vs.atual.eixo]}
+                {fmtCusto(vs.atual.valor)} / {BASE_DO_EIXO[vs.atual.eixo]}
                 {vs.tipo === "igual"
-                  ? ` · igual à última compra (${fmtBRL(vs.ultima.valor)})`
-                  : ` · ${fmtPct(vs.pct)} ${vs.tipo === "menor" ? "mais barato" : "mais caro"} que a última compra (${fmtBRL(vs.ultima.valor)})`}
+                  ? ` · igual à última compra (${fmtCusto(vs.ultima.valor)})`
+                  : ` · ${fmtPct(vs.pct)} ${vs.tipo === "menor" ? "mais barato" : "mais caro"} que a última compra (${fmtCusto(vs.ultima.valor)})`}
               </p>
             )}
             {semBase && <p className="form-hint">{semBase}</p>}
@@ -344,7 +346,7 @@ export function ProdutoBipado({
                     <li key={`${c.ean}-${c.data}-${c.embalagem.tamanho}`} className="list-meta" style={{ padding: "4px 0" }}>
                       <strong>{c.nome}</strong> · {textoDoTamanho(c.embalagem)} · {fmtBRL(c.preco)} em {c.data.slice(8, 10)}/
                       {c.data.slice(5, 7)}
-                      {custo && ` · ${fmtBRL(custo.valor)} / ${BASE_DO_EIXO[custo.eixo]}`}
+                      {custo && ` · ${fmtCusto(custo.valor)} / ${BASE_DO_EIXO[custo.eixo]}`}
                       {cmp && (
                         <span style={{ display: "block", fontWeight: 600 }}>
                           {cmp.tipo === "igual"

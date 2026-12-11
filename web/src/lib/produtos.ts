@@ -83,6 +83,8 @@ export interface PrecoPago {
   preco: number;
   data: string; // AAAA-MM-DD
   embalagem?: Tamanho | null; // tamanho daquela compra; compras anteriores à 0033 não têm
+  // Só quando o preço pago foi por kg ou litro; sem o campo, é o de um pacote.
+  tipo?: "kg" | "l";
 }
 
 export const normalizarEan = (bruto: string): string | null => {

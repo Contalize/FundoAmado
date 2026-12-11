@@ -68,6 +68,9 @@ export function BarcodeScannerModal({ aberto, onFechar, onProduto }: Props) {
   const [lanterna, setLanterna] = useState<boolean | null>(null); // null = aparelho sem lanterna
   const [buscando, startBusca] = useTransition();
   const ocupado = useRef(false);
+  const janela = useRef<HTMLDialogElement>(null);
+  // Sobe a cada fechamento: a busca que ainda estava no ar quando a pessoa fechou não preenche nada.
+  const sessao = useRef(0);
 
   const aoLer = useRef<(codigo: string) => void>(() => {});
   useEffect(() => {
@@ -76,9 +79,11 @@ export function BarcodeScannerModal({ aberto, onFechar, onProduto }: Props) {
       if (!ean || ocupado.current) return;
       ocupado.current = true;
       setErro(null);
+      const minha = sessao.current;
       startBusca(async () => {
         try {
           const r = await buscarProduto(ean);
+          if (minha !== sessao.current) return;
           if ("erro" in r) {
             setErro(r.erro);
             setTimeout(() => (ocupado.current = false), 2500); // não relê o mesmo código 4x por segundo
@@ -97,12 +102,13 @@ export function BarcodeScannerModal({ aberto, onFechar, onProduto }: Props) {
 
   useEffect(() => {
     if (!aberto) return;
-    const aoTeclar = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onFechar();
+    // showModal: fica acima de outra gaveta aberta (a ficha do item), que uma div fixa não alcança.
+    if (!janela.current?.open) janela.current?.showModal();
+    return () => {
+      sessao.current += 1;
+      ocupado.current = false;
     };
-    window.addEventListener("keydown", aoTeclar);
-    return () => window.removeEventListener("keydown", aoTeclar);
-  }, [aberto, onFechar]);
+  }, [aberto]);
 
   useEffect(() => {
     if (!aberto) return;
@@ -196,14 +202,24 @@ export function BarcodeScannerModal({ aberto, onFechar, onProduto }: Props) {
   if (!aberto) return null;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={janela}
       aria-label="Ler código de barras"
+      // Esc e o "voltar" do Android: quem fecha é o estado, para a câmera desligar junto.
+      onCancel={(e) => {
+        e.preventDefault();
+        onFechar();
+      }}
       style={{
         position: "fixed",
         inset: 0,
-        zIndex: 200,
+        width: "100%",
+        height: "100%",
+        maxWidth: "none",
+        maxHeight: "none",
+        margin: 0,
+        padding: 0,
+        border: "none",
         background: "rgba(0,0,0,.85)",
         display: "flex",
         flexDirection: "column",
@@ -311,6 +327,6 @@ export function BarcodeScannerModal({ aberto, onFechar, onProduto }: Props) {
           {erro}
         </p>
       )}
-    </div>
+    </dialog>
   );
 }

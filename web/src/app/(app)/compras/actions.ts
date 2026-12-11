@@ -8,6 +8,7 @@ import {
   extrairUnidadeItem,
   interpretarItemCompra,
   multiplicadorQuantidade,
+  tipoDePreco,
   normalizar,
   precoValido,
   quantidadeDoBipe,
@@ -133,23 +134,23 @@ export async function adicionarItem(listaId: string, formData: FormData): Promis
     }
 
     // Falha ao ler o histórico (ex.: antes da 0013) não impede de adicionar: o item entra sem preço.
-    let historico: { nome: string; preco: number | null }[] = [];
+    let historico: { nome: string; preco: number | null; quantidade?: string | null }[] = [];
     if (precoInformado === null) {
       const { data } = await supabase
         .from("itens_compra")
-        .select("nome, preco")
+        .select("nome, preco, quantidade")
         .eq("household_id", ctx.householdId)
         .in("lista_id", await listasDaFamilia(supabase, ctx.householdId))
         .not("preco", "is", null)
         .order("created_at", { ascending: false })
         .limit(400)
-        .returns<{ nome: string; preco: number | null }[]>();
+        .returns<{ nome: string; preco: number | null; quantidade?: string | null }[]>();
       historico = data ?? [];
     }
 
     const { error } = await supabase.from("itens_compra").insert(
       novos.map((nome) => {
-        const preco = precoInformado ?? ultimoPreco(historico, nome);
+        const preco = precoInformado ?? ultimoPreco(historico, nome, tipoDePreco(quantidade));
         return {
           household_id: ctx.householdId,
           lista_id: listaId,
@@ -184,6 +185,14 @@ export async function editarItem(id: string, formData: FormData): Promise<Action
     if (quantidade && quantidade.length > 30) return falha("A quantidade pode ter até 30 caracteres.");
     if (!ehSecao(secao)) return falha("Seção inválida.");
     if (preco === "invalido") return falha("Preço inválido.");
+    // Código e tamanho só entram quando a ficha os manda (bipe ou comparação). Vazio apaga.
+    const eanBruto = texto(formData, "ean");
+    const ean = eanBruto ? normalizarEan(eanBruto) : null;
+    if (eanBruto && !ean) return falha("Código de barras inválido.");
+    // Quantidade em kg/litro não tem tamanho de pacote, venha o que vier no formulário.
+    const porPeso = tipoDePreco(quantidade) !== "pacote";
+    const tamanho = porPeso || formData.has("tam") ? lerEmbalagem(porPeso ? new FormData() : formData) : null;
+    if (tamanho && "erro" in tamanho) return falha(tamanho.erro);
 
     const { data: atual, error: erroItem } = await supabase
       .from("itens_compra")
@@ -197,20 +206,22 @@ export async function editarItem(id: string, formData: FormData): Promise<Action
 
     const { data: outros, error: erroOutros } = await supabase
       .from("itens_compra")
-      .select("nome")
+      .select(ean ? "nome, ean" : "nome")
       .eq("household_id", ctx.householdId)
       .eq("lista_id", atual.lista_id)
       .is("arquivado_em", null)
       .neq("id", id)
-      .returns<{ nome: string }[]>();
+      .returns<{ nome: string; ean?: string | null }[]>();
     if (erroOutros) return falha(msgErro(erroOutros, "Não foi possível salvar o item."));
     if (outros?.some((i) => normalizar(i.nome) === normalizar(nome))) {
       return falha(`"${nome}" já está na lista.`);
     }
+    const dono = ean ? outros?.find((i) => i.ean === ean) : undefined;
+    if (dono) return falha(`Este código de barras já está em "${dono.nome}" nesta lista.`);
 
     const { data, error } = await supabase
       .from("itens_compra")
-      .update({ nome, quantidade, secao, preco })
+      .update({ nome, quantidade, secao, preco, ...(formData.has("ean") ? { ean } : {}), ...(tamanho ? tamanho.campos : {}) })
       .eq("id", id)
       .eq("household_id", ctx.householdId)
       .is("arquivado_em", null)
@@ -263,12 +274,38 @@ export async function repetirUltimaCompra(listaId: string): Promise<ActionResult
         secao: i.secao,
         created_by: ctx.userId,
         ...(i.preco != null ? { preco: i.preco } : {}),
+        ...(i.pack_size != null ? { pack_size: i.pack_size, pack_unit: i.pack_unit, pack_count: i.pack_count } : {}),
       })),
     );
     if (error) return falha(msgErro(error, "Não foi possível repetir a compra."));
     revalidar();
     return OK;
   });
+}
+
+// Tamanho de cada pacote vindo do formulário (tam, un, pct). Sem tamanho, os três campos vêm nulos.
+type EmbalagemLida =
+  | { erro: string }
+  | { campos: { pack_size: number | null; pack_unit: string | null; pack_count: number | null } };
+
+function lerEmbalagem(formData: FormData): EmbalagemLida {
+  const tamBruto = texto(formData, "tam");
+  // Três casas, como a coluna numeric(10,3): arredonda antes de validar, senão 0,0004 passaria aqui e o banco recusaria.
+  const lido = lerNumero(tamBruto);
+  const tamanho = lido === null ? null : Math.round(lido * 1000) / 1000;
+  const unTam = texto(formData, "un");
+  if (tamBruto !== "" && (tamanho === null || tamanho < 0.001 || tamanho >= 10_000_000 || !ehUnidade(unTam))) {
+    return { erro: "Tamanho da embalagem inválido." };
+  }
+  // Unidades no pacote (12 rolos): 1 a 999, vazio = 1. Não é a quantidade comprada, que fica em `quantidade`.
+  const pacote = lerPacote(texto(formData, "pct"));
+  if (pacote === null) return { erro: "Unidades no pacote inválidas: use um número inteiro de 1 a 999." };
+  return {
+    campos:
+      tamanho !== null && ehUnidade(unTam)
+        ? { pack_size: tamanho, pack_unit: unTam, pack_count: pacote > 1 ? pacote : null }
+        : { pack_size: null, pack_unit: null, pack_count: null },
+  };
 }
 
 // Bipou no mercado: o produto vai para o carrinho com o preço pago. O que já está na lista (pelo código ou pelo nome)
@@ -289,30 +326,18 @@ export async function biparNoCarrinho(listaId: string, formData: FormData): Prom
     const comQtd = qtd !== null ? { quantidade: String(qtd) } : {};
     // Tamanho da UNIDADE (400 g), opcional: os dois campos juntos ou nenhum. Fica na compra (histórico fiel) e, abaixo, no
     // catálogo como sugestão. Antes da 0033 as colunas não existem: o item é gravado sem elas (comportamento da Fase 1).
-    const tamBruto = texto(formData, "tam");
-    // Três casas, como a coluna numeric(10,3): arredonda antes de validar, senão 0,0004 passaria aqui e o banco recusaria.
-    const lido = lerNumero(tamBruto);
-    const tamanho = lido === null ? null : Math.round(lido * 1000) / 1000;
-    const unTam = texto(formData, "un");
-    if (tamBruto !== "" && (tamanho === null || tamanho < 0.001 || tamanho >= 10_000_000 || !ehUnidade(unTam))) {
-      return falha("Tamanho da embalagem inválido.");
-    }
-    // Unidades no pacote (12 rolos): 1 a 999, vazio = 1. Não é a quantidade comprada (qtd), que fica em `quantidade`.
-    const pacote = lerPacote(texto(formData, "pct"));
-    if (pacote === null) return falha("Unidades no pacote inválidas: use um número inteiro de 1 a 999.");
-    const comTam =
-      tamanho !== null && ehUnidade(unTam)
-        ? { pack_size: tamanho, pack_unit: unTam, pack_count: pacote > 1 ? pacote : null }
-        : {};
+    const lida = lerEmbalagem(formData);
+    if ("erro" in lida) return falha(lida.erro);
+    const comTam = lida.campos.pack_size !== null ? lida.campos : {};
     const semColunaNova = (e: { code?: string } | null) => !!e && Object.keys(comTam).length > 0 && SEM_COLUNA.includes(e.code ?? "");
 
     const { data: naLista, error: erroLeitura } = await supabase
       .from("itens_compra")
-      .select("id, nome, ean")
+      .select("id, nome, ean, quantidade")
       .eq("household_id", ctx.householdId)
       .eq("lista_id", listaId)
       .is("arquivado_em", null)
-      .returns<{ id: string; nome: string; ean: string | null }[]>();
+      .returns<{ id: string; nome: string; ean: string | null; quantidade?: string | null }[]>();
     if (erroLeitura) return falha(msgErro(erroLeitura, "Não foi possível pôr no carrinho."));
     const existente =
       (naLista ?? []).find((i) => i.ean === ean) ?? (naLista ?? []).find((i) => normalizar(i.nome) === normalizar(nome));
@@ -320,10 +345,12 @@ export async function biparNoCarrinho(listaId: string, formData: FormData): Prom
     const agora = new Date().toISOString();
     const comPreco = preco !== null ? { preco } : {};
     if (existente) {
+      // O preço do bipe é o de uma embalagem: num item que estava "2 kg", ele multiplicaria pelo peso.
+      const pacotes = preco !== null && tipoDePreco(existente.quantidade) !== "pacote" ? { quantidade: "1" } : {};
       const atualizar = (extra: object) =>
         supabase
           .from("itens_compra")
-          .update({ comprado_em: agora, ean, ...comPreco, ...comQtd, ...extra })
+          .update({ comprado_em: agora, ean, ...comPreco, ...pacotes, ...comQtd, ...extra })
           .eq("id", existente.id)
           .eq("household_id", ctx.householdId)
           .is("arquivado_em", null)
@@ -841,8 +868,9 @@ export async function desfazerCompra(lancamentoId: string): Promise<ActionResult
   });
 }
 
+// O catálogo guarda o preço de um pacote: o de kg/l não entra.
 const comEanEPreco = (itens: ItemCompra[]) =>
-  itens.flatMap((i) => (i.ean && i.preco != null ? [{ ean: i.ean, preco: i.preco }] : []));
+  itens.flatMap((i) => (i.ean && i.preco != null && tipoDePreco(i.quantidade) === "pacote" ? [{ ean: i.ean, preco: i.preco }] : []));
 
 const paraDespensa = (i: ItemCompra): ItemParaDespensa => ({
   nome: i.nome,
@@ -888,13 +916,13 @@ export async function adicionarItemNatural(
         .returns<{ barcode_ean: string; name: string; unit: string | null; last_paid_price: number | null; category: string | null }[]>(),
       supabase
         .from("itens_compra")
-        .select("nome, preco")
+        .select("nome, preco, quantidade")
         .eq("household_id", ctx.householdId)
         .in("lista_id", listasFamilia)
         .not("preco", "is", null)
         .order("created_at", { ascending: false })
         .limit(400)
-        .returns<{ nome: string; preco: number | null }[]>(),
+        .returns<{ nome: string; preco: number | null; quantidade?: string | null }[]>(),
     ]);
     if (erroLeitura) return falha(msgErro(erroLeitura, "Não foi possível adicionar o item."));
 
@@ -916,8 +944,11 @@ export async function adicionarItemNatural(
     const doCat = (catalogo ?? []).find(
       (c) => (eanLimpo && c.barcode_ean === eanLimpo) || normalizar(c.name) === normalizar(item.nome),
     );
-    const preco = item.preco ?? doCat?.last_paid_price ?? ultimoPreco(historico ?? [], item.nome);
     const quantidade = item.quantidade ?? doCat?.unit ?? null;
+    // O catálogo guarda o preço de um pacote: item por kg/l só reaproveita preço por kg/l do histórico.
+    const tipo = tipoDePreco(quantidade);
+    const preco =
+      item.preco ?? (tipo === "pacote" ? doCat?.last_paid_price : null) ?? ultimoPreco(historico ?? [], item.nome, tipo);
     const secao =
       item.secao !== "Outros"
         ? item.secao

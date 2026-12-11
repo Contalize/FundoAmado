@@ -1,4 +1,5 @@
 // Lista de compras (migration 0012). Lógica pura: seção do item, agrupamento e sugestões.
+import type { Tamanho } from "./produtos";
 
 // Ordem do corredor: é a ordem em que as seções aparecem na tela. A mesma lista está no CHECK de
 // itens_compra.secao (0012): mudou uma, muda a outra.
@@ -183,11 +184,78 @@ export function extrairUnidadeItem(quantidade?: string | null): string {
   return semNumero ? semNumero.slice(0, 20) : "un";
 }
 
+// Linha em centavos inteiros: quantidade em milésimos × preço em centavos, arredondado linha por linha. O total é a soma
+// das linhas, então nunca diverge em 1 centavo do que cada uma mostra.
+const centavosDaLinha = (preco: number | null | undefined, quantidade?: string | null) =>
+  preco == null ? 0 : Math.round((Math.round(multiplicadorQuantidade(quantidade) * 1000) * Math.round(preco * 100)) / 1000);
+
+export const totalDaLinha = (preco: number, quantidade?: string | null): number => centavosDaLinha(preco, quantidade) / 100;
+
 // Subtotal considerando quantidade × preço unitário de cada item com preço.
 export function subtotalItens(itens: { preco?: number | null; quantidade?: string | null }[]): number {
-  return arredondar(
-    itens.reduce((s, i) => s + (i.preco != null ? multiplicadorQuantidade(i.quantidade) * i.preco : 0), 0),
-  );
+  return itens.reduce((s, i) => s + centavosDaLinha(i.preco, i.quantidade), 0) / 100;
+}
+
+// ── Preço do pacote × por kg/litro ──────────────────────────────
+// Sem coluna própria: quantidade em kg ou litro ("1,2 kg") quer dizer preço por kg/litro; qualquer outra é o número de
+// pacotes, e o tamanho de cada um fica em pack_* (nunca na quantidade).
+
+export type TipoDePreco = "pacote" | "kg" | "l";
+
+export interface QuantidadeEEmbalagem {
+  quantidade: string;
+  embalagem: Tamanho | null;
+}
+
+export function tipoDePreco(quantidade?: string | null): TipoDePreco {
+  const un = quantidade?.trim().match(/^\d+(?:[.,]\d+)?\s*(kg|l)$/i)?.[1].toLowerCase();
+  return un === "kg" || un === "l" ? un : "pacote";
+}
+
+// "500 g" e "350 ml" digitados na quantidade são o tamanho de um pacote.
+export const quantidadeEhTamanho = (quantidade: string): boolean => /^\d+(?:[.,]\d+)?\s*(g|ml|mg)$/i.test(quantidade.trim());
+
+const lerQuantidade = (quantidade: string) => {
+  const m = quantidade.trim().match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
+  return m ? { n: Number(m[1].replace(",", ".")), un: m[2].trim() } : null;
+};
+const escrever = (n: number) => String(Math.round(n * 1000) / 1000).replace(".", ",");
+
+export function mudarTipoDePreco(quantidade: string, embalagem: Tamanho | null, novo: TipoDePreco): QuantidadeEEmbalagem {
+  const atual = tipoDePreco(quantidade);
+  if (novo === atual) return { quantidade, embalagem };
+  const q = lerQuantidade(quantidade);
+  // "5 kg" vira um pacote de 5 kg.
+  if (novo === "pacote") {
+    return { quantidade: "1", embalagem: q && atual !== "pacote" ? { tamanho: q.n, unidade: atual, pacote: 1 } : embalagem };
+  }
+  const miudo = novo === "kg" ? "g" : "ml";
+  let peso: number | null = null;
+  if (atual === "pacote") {
+    if (q && q.un.toLowerCase() === miudo) peso = q.n / 1000;
+    else if (embalagem && (embalagem.unidade === novo || embalagem.unidade === miudo)) {
+      const cada = (embalagem.tamanho * embalagem.pacote) / (embalagem.unidade === miudo ? 1000 : 1);
+      peso = cada * multiplicadorQuantidade(quantidade);
+    }
+  }
+  return { quantidade: `${escrever(peso ?? q?.n ?? 1)} ${novo}`, embalagem: null };
+}
+
+// Botões − e +: um pacote por vez, ou 0,1 kg/litro. Texto livre ("meia dúzia") não muda.
+export function passoQuantidade(quantidade: string, embalagem: Tamanho | null, sentido: 1 | -1): QuantidadeEEmbalagem {
+  const igual = { quantidade, embalagem };
+  const tipo = tipoDePreco(quantidade);
+  const q = lerQuantidade(quantidade);
+  if (!q) return !quantidade.trim() && sentido > 0 ? { quantidade: "2", embalagem } : igual;
+  if (quantidadeEhTamanho(quantidade)) {
+    const un = q.un.toLowerCase();
+    if (sentido < 0 || un === "mg") return igual;
+    return { quantidade: "2", embalagem: { tamanho: q.n, unidade: un as "g" | "ml", pacote: 1 } };
+  }
+  const passo = tipo === "pacote" ? 1 : 0.1;
+  const n = Math.round((q.n + sentido * passo) * 1000) / 1000;
+  if (n < passo) return igual;
+  return { quantidade: q.un ? `${escrever(n)} ${tipo === "pacote" ? q.un : tipo}` : escrever(n), embalagem };
 }
 
 // Total (quantidade × preço) só quando NENHUM item ficou sem preço: um total parcial pareceria completo e subestimaria o
@@ -198,10 +266,16 @@ export function totalSeTodosComPreco(itens: { preco?: number | null; quantidade?
 }
 
 // Último preço registrado para o nome (mesmo item com outra grafia conta). `historico` vem do mais novo para
-// o mais antigo.
-export function ultimoPreco(historico: { nome: string; preco?: number | null }[], nome: string): number | null {
+// o mais antigo. Só vale preço do mesmo tipo do destino: o de um pacote não é o de um kg, e vice-versa.
+export function ultimoPreco(
+  historico: { nome: string; preco?: number | null; quantidade?: string | null }[],
+  nome: string,
+  tipo: TipoDePreco = "pacote",
+): number | null {
   const chave = normalizar(nome);
-  return historico.find((h) => h.preco != null && normalizar(h.nome) === chave)?.preco ?? null;
+  return (
+    historico.find((h) => h.preco != null && tipoDePreco(h.quantidade) === tipo && normalizar(h.nome) === chave)?.preco ?? null
+  );
 }
 
 export interface VariacaoPrecoItem {

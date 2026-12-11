@@ -39,10 +39,10 @@ Linha nunca se apaga nem se renumera: muda o status (Ativo, Movido, Aposentado),
 | F031 | Mercado: adicionar item falando | Mercado | 2 | Ativo | | `components/compras/AdicionarItem.tsx` » `Falar item para a lista` |
 | F032 | Mercado: bipar produto para a lista | Mercado, junto do campo | 2 | Ativo | | `components/compras/AdicionarItem.tsx` » `Bipar código de barras do produto` |
 | F033 | Mercado: sugestões ("acabando" e frequentes) | Mercado, abaixo do campo | 2 | Ativo | | `components/compras/AdicionarItem.tsx` » `Itens frequentes` |
-| F034 | Mercado: marcar item no carrinho | toque na caixa ou no nome | 1 | Ativo | | `components/compras/ItemDaLista.tsx` » `role="checkbox"` |
-| F035 | Mercado: mudar o preço na própria linha | toque no preço | 1 | Ativo | | `components/compras/ItemDaLista.tsx` » `Alterar preço de` |
-| F036 | Mercado: editar ou remover item | "⋯" da linha | 1 | Ativo | | `components/compras/EditarItem.tsx` » `Editar ou remover` |
-| F037 | Comparar duas embalagens | Opções desta lista (fim da tela) | 2 | Movido | 10/12: saiu do botão fixo | `app/(app)/compras/page.tsx` » `<BotaoComparar />` |
+| F034 | Mercado: marcar item no carrinho | toque na caixa | 1 | Movido | 11/12: aprovado; o nome abre a ficha, só a caixa marca | `components/compras/ItemDaLista.tsx` » `role="checkbox"` |
+| F035 | Mercado: mudar o preço na própria linha | toque no preço (item que já tem preço) | 1 | Movido | 11/12: aprovado; saiu o "R$ —", sem preço usa a ficha | `components/compras/ItemDaLista.tsx` » `Alterar preço de` |
+| F036 | Mercado: editar ou remover item (ficha) | toque no nome | 1 | Movido | 11/12: aprovado; saiu o "⋯" | `components/compras/EditarItem.tsx` » `Abrir ficha de` |
+| F037 | Comparar embalagens | Mercado, abaixo de "Adicionar" | 1 | Movido | 11/12: aprovado; saiu de "Opções desta lista" | `app/(app)/compras/page.tsx` » `<BotaoComparar />` |
 | F038 | Comparar com compras parecidas | folha do produto bipado | 3 | Ativo | | `components/compras/ProdutoBipado.tsx` » `Comparar com compras parecidas` |
 | F039 | Mercado: várias listas | topo do Mercado | 1 | Ativo | | `app/(app)/compras/page.tsx` » `Listas de compras` |
 | F040 | Lista "Só eu vejo" | Mercado > Nova lista | 2 | Ativo | | `app/(app)/compras/page.tsx` » `Só eu vejo esta lista` |
@@ -62,3 +62,6 @@ Linha nunca se apaga nem se renumera: muda o status (Ativo, Movido, Aposentado),
 | F054 | Histórico de alterações e cópia CSV | Conta > Histórico | 3 | Ativo | | `app/(app)/conta/historico/page.tsx` » `Baixar uma cópia (CSV)` |
 | F055 | Privacidade e termos | Conta | 3 | Ativo | | `app/(app)/conta/page.tsx` » `/privacidade` |
 | F056 | Sair da conta | Conta | 3 | Ativo | | `components/LogoutButton.tsx` » `Sair da conta` |
+| F057 | Mercado: bipar o código de um item da lista | ficha > Bipar código | 2 | Ativo | 11/12: novo | `components/compras/EditarItem.tsx` » `Bipar código` |
+| F058 | Comparar pela ficha e usar o preço no item | ficha > Comparar | 2 | Ativo | 11/12: novo | `components/compras/ComparadorEmbalagens.tsx` » `Usar este preço` |
+| F059 | Preço do pacote, por kg ou por litro | ficha > "O preço é" | 2 | Ativo | 11/12: novo | `components/compras/EditarItem.tsx` » `Por litro` |

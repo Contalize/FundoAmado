@@ -5,9 +5,10 @@ import { Check } from "lucide-react";
 import { alternarItem, atualizarPrecoQuantidade, excluirItem } from "@/app/(app)/compras/actions";
 import { avisar } from "@/lib/avisos";
 import { chamarAction } from "@/lib/chamar-action";
-import { multiplicadorQuantidade, variacaoPreco } from "@/lib/compras";
+import { multiplicadorQuantidade, tipoDePreco, totalDaLinha, variacaoPreco } from "@/lib/compras";
 import { fmtBRL } from "@/lib/format";
 import { digitosParaValor, formatarCentavosBRL } from "@/lib/moeda";
+import { tamanhoDe, textoDoTamanho } from "@/lib/produtos";
 import type { ItemCompra } from "@/lib/supabase/types";
 import { EditarItem } from "./EditarItem";
 
@@ -91,11 +92,17 @@ export function ItemDaLista({
 
   if (removido) return null;
 
-  const mult = multiplicadorQuantidade(item.quantidade);
-  const precoUnit = precoOtimista != null ? fmtBRL(precoOtimista) : null;
-  const subtotal = precoOtimista != null && mult !== 1 ? fmtBRL(Math.round(mult * precoOtimista * 100) / 100) : null;
+  const tipo = tipoDePreco(item.quantidade);
+  const embalagem = tamanhoDe(item.pack_size, item.pack_unit, item.pack_count);
+  const quantidade =
+    tipo === "pacote" && embalagem ? `${item.quantidade ?? "1"} × ${textoDoTamanho(embalagem)}` : item.quantidade;
+  const precoUnit = precoOtimista != null ? `${fmtBRL(precoOtimista)}${tipo === "pacote" ? "" : `/${tipo}`}` : null;
+  const subtotal =
+    precoOtimista != null && multiplicadorQuantidade(item.quantidade) !== 1
+      ? fmtBRL(totalDaLinha(precoOtimista, item.quantidade))
+      : null;
   const variacao = variacaoPreco(precoOtimista, precoReferencia);
-  const detalhe = [item.quantidade, precoUnit].filter(Boolean).map((d) => `, ${d}`).join("");
+  const detalhe = [quantidade, precoUnit].filter(Boolean).map((d) => `, ${d}`).join("");
 
   return (
     <li className={`compra-item${comprado ? " feito" : ""}`}>
@@ -108,9 +115,13 @@ export function ItemDaLista({
         onClick={alternar}
       >
         <span className="compra-box">{comprado && <Check size={16} strokeWidth={3} aria-hidden />}</span>
+      </button>
+
+      {/* O preço recém-digitado na linha já vai na ficha: o Salvar dela não regrava o antigo. */}
+      <EditarItem item={{ ...item, preco: precoOtimista }} onRemover={remover}>
         <span className="compra-nome">
           {item.nome}
-          {item.quantidade && <span className="compra-qtd"> · {item.quantidade}</span>}
+          {quantidade && <span className="compra-qtd"> · {quantidade}</span>}
           {subtotal && <span className="compra-qtd"> · {subtotal}</span>}
           {variacao?.subiuMuito && (
             <span
@@ -133,7 +144,7 @@ export function ItemDaLista({
             </span>
           )}
         </span>
-      </button>
+      </EditarItem>
 
       {editandoPreco ? (
         <input
@@ -166,7 +177,7 @@ export function ItemDaLista({
             color: "var(--ink)",
           }}
         />
-      ) : (
+      ) : precoUnit ? (
         <button
           type="button"
           className="chip"
@@ -180,14 +191,12 @@ export function ItemDaLista({
             fontSize: 12,
             fontWeight: 700,
             flex: "none",
-            color: precoUnit ? "var(--casal)" : "var(--ink-3)",
+            color: "var(--casal)",
           }}
         >
-          {precoUnit ?? "R$ —"}
+          {precoUnit}
         </button>
-      )}
-
-      <EditarItem item={item} onRemover={remover} />
+      ) : null}
     </li>
   );
 }

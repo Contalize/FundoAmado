@@ -317,6 +317,10 @@ export interface ItemCompra {
   // Último preço conhecido (0013); ausente antes da migration.
   preco?: number | null;
   ean?: string | null;
+  // Tamanho de cada pacote (0033); a quantidade comprada fica em `quantidade`.
+  pack_size?: number | string | null;
+  pack_unit?: string | null;
+  pack_count?: number | null;
   comprado_em: string | null;
   arquivado_em: string | null;
   created_by: string;

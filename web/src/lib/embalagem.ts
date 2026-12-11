@@ -1,33 +1,59 @@
 // Custo por embalagem: compara tamanhos diferentes pelo preço de 100 g, 100 ml, 1 metro ou 1 unidade. Lógica pura, sem banco.
 // O tamanho da embalagem NUNCA vai para itens_compra.quantidade (o subtotal multiplicaria o preço por 400).
 
+import { fmtBRL } from "./format";
+
 export type UnidadeEmbalagem = "g" | "kg" | "ml" | "l" | "m" | "un";
-export type Eixo = "massa" | "volume" | "comprimento" | "unidade";
+// O comparador aceita ainda cm (gravado como metro) e folhas (não é gravado: o banco não tem essa unidade).
+export type UnidadeComparar = UnidadeEmbalagem | "cm" | "folhas";
+export type Eixo = "massa" | "volume" | "comprimento" | "unidade" | "folhas";
 
 export interface Embalagem {
   preco: number; // preço da embalagem inteira (do pacote todo)
   tamanho: number; // tamanho DE CADA unidade: 400 (g), 1,5 (kg), 30 (m)...
-  unidade: UnidadeEmbalagem;
+  unidade: UnidadeComparar;
   // Quantas unidades vêm no pacote (12 rolos de 30 m: tamanho 30, unidade m, pacote 12). Ausente = 1. Não é a quantidade
   // comprada: levar 2 pacotes não muda o custo por base.
   pacote?: number;
 }
 
 export const UNIDADES: UnidadeEmbalagem[] = ["g", "kg", "ml", "l", "m", "un"];
+export const UNIDADES_COMPARAR: UnidadeComparar[] = [...UNIDADES, "cm", "folhas"];
 
-const EIXO: Record<UnidadeEmbalagem, { eixo: Eixo; fator: number }> = {
+const EIXO: Record<UnidadeComparar, { eixo: Eixo; fator: number }> = {
   g: { eixo: "massa", fator: 1 },
   kg: { eixo: "massa", fator: 1000 },
   ml: { eixo: "volume", fator: 1 },
   l: { eixo: "volume", fator: 1000 },
   m: { eixo: "comprimento", fator: 1 },
+  cm: { eixo: "comprimento", fator: 0.01 },
   un: { eixo: "unidade", fator: 1 },
+  folhas: { eixo: "folhas", fator: 1 },
 };
 
-export const BASE_DO_EIXO: Record<Eixo, string> = { massa: "100 g", volume: "100 ml", comprimento: "m", unidade: "un" };
+export const BASE_DO_EIXO: Record<Eixo, string> = {
+  massa: "100 g",
+  volume: "100 ml",
+  comprimento: "m",
+  unidade: "un",
+  folhas: "folha",
+};
+export const NOME_DO_EIXO: Record<Eixo, string> = {
+  massa: "peso",
+  volume: "volume",
+  comprimento: "comprimento",
+  unidade: "unidades",
+  folhas: "folhas",
+};
 
 // Massa e volume se comparam por 100; metro e unidade, por 1.
-const POR_BASE: Record<Eixo, number> = { massa: 100, volume: 100, comprimento: 1, unidade: 1 };
+const POR_BASE: Record<Eixo, number> = { massa: 100, volume: 100, comprimento: 1, unidade: 1, folhas: 1 };
+
+// Custo por base. Abaixo de R$ 0,10 (metro de papel, folha), duas casas igualariam opções diferentes: mostra quatro.
+export const fmtCusto = (valor: number): string =>
+  valor < 0.1
+    ? valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 4 })
+    : fmtBRL(valor);
 
 // Diferença abaixo disto não decide a compra: a tela fala em "diferença pequena" (marca, qualidade, folha, concentração).
 export const DIFERENCA_PEQUENA_PCT = 5;
@@ -51,9 +77,12 @@ export interface CustoNormalizado {
 
 export function custoNormalizado(e: Embalagem): CustoNormalizado | null {
   const u = EIXO[e.unidade];
-  const ok = (n: number) => Number.isFinite(n) && n > 0;
+  // Os tetos do banco (preço < 1 milhão, tamanho < 10 milhões): um número absurdo não pode virar 0/0.
+  const ok = (n: number, teto: number) => Number.isFinite(n) && n > 0 && n < teto;
   const pacote = e.pacote ?? 1;
-  if (!u || !ok(e.preco) || !ok(e.tamanho) || !Number.isInteger(pacote) || pacote < 1 || pacote > 999) return null;
+  if (!u || !ok(e.preco, 1_000_000) || !ok(e.tamanho, 10_000_000) || !Number.isInteger(pacote) || pacote < 1 || pacote > 999) {
+    return null;
+  }
   const base = e.tamanho * u.fator * pacote;
   return { eixo: u.eixo, valor: (e.preco / base) * POR_BASE[u.eixo] };
 }
@@ -106,9 +135,26 @@ export const fmtPct = (n: number) => `${Number(n.toFixed(1)).toString().replace(
 export const EVENTO_COMPARAR = "comparar-embalagens";
 export interface DetalheComparar {
   tamanho: string;
-  unidade: UnidadeEmbalagem;
+  unidade: UnidadeComparar;
   preco: string;
   pacote: string; // unidades no pacote, como digitado ("" = 1)
+  // Pela ficha do item: abre zerado, só com o item atual, e o preço escolhido volta para a ficha (quem grava é o Salvar).
+  zerar?: boolean;
+  aoUsar?: (escolha: EmbalagemEscolhida) => void;
+}
+
+export interface EmbalagemEscolhida {
+  preco: number; // de um pacote
+  embalagem: { tamanho: number; unidade: UnidadeEmbalagem; pacote: number } | null;
+  doItem: boolean; // veio preenchida da ficha (é a do próprio item), e não uma outra digitada na comparação
+}
+
+// A embalagem como o banco a guarda: cm vira metro; folhas não tem unidade no banco e fica sem tamanho.
+export function embalagemParaGuardar(e: Embalagem): EmbalagemEscolhida["embalagem"] {
+  if (e.unidade === "folhas" || !custoNormalizado(e)) return null;
+  const unidade: UnidadeEmbalagem = e.unidade === "cm" ? "m" : e.unidade;
+  const tamanho = Math.round((e.unidade === "cm" ? e.tamanho / 100 : e.tamanho) * 1000) / 1000;
+  return tamanho >= 0.001 ? { tamanho, unidade, pacote: e.pacote ?? 1 } : null;
 }
 
 export const ehUnidade = (u: unknown): u is UnidadeEmbalagem =>
