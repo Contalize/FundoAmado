@@ -140,3 +140,118 @@ A pagar e receber, Cartões, Planejar, Projetos, Tarefas, Casa/Casal/Pets, Conta
 ## Fora do facelift (achados)
 - **Lançar:** com o cursor em "O que foi?", o primeiro toque em "Lançar gasto" se perde (o `onBlur` desloca o botão, `LancamentoRapido.tsx:401`). Reproduzido no navegador; não testado no iPhone.
 - `npm run dev:staging` não sobe (`--env-file= is not allowed in NODE_OPTIONS`).
+
+---
+
+# Rodada 2 (11/12/2026, aprovada: toque perdido pela opção B, fatia 2 pela opção A)
+
+## Fase 1: achados
+- **Teste do iPhone da Prévia: resultado não informado.** Pendente: ficha com teclado, "Comprei" + Salvar, seção à vista, 1º toque em "Lançar gasto", 1º toque na forma de pagamento. Qualquer falha entra antes de tudo.
+- **Causa raiz do toque perdido (reproduzida a 390 px, banco de teste):** com o cursor em "O que foi?" e a descrição "Farmácia da esquina", o `onBlur` (`LancamentoRapido.tsx:405`) preenche a categoria. Aparecem a linha "Em Saúde - Farmácia" e o bloco "Onde foi?", e tudo abaixo desce **105 px** entre o toque e a soltura. O clique cai no formulário, não no botão.
+
+| Alvo (toque de mouse a 390 px) | Deslocou no `blur` | Toque funcionou? |
+|---|---|---|
+| Forma de pagamento "Débito" | 105 px | não |
+| Forma "Dinheiro" | 105 px | não |
+| Link "Detalhar" | 105 px | não |
+| Controle: descrição "Xyz qualquer coisa" (sem categoria) | 1 px | sim |
+
+- Alvos abaixo da descrição que mudam de lugar: Categoria (a dica "Em …"), "Onde foi?", Como pagou, Cartão/Parcelas ou Pagamento/Frequência/Conta, escopo "De todos / Só meu" (só com família), projetos, erro, Detalhar. O botão já foi tratado em `aea9aee`.
+- Mesmo padrão em outras telas (`onBlur`): `LancamentoForm.tsx:450` (**não é afetado**: a categoria já entra a cada tecla, no `onChange`, então o `blur` não muda nada); `ItemDaLista.tsx:161` (preço inline: salva ao sair, sem mudar o que está abaixo); `Avisos.tsx:46` (só reinicia o relógio do aviso). Nenhum outro caso achado.
+- **"Primeiros passos" já some com 4 de 4 feitos** (`checklistInicio.completo`, `src/lib/inicio.test.ts`). A opção B da fatia 2 já é o comportamento de hoje.
+- Início "antes" a 360 e 390 px (sem rolagem lateral): painel 308 e 292 px (medido de novo no commit 2, mesmo script); fotos `.playwright-mcp/f2-antes-inicio-360.png` e `-390.png`.
+
+## Conselho
+
+**Designer de interface**
+- Alvo que se mexe sob o dedo é defeito de acabamento, não de lógica; reservar 105 px vazios seria pior que o bug.
+- Sobra a 40 px em fundo branco; "Gasto" e "Vence" em `--bloco` viram dois blocos iguais, subordinados.
+- O painel não encolhe: o ganho é hierarquia, não altura (ver as medidas reais abaixo).
+
+**Arquiteto front-end**
+- Causa: o `blur` aplica a interpretação do texto e o layout muda entre o `mousedown` e o `click`.
+- Correção da raiz: o `mousedown` num botão ou link do formulário segura o foco, e o texto entra no `click` em fase de captura, antes da ação tocada. Generaliza o que `aea9aee` fez no botão, num lugar só (o `<form>`).
+- A categoria continua sendo preenchida no mesmo momento de hoje; só o alvo deixa de se mexer. Sem dependência nova.
+
+**Psicologia de uso**
+- Ψ1: toque que não faz nada é falha invisível; a pessoa repete ou desiste.
+- MOTOR §6.1: a sobra manda, com a frase que a explica; vermelho só em risco real, em fundo branco. Por isso a sobra fica no branco e não no bloco (vermelho sobre `--bloco` dá 4,12:1).
+- Gasto e Vence em bloco: dois números secundários, de relance.
+
+**Leis de UX e acessibilidade**
+- Fitts: o alvo não pode se mover durante o toque.
+- Proximidade: 4 px entre os blocos de indicadores, mais que isso entre assuntos.
+- Contraste medido: `--ink-3` sobre `--bloco` 6,0:1; `--teal-dk` 4,5:1; `--ink-2` 8:1; sobra negativa só em branco.
+- Alvos de 44 px ou mais: os blocos têm ≥ 56 px.
+
+**Guardião das regras**
+- Nenhuma função some ou muda de lugar. F001 (Resumo do mês) fica onde está; "Como chegamos na sobra" segue recolhido.
+- Toque perdido: não muda o uso, só faz funcionar o que já estava prometido; não exige aprovado de função.
+- A opção B da fatia 2 é no-op (ver achados).
+
+**Pragmático / advogado do diabo**
+- Playwright no `check` quebra o CI: não há banco de teste nem credenciais lá.
+- Uma regressão de uma linha não justifica um framework; o skill `testing-qa` diz "não adicionar framework novo".
+- Um teste de trava de código-fonte (como o de `aea9aee`) mais a reprodução no navegador bastam por ora.
+
+## Votação
+
+| Especialista | Toque perdido | Fatia 2 |
+|---|---|---|
+| Designer | B | A |
+| Arquiteto | B | A |
+| Psicologia | B | A |
+| Acessibilidade | C | A |
+| Guardião | B | A |
+| Advogado do diabo | B | A |
+| **Placar** | **B: 5 · C: 1 · A: 0** | **A: 6 · B: 0** (B = A) |
+
+**Custo da C** (`@playwright/test` 1.66.0, só em `devDependencies`, não entra no bundle): dependência nova e navegador a baixar (~150 MB por máquina); precisa de e-mail e senha da conta no banco de teste num `.env` ignorado pelo git; cerca de 20 a 40 s por rodada (sobe o app e faz login); no CI não roda (sem banco de teste). Se entrar, fica num script à parte (`npm run test:telas`), **fora** do `npm run check`. Exige decisão sua, porque `testing-qa` hoje proíbe framework E2E.
+
+## Plano em dois commits
+
+### Commit 1: toque perdido em todo o formulário do "+"
+- `LancamentoRapido.tsx`: o `onMouseDown` e o `onClick` saem do botão de lançar e vão para o `<form>` (`onMouseDown`; `onClickCapture`). Vale para qualquer `button` ou `a` com o cursor na descrição. Inputs e a data continuam recebendo o foco.
+- O botão de lançar mantém a regra de `aea9aee`: se do texto saiu valor ou forma, o toque só mostra os campos.
+- Teste: Vitest de trava no código-fonte (atualiza `LancamentoRapido.test.ts`); prova no navegador, antes e depois, em forma de pagamento, conta e Detalhar (a tabela acima deve virar "sim").
+- Sem dependência nova. Verificação: `npm run check`, `npm run build`, `code-review-fundoamado`.
+
+### Commit 2: Início (fatia 2)
+```
+360 px, ANTES (308 px de painel)        DEPOIS (305 px medidos)
+┌──────────────────────────────┐       ┌──────────────────────────────┐
+│ Sobra do mês                 │       │ Sobra do mês                 │
+│ R$ 6.025,30  (32 px)         │       │ R$ 6.025,30  (40 px, branco) │
+│ se nada mudar até o fim...   │       │ se nada mudar até o fim...   │
+│                              │ 16    │ ┌────────────┐ ┌───────────┐ │ 4
+│ Gasto até hoje   Vence em 7d │       │ │Gasto até   │ │Vence em   │ │
+│ R$ 474,70        R$ 0,00     │       │ │hoje        │ │7 dias     │ │
+│ Sem gastos de... nada vence..│       │ │R$ 474,70   │ │R$ 0,00    │ │
+│                              │       │ │Sem gastos..│ │nada vence │ │
+│ ──────────────────────────── │ 14    │ └──────bloco─┘ └────bloco──┘ │
+│ ▸ Como chegamos na sobra     │       │ ▸ Como chegamos na sobra     │ 8
+│ Gasto e sobra pela data...   │ 12    │ Gasto e sobra pela data...   │ 6
+└──────────────────────────────┘       └──────────────────────────────┘
+cartões: 6 px entre si (já vale desde a 1a)
+```
+- Arquivos: `globals.css` (`.inicio-ind`, `.inicio-ind-item`, `.inicio-ind-item.destaque`, `.inicio-painel .premissa`, `.inicio-nota`) e `DESIGN.md`. Sem token novo (usa `--bloco`). Sem `dashboard/page.tsx` além do necessário.
+- O que muda de lugar: nada. Textos iguais.
+- Verificação: `npm run check`, `npm run build`, prints 360 e 390 px antes e depois, sem rolagem lateral, `code-review-fundoamado`.
+- Push só da `facelift`.
+
+## Fora do escopo (só mencionado)
+- Extrato: os três totais ainda quebram em "R$ / 6.500,00" a 390 px (fatia 4).
+- Lançar: nada além do toque perdido.
+
+## Resultado medido (commit 2, mesmo script nos dois estados, 360 e 390 px, banco de teste)
+
+| | Antes | Depois |
+|---|---|---|
+| Painel a 360 px | 308 px | **305 px** |
+| Painel a 390 px | 292 px | **290 px** |
+| Sobra | 32 px | 40 px, fundo branco |
+| Blocos Gasto / Vence | sem bloco | 100 px (360) e 85 px (390), 4 px entre eles |
+| Entre painel e "Primeiros passos" | 6 px | 6 px (já vinha da 1a) |
+| Pior caso: "−R$ 99.999,99" a 40 px | | cabe (306 de 306 e 336 de 336), sem rolagem lateral |
+
+A estimativa da Fase 2 (~305 px) acertou o 360 px por sorte. Com o preenchimento de 8 px por 10 px o painel **cresceu** (318 px nos dois): os blocos estreitam o texto de apoio, que passou a 3 linhas a 390 px. Ajustado para preenchimento 6 px por 8 px, texto de apoio dos blocos em 12 px e 2 px sob a sobra. O ganho da fatia é de hierarquia (a sobra manda), não de altura: o painel fica praticamente do mesmo tamanho.

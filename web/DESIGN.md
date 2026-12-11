@@ -86,6 +86,7 @@ Movimento de confirmação (aviso de sucesso com ✓): ≤ 200 ms, só em respos
 | Chips | `.chips` / `.chip` | Seleção por `aria-pressed`/`aria-current`; usar para opções curtas (categoria, pagador) |
 | Tipo (receita/despesa) | `.tipo-btn` | Par exclusivo |
 | Barra segmentada | `.segmento` | Escolha única entre 2 ou 3 opções curtas, numa barra só; seleção por `aria-pressed` |
+| Indicadores do Início | `.inicio-ind`, `.inicio-ind-item` | A sobra do mês em 40 px, em fundo branco e sem bloco (o `--red` de sobra negativa só vale em branco); gasto e "vence em 7 dias" em blocos `--bloco`, 4 px entre eles |
 | Ficha em blocos | `.ficha`, `.marcas` / `.marca`, `.ficha-rodape` | Só dentro da `.ficha` o campo perde a borda e o bloco vira o campo (foco contorna o bloco, rótulo sempre visível). Ações fixas no rodapé, com `--safe-b` |
 | Sheet/modal | `.sheet` (`<dialog>`) | Fecha com Esc e toque fora; foco volta ao gatilho |
 | Navegação | `.tab-bar` + `.tab-item` (celular), barra lateral (≥ 1024 px) | Item ativo `--teal-dk`, inativo `--nav-idle`; ícones `lucide-react` + rótulo sempre |
