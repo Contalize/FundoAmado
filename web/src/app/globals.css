@@ -1716,6 +1716,10 @@ body {
   font-size: 12px;
   line-height: 1.25;
 }
+/* "R$ 123.456,78" tem de caber no bloco de 360 px sem ser cortado. */
+.inicio-ind-item:not(.destaque) .inicio-ind-valor {
+  font-size: clamp(16px, 5vw, 20px);
+}
 .inicio-ind-item.destaque {
   grid-column: 1 / -1;
   padding: 0 0 2px;
@@ -1847,9 +1851,21 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
     grid-auto-columns: minmax(0, 1fr);
     gap: 0;
   }
-  .inicio-ind-item {
+  /* No desktop não há blocos: voltam o fio e o preenchimento de sempre. */
+  .inicio-ind-item,
+  .inicio-ind-item:not(.destaque),
+  .inicio-ind-item.destaque {
     padding: 2px 20px;
     border-left: 1px solid var(--card-bd);
+    border-radius: 0;
+    background: none;
+  }
+  .inicio-ind-item:not(.destaque) .inicio-ind-sub {
+    font-size: 13px;
+    line-height: normal;
+  }
+  .inicio-ind-item:not(.destaque) .inicio-ind-valor {
+    font-size: 24px;
   }
   .inicio-ind-item:first-child {
     padding-left: 0;

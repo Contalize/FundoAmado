@@ -247,11 +247,30 @@ cartões: 6 px entre si (já vale desde a 1a)
 
 | | Antes | Depois |
 |---|---|---|
-| Painel a 360 px | 308 px | **305 px** |
-| Painel a 390 px | 292 px | **290 px** |
+| Painel a 360 px | 308 px | **303 px** |
+| Painel a 390 px | 292 px | **289 px** |
 | Sobra | 32 px | 40 px, fundo branco |
-| Blocos Gasto / Vence | sem bloco | 100 px (360) e 85 px (390), 4 px entre eles |
+| Blocos Gasto / Vence | sem bloco | 98 px (360) e 84 px (390), 4 px entre eles |
 | Entre painel e "Primeiros passos" | 6 px | 6 px (já vinha da 1a) |
-| Pior caso: "−R$ 99.999,99" a 40 px | | cabe (306 de 306 e 336 de 336), sem rolagem lateral |
+| Pior caso: sobra "−R$ 99.999,99" a 40 px | | cabe (306 de 306 e 336 de 336), sem rolagem lateral |
+| Pior caso: bloco "R$ 123.456,78" | | cabe a 360 e 390 px (valor dos blocos em `clamp(16px, 5vw, 20px)`) |
+| Desktop (1280 px) | fio e preenchimento de sempre | idem (corrigido: os blocos não valem ali) |
 
 A estimativa da Fase 2 (~305 px) acertou o 360 px por sorte. Com o preenchimento de 8 px por 10 px o painel **cresceu** (318 px nos dois): os blocos estreitam o texto de apoio, que passou a 3 linhas a 390 px. Ajustado para preenchimento 6 px por 8 px, texto de apoio dos blocos em 12 px e 2 px sob a sobra. O ganho da fatia é de hierarquia (a sobra manda), não de altura: o painel fica praticamente do mesmo tamanho.
+
+## Revisão do `avaliador-produto` (14 achados, só leitura) e o que foi feito
+
+Corrigido por decorrer dos dois commits: **2** (o teclado não fechava mais depois do toque: agora fecha no clique, menos no microfone), **8** (valor de seis dígitos passava 4 px do bloco a 360 px, confirmado e corrigido) e **12** (no desktop os blocos ganhavam fundo e preenchimento, confirmado e corrigido).
+**1** (Detalhar perderia o que o texto preencheu) **não se reproduziu**: com "Uber 24,50 pix" e o valor vazio, o Detalhar abriu com `valor=24.50&descricao=Uber`. Resta só um detalhe: a forma "lembrada" que ele guarda pode ser a anterior à do texto.
+
+Listado, não feito (fora do escopo aprovado: textos, ordem, cor com contraste a medir, ou comportamento pré-existente):
+- **3** Enter/"Avançar" do teclado no valor envia em vez de ir para a descrição (já era assim).
+- **4** o toque em "Lançar" que só mostra os campos não diz por quê (mensagem nova: texto).
+- **5** "Onde foi?" antes de campos obrigatórios e botão que não é fixo (mudaria o lugar de uma função: precisa de aprovado; é a fatia 3 do plano).
+- **6** e **7** a frase da sobra não diz o que foi descontado, e o "por dia" fica escondido no "Como chegamos" (textos novos).
+- **9** atraso em vermelho: sobre `--bloco` o `--red` dá 4,1:1 e reprova AA; só com outro fundo.
+- **10** "Vence em 7 dias" e o card "Vencimentos" somam coisas diferentes com a mesma palavra.
+- **11** "Gasto até hoje" soma todos e a sobra é só sua; a nota está longe do número.
+- **13** "Lance a renda" em mês passado abre com a data de hoje.
+- **14** o microfone usa o texto do render em que foi tocado (já existia).
+- Ideias de menos toques no Lançar (chip "Hoje" no lugar de "Quando?", lembrar o escopo): mudam o uso e o D6; só com decisão do dono.

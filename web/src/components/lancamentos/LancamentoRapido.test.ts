@@ -20,6 +20,10 @@ describe("toque numa ação com o cursor na descrição", () => {
     expect(corpo("textoAntesDoClique")).toMatch(/flushSync\([\s\S]*?aplicarTexto\(/);
   });
 
+  it("fecha o teclado depois de entregar o clique, menos no microfone ao lado do campo", () => {
+    expect(corpo("textoAntesDoClique")).toMatch(/parentElement\?\.contains\(e\.target\)\)\) campo\.blur\(\)/);
+  });
+
   it("só o botão de lançar é barrado quando do texto saiu valor ou forma", () => {
     expect(corpo("textoAntesDoClique")).toMatch(/if \(conferir && [\s\S]*?type="submit"[\s\S]*?preventDefault\(\)/);
   });

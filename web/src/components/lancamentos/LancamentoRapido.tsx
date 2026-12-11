@@ -287,6 +287,9 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
     });
     // Se do texto saiu valor ou forma, o lançar só mostra os campos e o próximo toque lança.
     if (conferir && e.target instanceof Element && e.target.closest('button[type="submit"]')) e.preventDefault();
+    // O clique já foi entregue ao alvo: o teclado fecha, como fechava antes. O microfone fica ao lado do campo e o mantém.
+    const campo = document.getElementById(idDescricao);
+    if (campo && !(e.target instanceof Node && campo.parentElement?.contains(e.target))) campo.blur();
   }
 
   function enviar(e: FormEvent<HTMLFormElement>) {
