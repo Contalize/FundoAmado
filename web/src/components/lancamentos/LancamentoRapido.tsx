@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, use, useState, useSyncExternalStore, useTransition, type FormEvent } from "react";
+import { Suspense, use, useState, useSyncExternalStore, useTransition, type FormEvent, type MouseEvent, type PointerEvent } from "react";
 import { flushSync } from "react-dom";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
@@ -268,6 +268,27 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
     return mudouDinheiro;
   }
 
+  // Com o cursor na descrição, o toque numa ação (botão ou link) não pode tirar o foco: o onBlur preencheria a categoria,
+  // tudo abaixo desceria e o clique cairia no formulário (o 1º toque se perdia, em qualquer ação abaixo da descrição).
+  // O foco fica; o texto entra no próprio clique, antes da ação tocada. pointerdown vem antes do mousedown sintético do
+  // toque, e cancelá-lo não impede o clique.
+  const idDescricao = `${idValor}-desc`;
+  const tocouAcao = (alvo: EventTarget) => alvo instanceof Element && alvo.closest("button, a") !== null;
+
+  function segurarFoco(e: PointerEvent<HTMLFormElement>) {
+    if (document.activeElement?.id === idDescricao && tocouAcao(e.target)) e.preventDefault();
+  }
+
+  function textoAntesDoClique(e: MouseEvent<HTMLFormElement>) {
+    if (document.activeElement?.id !== idDescricao || !tocouAcao(e.target)) return;
+    let conferir = false;
+    flushSync(() => {
+      conferir = aplicarTexto(descricao);
+    });
+    // Se do texto saiu valor ou forma, o lançar só mostra os campos e o próximo toque lança.
+    if (conferir && e.target instanceof Element && e.target.closest('button[type="submit"]')) e.preventDefault();
+  }
+
   function enviar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!(valorNum > 0)) {
@@ -368,7 +389,7 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
   );
 
   return (
-    <form onSubmit={enviar} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+    <form onSubmit={enviar} onPointerDown={segurarFoco} onClickCapture={textoAntesDoClique} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div>
         <label className="form-label" htmlFor={idValor}>
           Quanto?
@@ -397,7 +418,7 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
         </label>
         <div style={{ display: "flex", gap: 6 }}>
           <input
-            id={`${idValor}-desc`}
+            id={idDescricao}
             className="form-control"
             style={{ flex: 1, minWidth: 0 }}
             value={descricao}
@@ -716,20 +737,6 @@ export function LancamentoRapido({ tipo, dados, erroDados, onRecarregar, emFamil
         className="btn-submit"
         disabled={pending || !dados}
         style={{ minHeight: 52, fontSize: 17 }}
-        // Com o cursor na descrição, o toque não pode tirar o foco: o onBlur preencheria a categoria, o botão desceria
-        // e o clique se perderia. O texto entra no próprio clique, antes do envio; se dele saiu valor ou forma, este
-        // toque só mostra os campos e o próximo lança.
-        onMouseDown={(e) => {
-          if (document.activeElement?.id === `${idValor}-desc`) e.preventDefault();
-        }}
-        onClick={(e) => {
-          if (document.activeElement?.id !== `${idValor}-desc`) return;
-          let conferir = false;
-          flushSync(() => {
-            conferir = aplicarTexto(descricao);
-          });
-          if (conferir) e.preventDefault();
-        }}
       >
         {pending
           ? "Lançando…"

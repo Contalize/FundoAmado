@@ -1,18 +1,26 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-// Bug de 11/12: com o cursor na descrição, o toque em "Lançar gasto" tirava o foco, o onBlur preenchia a categoria, o
-// botão descia e o clique caía no formulário. Sem DOM nos testes do projeto, esta é só a trava contra a volta: o botão
-// não pode deixar o toque tirar o foco, e o texto entra no clique, antes do envio.
+// Bug de 11/12: com o cursor na descrição, o toque numa ação abaixo dela (lançar, forma de pagamento, conta, Detalhar)
+// tirava o foco, o onBlur preenchia a categoria, tudo descia 105 px e o clique caía no formulário. Sem DOM nos testes do
+// projeto, esta é só a trava contra a volta; a prova de toque está na mensagem do commit.
 const fonte = readFileSync("src/components/lancamentos/LancamentoRapido.tsx", "utf8");
-const botao = fonte.slice(fonte.indexOf('type="submit"'), fonte.indexOf("</button>", fonte.indexOf('type="submit"')));
+const abreForm = fonte.slice(fonte.indexOf("<form "), fonte.indexOf(">", fonte.indexOf("<form ")));
+const corpo = (nome: string) => fonte.slice(fonte.indexOf(`function ${nome}(`), fonte.indexOf("\n  }\n", fonte.indexOf(`function ${nome}(`)));
 
-describe("botão de lançar com o cursor na descrição", () => {
-  it("não deixa o toque tirar o foco do campo", () => {
-    expect(botao).toMatch(/onMouseDown=\{[\s\S]*?preventDefault\(\)/);
+describe("toque numa ação com o cursor na descrição", () => {
+  it("o formulário todo segura o foco no pointerdown, sem cancelar o clique", () => {
+    expect(abreForm).toContain("onPointerDown={segurarFoco}");
+    expect(corpo("segurarFoco")).toMatch(/preventDefault\(\)/);
+    expect(corpo("segurarFoco")).not.toMatch(/stopPropagation/);
   });
 
-  it("aplica o texto no clique, antes do envio", () => {
-    expect(botao).toMatch(/onClick=\{[\s\S]*?flushSync\([\s\S]*?aplicarTexto\(/);
+  it("o texto entra no clique, antes da ação tocada", () => {
+    expect(abreForm).toContain("onClickCapture={textoAntesDoClique}");
+    expect(corpo("textoAntesDoClique")).toMatch(/flushSync\([\s\S]*?aplicarTexto\(/);
+  });
+
+  it("só o botão de lançar é barrado quando do texto saiu valor ou forma", () => {
+    expect(corpo("textoAntesDoClique")).toMatch(/if \(conferir && [\s\S]*?type="submit"[\s\S]*?preventDefault\(\)/);
   });
 });
