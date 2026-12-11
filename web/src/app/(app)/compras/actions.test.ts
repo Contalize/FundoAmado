@@ -1033,6 +1033,59 @@ describe("biparNoCarrinho: quantidade", () => {
   });
 });
 
+describe("biparNoCarrinho: o item é meu, o produto é do catálogo", () => {
+  const EAN = "7891000100103";
+  const bipe = (extra: Record<string, string>) =>
+    form({ ean: EAN, nome: "Leite", produto: "Leite Integral Shefa 1 L", marca: "Shefa", preco: "5,20", ...extra });
+  const noItem = () => gravacoes().find((g) => g.tabela === "itens_compra")!;
+  const noCatalogo = () => gravacoes().find((g) => g.tabela === "products_catalog")!;
+
+  beforeEach(() => {
+    estado.leituras["compartilhada_com"] = { data: { compartilhada_com: null }, error: null };
+  });
+
+  it("'Leite' já na lista: o item é atualizado com o nome dele e nada duplica", async () => {
+    estado.leituras["id, nome, ean, quantidade"] = { data: [{ id: ITEM, nome: "Leite", ean: null }], error: null };
+    await biparNoCarrinho(LISTA, bipe({}));
+    expect(noItem().op).toBe("update");
+    expect(noItem().arg).toMatchObject({ preco: 5.2, ean: EAN });
+    expect(noItem().arg).not.toHaveProperty("nome");
+  });
+
+  it("item novo leva o nome da pessoa, não o do produto", async () => {
+    await biparNoCarrinho(LISTA, bipe({}));
+    expect(noItem().op).toBe("insert");
+    expect(noItem().arg).toMatchObject({ nome: "Leite", ean: EAN });
+  });
+
+  it("catálogo já com o código: o nome do produto não é sobrescrito pelo nome do item, e a marca entra", async () => {
+    await biparNoCarrinho(LISTA, bipe({}));
+    const atualiza = noCatalogo();
+    expect(atualiza.op).toBe("update");
+    expect(atualiza.arg).toMatchObject({ name: "Leite Integral Shefa 1 L", brand: "Shefa", last_paid_price: 5.2 });
+  });
+
+  it("catálogo sem o código: nasce com o nome do produto e a marca", async () => {
+    estado.leituras["id"] = { data: null, error: null };
+    await biparNoCarrinho(LISTA, bipe({}));
+    expect(noCatalogo().op).toBe("insert");
+    expect(noCatalogo().arg).toMatchObject({ barcode_ean: EAN, name: "Leite Integral Shefa 1 L", brand: "Shefa" });
+  });
+
+  it("sem produto no formulário (cliente antigo): o catálogo segue como antes, com o nome digitado e sem marca", async () => {
+    await biparNoCarrinho(LISTA, form({ ean: EAN, nome: "Leite 1L", preco: "5,90" }));
+    expect(noCatalogo().arg).toMatchObject({ name: "Leite 1L" });
+    expect(noCatalogo().arg).not.toHaveProperty("brand");
+  });
+
+  it("nome de produto e marca grandes demais são cortados no limite da coluna", async () => {
+    await biparNoCarrinho(LISTA, bipe({ produto: "P".repeat(200), marca: "M".repeat(200) }));
+    const arg = noCatalogo().arg as { name: string; brand: string };
+    expect(arg.name).toHaveLength(120);
+    expect(arg.brand).toHaveLength(80);
+  });
+});
+
 describe("biparNoCarrinho: tamanho da embalagem (0033)", () => {
   const EAN = "7891000100103";
   const bipe = (extra: Record<string, string>) => form({ ean: EAN, nome: "Requeijão 400g", preco: "20,00", ...extra });

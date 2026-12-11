@@ -328,7 +328,7 @@ function lerEmbalagem(formData: FormData): EmbalagemLida {
 }
 
 // Bipou no mercado: o produto vai para o carrinho com o preço pago. O que já está na lista (pelo código ou pelo nome)
-// é marcado; o que não está entra já no carrinho. O nome fica no catálogo da família, para o próximo bipe reconhecer.
+// é marcado; o que não está entra já no carrinho. O produto (nome e marca do código) fica no catálogo da família, para o próximo bipe reconhecer.
 // O preço pago fica no item, e os itens comprados formam o histórico de preço do produto.
 export async function biparNoCarrinho(listaId: string, formData: FormData): Promise<ActionResult> {
   return comContexto(async (ctx, supabase) => {
@@ -338,6 +338,10 @@ export async function biparNoCarrinho(listaId: string, formData: FormData): Prom
     const preco = lerPreco(formData);
     if (!ean) return falha("Código de barras inválido.");
     if (!nome || nome.length > 80) return falha("Dê um nome ao produto (até 80 letras).");
+    // `nome` é o do item na lista (o meu: "Leite"); `produto` e `marca` são os do código lido ("Leite Integral Shefa 1 L").
+    // Só o catálogo guarda o produto: o nome do item nunca o sobrescreve. Sem `produto` (cliente antigo), vale o `nome`.
+    const produto = texto(formData, "produto").slice(0, 120) || nome;
+    const marca = texto(formData, "marca").slice(0, 80);
     if (preco === "invalido") return falha("Preço inválido.");
     // O preço é o da unidade; a quantidade (2 a 99) só entra no item quando passa de 1. Tamanho de embalagem não é quantidade.
     const qtd = quantidadeDoBipe(texto(formData, "qtd"));
@@ -415,14 +419,20 @@ export async function biparNoCarrinho(listaId: string, formData: FormData): Prom
     if (noCatalogo) {
       await supabase
         .from("products_catalog")
-        .update({ name: nome, ...(preco !== null ? { last_paid_price: preco } : {}), updated_at: agora })
+        .update({
+          name: produto,
+          ...(marca ? { brand: marca } : {}),
+          ...(preco !== null ? { last_paid_price: preco } : {}),
+          updated_at: agora,
+        })
         .eq("id", noCatalogo.id)
         .eq("household_id", ctx.householdId);
     } else {
       await supabase.from("products_catalog").insert({
         household_id: ctx.householdId,
         barcode_ean: ean,
-        name: nome,
+        name: produto,
+        ...(marca ? { brand: marca } : {}),
         source: "manual",
         created_by: ctx.userId,
         ...(preco !== null ? { last_paid_price: preco } : {}),
