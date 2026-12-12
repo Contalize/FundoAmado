@@ -234,6 +234,15 @@ export function resumoDoPreco(preco: number, quantidade?: string | null): string
   return tipo === "pacote" ? fmtBRL(preco) : `${fmtBRL(preco)}/${tipo} · ${fmtBRL(totalDaLinha(preco, quantidade))}`;
 }
 
+// A conta à vista, para preço unitário e total não se confundirem: "2 × R$ 5,50 = R$ 11,00". Um só pacote não tem conta.
+export function contaDaLinha(preco: number, quantidade?: string | null): string | null {
+  const tipo = tipoDePreco(quantidade);
+  const total = fmtBRL(totalDaLinha(preco, quantidade));
+  if (tipo !== "pacote") return `${quantidade!.trim()} × ${fmtBRL(preco)}/${tipo} = ${total}`;
+  const n = multiplicadorQuantidade(quantidade);
+  return n === 1 ? null : `${String(n).replace(".", ",")} × ${fmtBRL(preco)} = ${total}`;
+}
+
 const lerQuantidade = (quantidade: string) => {
   const m = quantidade.trim().match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
   return m ? { n: Number(m[1].replace(",", ".")), un: m[2].trim() } : null;
@@ -367,10 +376,23 @@ interface ComSecao {
   secao: SecaoCompra;
 }
 
-// Itens agrupados por seção, na ordem do corredor; seção sem item não aparece. Dentro dela, a ordem
-// recebida (a de inclusão) se mantém.
-export function agruparPorSecao<T extends ComSecao>(itens: T[]): { secao: SecaoCompra; itens: T[] }[] {
-  return SECOES.map((secao) => ({ secao, itens: itens.filter((i) => i.secao === secao) })).filter(
+// A ordem em que a pessoa pegou as coisas na última compra é a ordem do mercado dela: as seções daquela compra vêm
+// primeiro, na ordem em que foram marcadas; as outras seguem a do corredor.
+export function ordemDasSecoes(ultima: { secao: SecaoCompra; comprado_em: string | null }[]): SecaoCompra[] {
+  const marcadas = ultima
+    .filter((i) => i.comprado_em && ehSecao(i.secao))
+    .sort((a, b) => Date.parse(a.comprado_em!) - Date.parse(b.comprado_em!))
+    .map((i) => i.secao);
+  return [...new Set([...marcadas, ...SECOES])];
+}
+
+// Itens agrupados por seção, na ordem do corredor (ou na aprendida); seção sem item não aparece. Dentro dela, a
+// ordem recebida (a de inclusão) se mantém.
+export function agruparPorSecao<T extends ComSecao>(
+  itens: T[],
+  ordem: readonly SecaoCompra[] = SECOES,
+): { secao: SecaoCompra; itens: T[] }[] {
+  return ordem.map((secao) => ({ secao, itens: itens.filter((i) => i.secao === secao) })).filter(
     (g) => g.itens.length > 0,
   );
 }
@@ -443,4 +465,15 @@ export function itensAcabando(
     if (diasDesde >= intervalo) acabando.push({ ...item, intervalo, diasDesde });
   }
   return acabando.sort((a, b) => b.diasDesde / b.intervalo - a.diasDesde / a.intervalo).slice(0, max);
+}
+
+// "Estou no mercado": o início da compra fica no aparelho por até 12 h (esquecido ligado, some sozinho).
+export const COMPRA_EXPIRA_MS = 12 * 60 * 60 * 1000;
+
+// Tempo desde o início da compra, em minutos (sem segundos correndo): "menos de 1 min", "23 min", "1 h 05".
+export function tempoDeCompra(inicio: number, agora: number): string {
+  const min = Math.max(0, Math.floor((agora - inicio) / 60000));
+  if (min < 1) return "menos de 1 min";
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}`;
 }

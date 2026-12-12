@@ -283,3 +283,13 @@ O e-mail só abre o site certo se, em Authentication → URL Configuration: **Si
 Aditiva: `itens_compra` ganha `situacao` (`nao_tinha` | `depois` | vazio), com `grant update (situacao)` para `authenticated`. As policies de `itens_compra` valem para a coluna nova. `fechar_compra` não muda: depois que o fechamento dá certo, o app limpa a marca dos itens daquela lista. Sem a 0038, marcar no carrinho continua funcionando; só "Não tinha" e "Depois" falham ao salvar.
 
 Provada em PGlite (0001..0037 do zero e a 0038 por cima, 12 checagens). Reverter: `alter table public.itens_compra drop column situacao;` (só perde as marcas).
+
+## Migrações 0039, 0040 e 0041: listas de rotina e evento, e rateio da compra (aplicar ANTES de publicar o código, nessa ordem)
+
+> No banco de teste: **aplicadas em 12/12/2026** pelo `db push`, com backup em `C:\Users\afons\Backups\FundoAmado\2026-12-12-teste-antes-0039\`. No banco real: **não aplicadas**.
+
+- **0039** (aditiva): `listas_compras` ganha `tipo` (`rotina` | `evento`; as listas atuais viram `rotina`), `data_evento` e `orcamento`; `itens_compra` ganha `obs`; tabela nova `lista_participantes` (pessoa da família ou nome de fora, com partes), com RLS que segue a visibilidade da lista.
+- **0040** (aditiva): tabela `lancamento_rateios` (lançamento → pessoa → devido e pago), só leitura para o app, e a função `dividir_compra`, único caminho de escrita: confere quem chama, a lista, o lançamento e se as somas fecham o valor, e troca o conjunto inteiro (repetir não duplica).
+- **0041**: recria `dividir_compra` para não apagar uma divisão de lista restrita que quem chama não vê. Só a função.
+
+É registro: não muda saldo, orçamento nem a Divisão da casa. Editar o valor do gasto depois não refaz o rateio (conferir a soma quando o acerto da Fase 6 passar a lê-lo). Provadas em PGlite (0001..0038 do zero, 0039 a 0041 por cima e os dois rollbacks, 34 checagens). Reverter: `supabase/rollback/0040_rollback.sql` e `0039_rollback.sql`, escritos para o banco de teste (apagam o que foi registrado nas colunas e tabelas novas).

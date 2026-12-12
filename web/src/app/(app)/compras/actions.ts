@@ -12,6 +12,7 @@ import {
   normalizar,
   precoValido,
   quantidadeDoBipe,
+  quantidadeEhTamanho,
   separarItens,
   sugerirSecao,
   totalSeTodosComPreco,
@@ -21,6 +22,8 @@ import {
 import type { ItemCompra, ResponsavelTipo } from "@/lib/supabase/types";
 import { ausenteNoBanco, listasDaFamilia } from "@/lib/consulta";
 import { msgErro } from "@/lib/erros";
+import { lerDadosDaLista, montarParticipantes } from "@/lib/listas";
+import { gravarParticipantes } from "@/lib/listas-db";
 import { ehUuid, numero, opcional, porcentagem, texto, VALOR_MAXIMO } from "@/lib/form";
 import { categoriaServeTipo, validarLancamento } from "@/lib/lancamentos";
 import { resolverPagador } from "@/lib/pagador";
@@ -50,7 +53,7 @@ function lerPreco(formData: FormData): number | null | "invalido" {
   return precoValido(n) ? n : "invalido";
 }
 
-export async function criarLista(formData: FormData): Promise<ActionResult> {
+export async function criarLista(formData: FormData): Promise<ActionResult & { id?: string }> {
   return comContexto(async (ctx, supabase) => {
     const nome = texto(formData, "nome");
     if (!nome || nome.length > 60) return falha("O nome da lista deve ter de 1 a 60 caracteres.");
@@ -68,14 +71,34 @@ export async function criarLista(formData: FormData): Promise<ActionResult> {
           ? null
           : marcados;
 
-    const { error } = await supabase
+    const extras = lerDadosDaLista(formData);
+    if ("erro" in extras) return falha(extras.erro);
+    const participantes = montarParticipantes(
+      formData.getAll("p_membro").map(String),
+      formData.getAll("p_nome").map(String),
+      ctx.members.map((m) => ({ id: m.id, nome: m.profiles?.display_name ?? "Alguém" })),
+    );
+    if (!participantes) return falha("Pessoa inválida.");
+
+    // Devolve o id para a tela abrir a lista recém-criada.
+    const { data, error } = await supabase
       .from("listas_compras")
-      .insert({ household_id: ctx.householdId, nome, created_by: ctx.userId, compartilhada_com: compartilhadaCom });
+      .insert({
+        household_id: ctx.householdId,
+        nome,
+        created_by: ctx.userId,
+        compartilhada_com: compartilhadaCom,
+        ...extras.campos,
+      })
+      .select("id")
+      .returns<{ id: string }[]>();
     if (error) {
       return falha(error.code === "23505" ? "Já existe uma lista com esse nome." : msgErro(error, "Não foi possível criar a lista."));
     }
+    const id = data?.[0]?.id;
+    const erroPessoas = id && participantes.length ? await gravarParticipantes(supabase, ctx, id, participantes) : null;
     revalidar();
-    return OK;
+    return { ...OK, error: erroPessoas ? "A lista foi criada, mas os participantes não foram salvos." : null, id };
   });
 }
 
@@ -196,6 +219,9 @@ export async function editarItem(id: string, formData: FormData): Promise<Action
     // "Comprei", "Não tinha" e "Depois" da ficha; sem o campo, a marca do item não muda.
     const marca = texto(formData, "estado");
     if (marca && !["comprei", "nao_tinha", "depois", "pendente"].includes(marca)) return falha("Item inválido.");
+    // Observação (0039): só entra quando a ficha a manda. Vazio apaga.
+    const obs = opcional(formData, "obs");
+    if (obs && obs.length > 200) return falha("A observação pode ter até 200 caracteres.");
     const comMarca = marca
       ? {
           comprado_em: marca === "comprei" ? new Date().toISOString() : null,
@@ -230,7 +256,7 @@ export async function editarItem(id: string, formData: FormData): Promise<Action
 
     // Ficha aberta antes de a outra pessoa pôr o item no carrinho: "Não tinha"/"Depois" dali não o tira de lá.
     const foraDoCarrinho = marca !== "" && marca !== "comprei" && !formData.has("noCarrinho");
-    const campos = { nome, quantidade, secao, preco, ...(formData.has("ean") ? { ean } : {}), ...(tamanho ? tamanho.campos : {}) };
+    const campos = { nome, quantidade, secao, preco, ...(formData.has("ean") ? { ean } : {}), ...(tamanho ? tamanho.campos : {}), ...(formData.has("obs") ? { obs } : {}) };
     const atualizar = (extra: object) => {
       const consulta = supabase
         .from("itens_compra")
@@ -293,10 +319,55 @@ export async function repetirUltimaCompra(listaId: string): Promise<ActionResult
         secao: i.secao,
         created_by: ctx.userId,
         ...(i.preco != null ? { preco: i.preco } : {}),
+        ...(i.obs ? { obs: i.obs } : {}),
         ...(i.pack_size != null ? { pack_size: i.pack_size, pack_unit: i.pack_unit, pack_count: i.pack_count } : {}),
       })),
     );
     if (error) return falha(msgErro(error, "Não foi possível repetir a compra."));
+    revalidar();
+    return OK;
+  });
+}
+
+// "Usar esta" do comparador: o preço (de um pacote) e o tamanho vão para o item. A quantidade só muda quando a pessoa
+// vai levar mais de um, ou quando estava em peso/medida (o preço passou a ser por pacote).
+export async function aplicarEmbalagem(id: string, formData: FormData): Promise<ActionResult> {
+  return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(id)) return falha("Item inválido.");
+    const preco = lerPreco(formData);
+    if (preco === null || preco === "invalido") return falha("Preço inválido.");
+    const lida = lerEmbalagem(formData);
+    if ("erro" in lida) return falha(lida.erro);
+    const levar = quantidadeDoBipe(texto(formData, "levar"));
+    if (levar === "invalida") return falha("Quantidade inválida: use um número inteiro de 1 a 99.");
+
+    const { data: item, error: erroItem } = await supabase
+      .from("itens_compra")
+      .select("*")
+      .eq("id", id)
+      .eq("household_id", ctx.householdId)
+      .is("arquivado_em", null)
+      .maybeSingle<ItemCompra>();
+    if (erroItem) return falha(msgErro(erroItem, "Não foi possível aplicar o preço."));
+    if (!item) return falha("Item não encontrado. Recarregue a página.");
+
+    const emMedida = tipoDePreco(item.quantidade) !== "pacote" || (!!item.quantidade && quantidadeEhTamanho(item.quantidade));
+    const quantidade = levar !== null ? String(levar) : emMedida ? "1" : item.quantidade;
+    const nova = lida.campos;
+    // O código de barras era de outra embalagem: não leva este preço para o histórico dela.
+    const outra =
+      nova.pack_size !== null &&
+      item.pack_size != null &&
+      (Number(item.pack_size) !== nova.pack_size || item.pack_unit !== nova.pack_unit || (item.pack_count ?? null) !== nova.pack_count);
+    const { data, error } = await supabase
+      .from("itens_compra")
+      .update({ preco, quantidade, ...(nova.pack_size !== null ? nova : {}), ...(outra && item.ean ? { ean: null } : {}) })
+      .eq("id", id)
+      .eq("household_id", ctx.householdId)
+      .is("arquivado_em", null)
+      .select("id");
+    if (error) return falha(msgErro(error, "Não foi possível aplicar o preço."));
+    if (!data?.length) return falha("Item não encontrado. Recarregue a página.");
     revalidar();
     return OK;
   });
@@ -380,7 +451,8 @@ export async function biparNoCarrinho(listaId: string, formData: FormData): Prom
       const atualizar = (extra: object) =>
         supabase
           .from("itens_compra")
-          .update({ comprado_em: agora, ean, ...comPreco, ...pacotes, ...comQtd, ...extra })
+          // Item que já estava no carrinho guarda o horário em que foi pego (é dele que sai a ordem das seções).
+          .update({ comprado_em: existente.comprado_em ?? agora, ean, ...comPreco, ...pacotes, ...comQtd, ...extra })
           .eq("id", existente.id)
           .eq("household_id", ctx.householdId)
           .is("arquivado_em", null)
@@ -889,7 +961,22 @@ export async function finalizarCompraNoMercado(
       },
     });
     if (error) return falha(msgErro(error, "Não foi possível fechar a compra."));
-    const aviso = await liberarAdiados(supabase, ctx.householdId, listaId);
+    // "Descartar": apaga só o que a pessoa viu sobrar e que continua fora do carrinho.
+    const sobras = [...new Set(formData.getAll("descartar").map(String).filter(ehUuid))].slice(0, 500);
+    const erroSobras = sobras.length
+      ? (
+          await supabase
+            .from("itens_compra")
+            .delete()
+            .in("id", sobras)
+            .eq("household_id", ctx.householdId)
+            .eq("lista_id", listaId)
+            .is("comprado_em", null)
+            .is("arquivado_em", null)
+        ).error
+      : null;
+    const adiados = await liberarAdiados(supabase, ctx.householdId, listaId);
+    const aviso = erroSobras ? "A compra foi lançada, mas os itens que sobraram continuam na lista." : adiados;
     const resultado = { ...OK, error: aviso, lancamentoId: String(lancamentoId) };
 
     revalidar();

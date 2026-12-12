@@ -58,6 +58,7 @@ export function EditarItem({ item, onRemover, children }: Props) {
   const [qtd, setQtd] = useState(item.quantidade ?? "");
   const [preco, setPreco] = useState(item.preco ?? 0);
   const [secao, setSecao] = useState<ItemCompra["secao"]>(item.secao);
+  const [obs, setObs] = useState(item.obs ?? "");
   const [embalagem, setEmbalagem] = useState<Tamanho | null>(original);
   const [ean, setEan] = useState<string | null>(item.ean ?? null);
   const [lido, setLido] = useState<{ nome: string | null; ultimo: number | null; doItem?: UltimaDoItem | null } | null>(null);
@@ -74,6 +75,7 @@ export function EditarItem({ item, onRemover, children }: Props) {
     setQtd(item.quantidade ?? "");
     setPreco(item.preco ?? 0);
     setSecao(item.secao);
+    setObs(item.obs ?? "");
     setEmbalagem(original);
     setEan(item.ean ?? null);
     ref.current?.showModal();
@@ -158,6 +160,8 @@ export function EditarItem({ item, onRemover, children }: Props) {
     dados.set("quantidade", qtd);
     dados.set("secao", secao);
     dados.set("preco", preco > 0 ? preco.toFixed(2) : "");
+    // Só quando mudou, como o código: não desfaz o que a outra pessoa escreveu.
+    if (obs.trim() !== (item.obs ?? "")) dados.set("obs", obs.trim());
     if (marca) dados.set("estado", marca === marcaAtual ? "pendente" : marca);
     if (item.comprado_em) dados.set("noCarrinho", "1");
     // Código e tamanho só vão quando mudaram: o que a outra pessoa gravou não é desfeito por uma ficha aberta antes.
@@ -326,6 +330,20 @@ export function EditarItem({ item, onRemover, children }: Props) {
                 </button>
               ))}
             </div>
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor={`${titulo}-obs`}>
+              Observação <span>(opcional)</span>
+            </label>
+            <input
+              id={`${titulo}-obs`}
+              className="form-control"
+              value={obs}
+              onChange={(e) => setObs(e.target.value)}
+              placeholder="Ex.: sem lactose, a marca de sempre"
+              maxLength={200}
+              autoComplete="off"
+            />
           </div>
           {/* Os três blocos se explicam na tela; o nome do grupo fica para o leitor de tela. */}
           <div className="marcas" role="group" aria-label="Neste mercado">

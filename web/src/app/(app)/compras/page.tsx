@@ -11,11 +11,12 @@ import {
   categoriaDoMercado,
   itensAcabando,
   itensFrequentes,
-  normalizar,
   situacaoDoMercado,
   subtotalItens,
   tipoDePreco,
+  totalDaLinha,
   totalSeTodosComPreco,
+  ordemDasSecoes,
   ultimaCompra,
   ultimoPreco,
   type ItemDeHistorico,
@@ -26,63 +27,21 @@ import { subtituloDoProduto } from "@/lib/produtos";
 import { ehUuid } from "@/lib/form";
 import { fmtBRL, MONTH_NAMES } from "@/lib/format";
 import { ActionButton } from "@/components/ActionButton";
-import { ActionForm } from "@/components/ActionForm";
 import { AdicionarItem } from "@/components/compras/AdicionarItem";
-import { BotaoComparar, ComparadorEmbalagens } from "@/components/compras/ComparadorEmbalagens";
+import { ListaAtualAVista, NovaLista } from "@/components/compras/NovaLista";
+import { ComecarCompra, TelaDaCompra } from "@/components/compras/ModoMercado";
+import { FolhaDePreco } from "@/components/compras/FolhaDePreco";
+import { BotaoDividir, DividirConta } from "@/components/compras/DividirConta";
+import { ComparadorEmbalagens } from "@/components/compras/ComparadorEmbalagens";
 import { AtualizarSozinha } from "@/components/compras/AtualizarSozinha";
+import { OpcoesDaLista } from "@/components/compras/OpcoesDaLista";
+import { resumoDaLista, type Participante } from "@/lib/listas";
 import { FinalizarCompraModal } from "@/components/compras/FinalizarCompraModal";
 import { ItemDaLista } from "@/components/compras/ItemDaLista";
 import { PainelDespensa, type ItemDespensa } from "@/components/compras/PainelDespensa";
 import { TelaAcesa } from "@/components/compras/TelaAcesa";
 import type { Categoria, HouseholdMember, ItemCompra, ListaCompras } from "@/lib/supabase/types";
-import { criarLista, excluirLista, limparComprados, repetirUltimaCompra } from "./actions";
-
-// "Quem vê?": só com mais de uma pessoa na família. Todas marcadas = a família inteira (inclusive quem entrar depois).
-function NovaLista({ padrao, outros }: { padrao?: string; outros: { id: string; nome: string }[] }) {
-  return (
-    <ActionForm action={criarLista} resetOnSuccess style={{ marginTop: 14 }}>
-      <div className="form-group">
-        <label className="form-label" htmlFor="nova-lista-nome">
-          Nome da lista
-        </label>
-        <input
-          id="nova-lista-nome"
-          name="nome"
-          className="form-control"
-          defaultValue={padrao}
-          placeholder="Ex.: Mercado, Farmácia, Casa"
-          maxLength={60}
-          autoComplete="off"
-          required
-        />
-      </div>
-      {outros.length === 1 && (
-        <label className="chip" style={{ marginBottom: 12 }}>
-          <input type="checkbox" name="so_eu" style={{ accentColor: "var(--teal-dk)", margin: 0 }} />
-          Só eu vejo esta lista
-        </label>
-      )}
-      {outros.length > 1 && (
-        <fieldset className="form-group" style={{ border: 0, padding: 0, margin: "0 0 12px" }}>
-          <legend className="form-label">Quem vê esta lista?</legend>
-          <input type="hidden" name="quem_ve" value="1" />
-          <div className="chips">
-            {outros.map((o) => (
-              <label key={o.id} className="chip">
-                <input type="checkbox" name="com" value={o.id} defaultChecked style={{ accentColor: "var(--teal-dk)", margin: 0 }} />
-                {o.nome}
-              </label>
-            ))}
-          </div>
-          <p className="form-hint">Você sempre vê. Desmarque quem não deve ver a lista nem os itens dela.</p>
-        </fieldset>
-      )}
-      <button type="submit" className="btn-submit">
-        Criar lista
-      </button>
-    </ActionForm>
-  );
-}
+import { limparComprados, repetirUltimaCompra } from "./actions";
 
 interface Mercado {
   orcado: number;
@@ -185,6 +144,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
   }
 
   const listas = unwrap(resListas);
+  const membros = ctx.members.map((m) => ({ id: m.id, nome: m.profiles?.display_name ?? "Alguém" }));
   const outros = ctx.members
     .filter((m) => m.id !== ctx.memberId)
     .map((m) => ({ id: m.id, nome: m.profiles?.display_name ?? "Alguém" }));
@@ -203,7 +163,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
               ? "Você escolhe quem vê cada lista, e ela se atualiza para quem vê."
               : "Só você está nesta família por enquanto. Quando a outra pessoa entrar (menu Conta, Família e convites), ela passa a ver as listas."}
           </p>
-          <NovaLista padrao="Mercado" outros={outros} />
+          <NovaLista primeira outros={outros} membros={membros} />
         </div>
       </>
     );
@@ -218,7 +178,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
   const categoriaMercado = resCategorias.error ? undefined : categoriaDoMercado(categoriasDespesa);
   const { inicio, fimExclusivo } = rangeDoMes(hoje.mes, hoje.ano);
   const nada = { data: null, error: null };
-  const [resItens, resHistorico, resArquivados, resDespensa, resOrcamento, resGasto] = await Promise.all([
+  const [resItens, resHistorico, resArquivados, resDespensa, resOrcamento, resGasto, resPessoas] = await Promise.all([
     supabase
       .from("itens_compra")
       .select("*")
@@ -238,13 +198,13 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
     // Só para "Repetir a última compra" (a lista tem que estar vazia para o botão aparecer).
     supabase
       .from("itens_compra")
-      .select("id, arquivado_em")
+      .select("id, arquivado_em, secao, comprado_em")
       .eq("household_id", ctx.householdId)
       .eq("lista_id", atual.id)
       .not("arquivado_em", "is", null)
       .order("arquivado_em", { ascending: false })
       .limit(200)
-      .returns<{ id: string; arquivado_em: string | null }[]>(),
+      .returns<{ id: string; arquivado_em: string | null; secao: ItemCompra["secao"]; comprado_em: string | null }[]>(),
     supabase
       .from("pantry_items")
       .select("id, name, barcode_ean, quantity, min_quantity, unit")
@@ -270,7 +230,18 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
           .lt("data", fimExclusivo)
           .returns<{ valor: number }[]>()
       : nada,
+    supabase
+      .from("lista_participantes")
+      .select("membro_id, nome, partes")
+      .eq("household_id", ctx.householdId)
+      .eq("lista_id", atual.id)
+      .order("created_at")
+      .returns<Participante[]>(),
   ]);
+  // Antes da 0039 a tabela não existe: a lista fica sem participantes.
+  const participantes = ausenteNoBanco(resPessoas.error) ? [] : unwrap(resPessoas);
+  const resumo = resumoDaLista(atual, participantes.length);
+  const criei = atual.created_by === ctx.userId;
   const itens = unwrap(resItens);
   // Marca (ou nome do produto) do código bipado, por baixo do nome do item. Só enfeite: se a leitura falha, a linha fica como era.
   const eansDaLista = [...new Set(itens.flatMap((i) => (i.ean ? [i.ean] : [])))];
@@ -297,6 +268,13 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
   const comprando = noCarrinho.length > 0 && pendentes.length > 0;
   const ultima = ultimaCompra(unwrap(resArquivados));
 
+  const ordem = ordemDasSecoes(ultima);
+  const paraDividir = (i: ItemCompra) => ({
+    id: i.id,
+    nome: i.nome,
+    total: i.preco != null ? totalDaLinha(i.preco, i.quantidade) : 0,
+  });
+
   const mercado: Mercado | null =
     categoriaMercado && !resOrcamento.error && !resGasto.error
       ? {
@@ -311,29 +289,64 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
   const pctCarrinho = ativos.length > 0 ? Math.round((noCarrinho.length / ativos.length) * 100) : 0;
 
   return (
-    <>
-      <PageHead titulo="Mercado" />
+    <TelaDaCompra
+      key={atual.id}
+      listaId={atual.id}
+      nomeLista={atual.nome}
+      noCarrinho={noCarrinho.length}
+      ativos={ativos.length}
+      totalCarrinho={totalCarrinho}
+      previsto={totalEstimado}
+      semPreco={ativos.length - comPreco}
+      orcamento={Number(atual.orcamento ?? 0)}
+    >
+      <div className="fora-da-compra">
+        <PageHead titulo="Mercado" />
+      </div>
       <AtualizarSozinha householdId={ctx.householdId} />
       <TelaAcesa ativa={comprando} />
 
-      {/* Com uma lista só, a pílula repetia o título ("Mercado" sob "Mercado"): só aparece para trocar de lista. */}
-      {(listas.length > 1 || normalizar(atual.nome) !== "mercado") && (
-        <div className="chips compra-listas" role="navigation" aria-label="Listas de compras">
-          {listas.map((l) => (
-            <Link
-              key={l.id}
-              href={`/compras?lista=${l.id}`}
-              className="chip"
-              aria-current={l.id === atual.id ? "true" : undefined}
-            >
-              {l.nome}
-              {quemVe(l, ctx.members, ctx.memberId) && (
-                <span style={{ fontWeight: 400, fontSize: 12 }}> · {quemVe(l, ctx.members, ctx.memberId)}</span>
-              )}
-            </Link>
-          ))}
+      <div className="fora-da-compra">
+        {/* Listas no topo, sempre: trocar de lista e criar outra (churrasco, farmácia) a um toque. */}
+        <div className="compra-listas-barra">
+          <nav className="compra-listas" aria-label="Listas de compras">
+            {listas.map((l) => (
+              <Link
+                key={l.id}
+                href={`/compras?lista=${l.id}`}
+                className="chip"
+                aria-current={l.id === atual.id ? "true" : undefined}
+              >
+                {l.nome}
+                {quemVe(l, ctx.members, ctx.memberId) && (
+                  <span style={{ fontWeight: 400, fontSize: 12 }}> · {quemVe(l, ctx.members, ctx.memberId)}</span>
+                )}
+              </Link>
+            ))}
+          </nav>
+          <NovaLista outros={outros} membros={membros} />
+          <ListaAtualAVista listaId={atual.id} />
         </div>
-      )}
+        <div className="compra-lista-cabecalho">
+          <p>
+            <strong>{atual.nome}</strong>
+            {resumo && <span> · {resumo}</span>}
+          </p>
+          <OpcoesDaLista
+            listaId={atual.id}
+            nome={atual.nome}
+            membros={membros}
+            configura={criei}
+            podeExcluir={atual.compartilhada_com === null || criei}
+            inicial={{
+              tipo: atual.tipo ?? "rotina",
+              data_evento: atual.data_evento ?? null,
+              orcamento: atual.orcamento ?? null,
+              participantes,
+            }}
+          />
+        </div>
+      </div>
 
       <AdicionarItem
         key={atual.id}
@@ -344,36 +357,54 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
         itensDaLista={itens.map((i) => ({ nome: i.nome, ean: i.ean ?? null, comprado: !!i.comprado_em }))}
       />
 
-      <BotaoComparar />
-
-      {ativos.length > 0 && (
-        <div className="card compra-progresso">
-          <div className="compra-progresso-topo">
-            <span>
-              No carrinho: <strong>{noCarrinho.length}</strong> de {ativos.length} ({pctCarrinho}%)
-            </span>
-            <span className="subtotal">Subtotal: {fmtBRL(totalCarrinho)}</span>
-          </div>
-          <div
-            className="budget-bar compra-orcamento"
-            role="progressbar"
-            aria-valuenow={pctCarrinho}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label="Progresso dos itens no carrinho"
-          >
-            <div className="budget-fill casal" style={{ width: `${pctCarrinho}%`, transition: "width 0.2s ease" }} />
-          </div>
-          {comPreco > 0 && (
-            <p className="list-meta">
-              Total estimado da lista: <strong>{fmtBRL(totalEstimado)}</strong>
-              {comPreco < ativos.length && ` (${comPreco} de ${ativos.length} ${ativos.length === 1 ? "item" : "itens"} com preço)`}
-            </p>
-          )}
+      <div className="fora-da-compra">
+        {/* Começar a compra: a tela vira modo foco. Comparar embalagens fica na barra da compra e na ficha do item. */}
+        <div className="compra-atalhos-topo">
+          {ativos.length > 0 && <ComecarCompra listaId={atual.id} />}
         </div>
-      )}
 
-      {mercado && <LinhaDoMercado mercado={mercado} estimado={totalEstimado} mes={hoje.mes} />}
+        {ativos.length > 0 && (
+          <div className="card compra-progresso">
+            <div className="compra-progresso-topo">
+              <span>
+                No carrinho: <strong>{noCarrinho.length}</strong> de {ativos.length} ({pctCarrinho}%)
+              </span>
+              <span className="subtotal">Subtotal: {fmtBRL(totalCarrinho)}</span>
+            </div>
+            <div
+              className="budget-bar compra-orcamento"
+              role="progressbar"
+              aria-valuenow={pctCarrinho}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Progresso dos itens no carrinho"
+            >
+              <div className="budget-fill casal" style={{ width: `${pctCarrinho}%`, transition: "width 0.2s ease" }} />
+            </div>
+            {comPreco > 0 && (
+              <p className="list-meta">
+                Total estimado da lista: <strong>{fmtBRL(totalEstimado)}</strong>
+                {comPreco < ativos.length && ` (${comPreco} de ${ativos.length} ${ativos.length === 1 ? "item" : "itens"} com preço)`}
+              </p>
+            )}
+            {!!atual.orcamento && (
+              <p className="list-meta">
+                Orçamento da lista: <strong>{fmtBRL(Number(atual.orcamento))}</strong>
+                {totalEstimado > Number(atual.orcamento)
+                  ? ` · o previsto passa ${fmtBRL(totalEstimado - Number(atual.orcamento))}`
+                  : ` · restam ${fmtBRL(Number(atual.orcamento) - totalEstimado)} depois desta lista`}
+              </p>
+            )}
+            {(totalCarrinho > 0 || totalEstimado > 0) && (
+              <div className="row-actions compra-progresso-acoes">
+                <BotaoDividir />
+              </div>
+            )}
+          </div>
+        )}
+
+        {mercado && atual.tipo !== "evento" && <LinhaDoMercado mercado={mercado} estimado={totalEstimado} mes={hoje.mes} />}
+      </div>
 
       {itens.length === 0 && (
         <div className="empty">
@@ -394,7 +425,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
       )}
 
       <div className="compra-secoes">
-        {agruparPorSecao(pendentes).map((grupo) => (
+        {agruparPorSecao(pendentes, ordem).map((grupo) => (
           <section key={grupo.secao} className="card compra-grupo">
             <h2 className="compra-secao">
               {grupo.secao} <span>{grupo.itens.length}</span>
@@ -451,7 +482,9 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
               listaDaFamilia={atual.compartilhada_com === null}
               totalCarrinho={totalSeTodosComPreco(noCarrinho)}
               semPreco={noCarrinho.filter((i) => i.preco == null).length}
-              noCarrinho={noCarrinho.map((i) => i.id)}
+              noCarrinho={noCarrinho.map(paraDividir)}
+              sobras={[...pendentes, ...adiados].map((i) => i.id)}
+              temDivisao={participantes.length > 1}
               categorias={categoriasDespesa}
               members={ctx.members}
               meuMembroId={ctx.memberId}
@@ -479,28 +512,28 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
         </section>
       )}
 
-      <details className="card">
-        <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Nova lista</summary>
-        <NovaLista outros={outros} />
-      </details>
+      <div className="fora-da-compra">
+        <PainelDespensa listaId={atual.id} itens={resDespensa.data ?? []} />
+      </div>
 
-      <details className="card">
-        <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Opções desta lista</summary>
-        <div className="row-actions">
-          {(atual.compartilhada_com === null || atual.created_by === ctx.userId) && (
-          <ActionButton
-            className="row-action-btn excluir"
-            label="Excluir lista"
-            confirmMsg={`Excluir a lista "${atual.nome}" e todos os itens dela?`}
-            action={excluirLista.bind(null, atual.id)}
-          />
-          )}
-        </div>
-      </details>
+      <ComparadorEmbalagens key={`comparar-${atual.id}`} itens={ativos.map((i) => ({ id: i.id, nome: i.nome }))} />
 
-      <PainelDespensa listaId={atual.id} itens={resDespensa.data ?? []} />
+      <DividirConta
+        key={`dividir-${atual.id}`}
+        listaId={atual.id}
+        nomeLista={atual.nome}
+        valorSugerido={totalCarrinho > 0 ? totalCarrinho : totalEstimado}
+        semPreco={(noCarrinho.length > 0 ? noCarrinho : ativos).filter((i) => i.preco == null).length}
+        itens={(noCarrinho.length > 0 ? noCarrinho : ativos).map(paraDividir)}
+        listaToda={
+          noCarrinho.length > 0 && pendentes.length > 0 ? { valor: totalEstimado, itens: ativos.map(paraDividir) } : undefined
+        }
+        familia={membros}
+        participantes={participantes}
+        meuMembroId={ctx.memberId}
+      />
 
-      <ComparadorEmbalagens />
-    </>
+      <FolhaDePreco />
+    </TelaDaCompra>
   );
 }

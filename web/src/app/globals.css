@@ -2624,11 +2624,40 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
 }
 
 /* ── Lista de compras (/compras) ─────────────────────────────────── */
+/* Listas no topo: as listas rolam de lado; "+ Nova lista" fica fixo à direita, sempre à vista. */
+.compra-listas-barra {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
 .compra-listas {
-  margin-bottom: 12px;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0;
+}
+.compra-listas::-webkit-scrollbar {
+  display: none;
 }
 .compra-listas .chip {
+  flex: none;
+  min-height: 44px;
+  white-space: nowrap;
   text-decoration: none;
+}
+.compra-nova-lista {
+  flex: none;
+  min-height: 44px;
+  border-style: dashed;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.compra-atalhos {
+  margin-top: 6px;
 }
 .compra-add-linha {
   display: flex;
@@ -2707,16 +2736,91 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
-/* Seções lado a lado quando há espaço (computador); no celular, uma coluna. */
-.compra-secoes {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  column-gap: 6px;
-  align-items: start;
+/* Uma coluna sempre (lista se lê de cima para baixo); no computador, centralizada. */
+.compra-pagina {
+  width: 100%;
+  max-width: 680px;
+  margin-inline: auto;
 }
-/* Mercado compacto: a lista é o que importa. */
-.compra-grupo {
-  padding: 8px 12px 0;
+.compra-secoes {
+  display: flex;
+  flex-direction: column;
+}
+/* Mercado compacto: a lista é o que importa. `clip` corta os cantos sem impedir o cabeçalho fixo (hidden impediria). */
+.card.compra-grupo {
+  overflow: clip;
+  padding: 0 12px;
+}
+/* O nome da seção fica preso no alto enquanto os itens dela passam. O -12px é o respiro do .content no celular. */
+.compra-grupo > .compra-secao {
+  position: sticky;
+  top: var(--topo-app, -12px);
+  z-index: 3;
+  margin: 0 -12px;
+  padding: 8px 12px 4px;
+  background: var(--card-bg);
+}
+.compra-lista-cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.compra-lista-cabecalho p {
+  margin: 0;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--ink-3);
+}
+.compra-lista-cabecalho strong {
+  color: var(--ink);
+}
+.compra-opcoes {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--card-bd);
+  border-radius: var(--radius-sm);
+  background: var(--card-bg);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.compra-mais-da-lista {
+  margin-bottom: 8px;
+}
+.compra-mais-da-lista > summary {
+  min-height: 44px;
+  display: list-item;
+  list-style-position: inside;
+  padding: 12px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.compra-conta {
+  font-variant-numeric: tabular-nums;
+}
+.chip.compra-preco.vazio {
+  border-style: dashed;
+  color: var(--ink-3);
+}
+.compra-preco-un {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+.compra-carrinho > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.compra-carrinho > summary > .compra-secao {
+  flex: 1;
 }
 .compra-grupo .row-actions {
   margin-bottom: 12px;
@@ -2788,7 +2892,282 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
   width: 100%;
   min-height: 44px;
   justify-content: center;
+}
+/* "Estou no mercado" e "Comparar embalagens" dividem a linha; sozinho, o Comparar ocupa tudo. */
+.compra-atalhos-topo {
+  display: flex;
+  gap: 6px;
   margin-bottom: 6px;
+}
+.compra-atalhos-topo > * {
+  flex: 1;
+  min-width: 0;
+}
+.compra-comecar {
+  min-height: 44px;
+  justify-content: center;
+}
+.compra-progresso-acoes {
+  margin: 6px 0 0;
+}
+/* ── "Estou no mercado": modo foco ─────────────────────────────── */
+.compra-pagina[data-mercado] .fora-da-compra,
+.compra-pagina[data-mercado] .compra-frequentes,
+.compra-pagina[data-mercado] .compra-mais {
+  display: none;
+}
+/* Resumo preso no alto (o -12px é o respiro do .content no celular). */
+.compra-topo {
+  position: sticky;
+  top: var(--topo-app, -12px);
+  z-index: 20;
+  margin-bottom: 8px;
+  padding: 6px 12px 8px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-bd);
+  border-radius: var(--radius);
+  box-shadow: var(--card-shadow);
+  font-variant-numeric: tabular-nums;
+}
+.compra-topo p {
+  margin: 0;
+}
+.compra-topo-linha {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.compra-topo-linha strong {
+  color: var(--ink);
+}
+.compra-topo svg {
+  vertical-align: -2px;
+}
+.compra-topo-total strong {
+  font-size: 22px;
+  font-weight: 800;
+}
+.compra-topo-info {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.compra-topo-info.acima {
+  color: var(--despesa-txt);
+  font-weight: 700;
+}
+.compra-barra-encerrar {
+  min-height: 44px;
+  margin-right: -6px;
+  padding: 0 8px;
+  border: none;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--teal-dk);
+  cursor: pointer;
+}
+/* Ações de gôndola, presas ao pé (o .content já reserva a barra de abas). */
+.compra-barra {
+  position: sticky;
+  bottom: 0;
+  z-index: 25;
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 8px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-bd);
+  border-radius: var(--radius);
+  box-shadow: 0 -2px 14px rgba(34, 33, 31, 0.1);
+}
+.compra-barra-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 72px;
+  min-height: 48px;
+  border: 1px solid var(--card-bd);
+  border-radius: var(--radius-sm);
+  background: var(--card-bg);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.compra-barra-btn:active {
+  transform: scale(0.95);
+}
+.compra-barra-finalizar {
+  flex: 1;
+  width: auto;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+/* O aviso com "Desfazer" não pode tampar a barra. */
+body:has(.compra-pagina[data-mercado]) .aviso-area {
+  bottom: calc(var(--tab-h) + var(--safe-b) + 84px);
+}
+/* Na gôndola o Finalizar é o da barra de baixo: um só na tela. */
+.compra-pagina[data-mercado] .compra-finalizar-botao {
+  display: none;
+}
+/* Na gôndola, alvos maiores. */
+.compra-pagina[data-mercado] .compra-grupo > .compra-secao {
+  top: calc(var(--topo-compra) + var(--topo-app, -12px));
+}
+/* No computador quem rola é a página: o que fica preso para logo abaixo do cabeçalho do app. */
+@media (min-width: 1024px) {
+  .compra-pagina {
+    --topo-app: 71px;
+  }
+}
+.compra-pagina[data-mercado] .compra-check {
+  width: 56px;
+  min-height: 64px;
+}
+.compra-pagina[data-mercado] .compra-box {
+  width: 30px;
+  height: 30px;
+}
+.compra-pagina[data-mercado] .compra-abrir {
+  min-height: 64px;
+  font-size: 17px;
+}
+/* Marcado: sai da frente na hora; o servidor o leva para "No carrinho". Se falhar, a marca volta e o item também. */
+.compra-pagina[data-mercado] .compra-secoes .compra-item.feito {
+  animation: compra-sai 0.35s ease 0.15s forwards;
+}
+@keyframes compra-sai {
+  to {
+    opacity: 0;
+    transform: translateY(12px);
+    visibility: hidden;
+    height: 0;
+    min-height: 0;
+    overflow: hidden;
+    border-width: 0;
+  }
+}
+.compra-opcao {
+  margin: 0 0 8px;
+  padding: 8px;
+  border: 1px solid var(--card-bd);
+  border-radius: var(--radius-sm);
+}
+.compra-opcao.venceu {
+  border-color: var(--casal);
+  box-shadow: inset 0 0 0 1px var(--casal);
+}
+/* A legenda dentro da caixa, para a borda não riscar o texto. */
+.compra-opcao > legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 6px;
+}
+.compra-opcao > legend + * {
+  clear: both;
+}
+.compra-levar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 0;
+}
+.compra-levar .form-label {
+  margin: 0;
+}
+.compra-levar output {
+  min-width: 44px;
+  text-align: center;
+  font-weight: 700;
+}
+.racha-linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+}
+.racha-linha > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.racha-linha .form-control {
+  width: 128px;
+  text-align: right;
+}
+.racha-item {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--card-bd);
+}
+.racha-item .chips {
+  margin-top: 6px;
+}
+.racha-item .chip {
+  min-height: 44px;
+}
+.compra-preco-grande {
+  font-size: 28px;
+  font-weight: 800;
+  text-align: center;
+}
+.racha-valor {
+  font-size: 20px;
+  font-weight: 800;
+}
+.racha-novo {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.racha-novo .form-control {
+  flex: 1;
+  min-width: 0;
+}
+.racha-partes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.racha-partes li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--card-bd);
+  font-size: 15px;
+}
+.racha-partes li:last-child {
+  border-bottom: none;
+}
+.racha-enviar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.racha-partes strong {
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+  .compra-pagina[data-mercado] .compra-secoes .compra-item.feito {
+    animation-duration: 0.01s;
+  }
+  .compra-barra-btn:active {
+    transform: none;
+  }
 }
 .chip.compra-preco {
   flex: none;

@@ -1,8 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  tempoDeCompra,
   agruparPorSecao,
   categoriaDoMercado,
+  contaDaLinha,
+  ordemDasSecoes,
   ehSecao,
   extrairUnidadeItem,
   interpretarItemCompra,
@@ -467,5 +470,44 @@ describe("dividirLista ('Não tinha' e 'Depois', 0038)", () => {
     const r = dividirLista([item("e", 5, { comprado_em: "2026-12-11T10:00:00Z", situacao: "depois" })]);
     expect(r.noCarrinho).toHaveLength(1);
     expect(r.adiados).toHaveLength(0);
+  });
+});
+
+describe("tempoDeCompra", () => {
+  const t0 = Date.UTC(2026, 11, 12, 10, 0);
+  it("conta em minutos e depois em horas", () => {
+    expect(tempoDeCompra(t0, t0 + 30_000)).toBe("menos de 1 min");
+    expect(tempoDeCompra(t0, t0 + 23 * 60_000 + 59_000)).toBe("23 min");
+    expect(tempoDeCompra(t0, t0 + 65 * 60_000)).toBe("1 h 05");
+  });
+  it("relógio do aparelho para trás não dá tempo negativo", () => {
+    expect(tempoDeCompra(t0, t0 - 60_000)).toBe("menos de 1 min");
+  });
+});
+
+describe("contaDaLinha", () => {
+  const limpa = (s: string | null) => s?.replace(/\s/g, " ") ?? null;
+  it("mostra quantidade × unitário = total", () => {
+    expect(limpa(contaDaLinha(5.5, "2"))).toBe("2 × R$ 5,50 = R$ 11,00");
+    expect(limpa(contaDaLinha(30, "1,5 kg"))).toBe("1,5 kg × R$ 30,00/kg = R$ 45,00");
+  });
+  it("um pacote só não tem conta", () => {
+    expect(contaDaLinha(5.5, null)).toBeNull();
+    expect(contaDaLinha(18.9, "500 g")).toBeNull();
+  });
+});
+
+describe("ordemDasSecoes", () => {
+  it("segue a ordem em que os itens foram marcados e completa com a do corredor", () => {
+    const ordem = ordemDasSecoes([
+      { secao: "Bebidas", comprado_em: "2026-12-01T10:05:00Z" },
+      { secao: "Limpeza", comprado_em: "2026-12-01T10:01:00Z" },
+      { secao: "Bebidas", comprado_em: "2026-12-01T10:09:00Z" },
+    ]);
+    expect(ordem.slice(0, 3)).toEqual(["Limpeza", "Bebidas", "Hortifruti"]);
+    expect(ordem).toHaveLength(SECOES.length);
+  });
+  it("sem compra anterior, é a do corredor", () => {
+    expect(ordemDasSecoes([])).toEqual([...SECOES]);
   });
 });
