@@ -221,3 +221,11 @@ export function lerNumero(texto: string): number | null {
   const n = Number(t);
   return n > 0 && Number.isFinite(n) ? n : null;
 }
+
+// 1000 g → "1 kg", 1500 ml → "1,5 L": a quantidade como se fala.
+export function medidaLegivel(valor: number, unidade: UnidadeComparar): string {
+  const sobe = valor >= 1000 && (unidade === "g" || unidade === "ml");
+  const n = sobe ? valor / 1000 : valor;
+  const un = sobe ? (unidade === "g" ? "kg" : "L") : unidade === "l" ? "L" : unidade;
+  return `${n.toLocaleString("pt-BR", { maximumFractionDigits: 3 })} ${un}`;
+}

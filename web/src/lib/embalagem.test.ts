@@ -13,6 +13,7 @@ import {
   embalagemParaGuardar,
   fmtCusto,
   type UnidadeEmbalagem,
+  medidaLegivel,
 } from "./embalagem";
 
 describe("custoNormalizado", () => {
@@ -237,5 +238,16 @@ describe("compararVarias", () => {
   it("peso com volume não se compara; custos iguais empatam", () => {
     expect(compararVarias([e(5, 1, "kg"), e(5, 1, "l")]).tipo).toBe("incomparavel");
     expect(compararVarias([e(5, 500, "ml"), e(10, 1, "l")]).tipo).toBe("empate");
+  });
+});
+
+describe("medidaLegivel", () => {
+  it("sobe de unidade a partir de 1000 e usa vírgula", () => {
+    expect(medidaLegivel(1000, "g")).toBe("1 kg");
+    expect(medidaLegivel(1000, "ml")).toBe("1 L");
+    expect(medidaLegivel(1500, "g")).toBe("1,5 kg");
+    expect(medidaLegivel(500, "g")).toBe("500 g");
+    expect(medidaLegivel(1.5, "l")).toBe("1,5 L");
+    expect(medidaLegivel(12, "un")).toBe("12 un");
   });
 });

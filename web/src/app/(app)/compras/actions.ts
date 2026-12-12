@@ -18,6 +18,9 @@ import {
   totalSeTodosComPreco,
   ultimaCompra,
   ultimoPreco,
+  ehMesmoProduto,
+  somarQuantidades,
+  type ItemParecido,
 } from "@/lib/compras";
 import type { ItemCompra, ResponsavelTipo } from "@/lib/supabase/types";
 import { ausenteNoBanco, listasDaFamilia } from "@/lib/consulta";
@@ -231,11 +234,11 @@ export async function editarItem(id: string, formData: FormData): Promise<Action
 
     const { data: atual, error: erroItem } = await supabase
       .from("itens_compra")
-      .select("lista_id")
+      .select("lista_id, nome")
       .eq("id", id)
       .eq("household_id", ctx.householdId)
       .is("arquivado_em", null)
-      .maybeSingle<{ lista_id: string }>();
+      .maybeSingle<{ lista_id: string; nome?: string }>();
     if (erroItem) return falha(msgErro(erroItem, "Não foi possível salvar o item."));
     if (!atual) return falha("Item não encontrado. Recarregue a página.");
 
@@ -248,7 +251,7 @@ export async function editarItem(id: string, formData: FormData): Promise<Action
       .neq("id", id)
       .returns<{ nome: string; ean?: string | null }[]>();
     if (erroOutros) return falha(msgErro(erroOutros, "Não foi possível salvar o item."));
-    if (outros?.some((i) => normalizar(i.nome) === normalizar(nome))) {
+    if (normalizar(atual.nome ?? "") !== normalizar(nome) && outros?.some((i) => normalizar(i.nome) === normalizar(nome))) {
       return falha(`"${nome}" já está na lista.`);
     }
     const dono = ean ? outros?.find((i) => i.ean === ean) : undefined;
@@ -1038,7 +1041,9 @@ export async function adicionarItemNatural(
   listaId: string,
   entradaBruta: string,
   eanOpcional?: string,
-): Promise<ActionResult & { ids?: string[]; nomes?: string[] }> {
+  // "perguntar": item igual ou parecido já na lista volta como `parecido`, sem gravar. "separado": grava assim mesmo.
+  modo?: "perguntar" | "separado",
+): Promise<ActionResult & { ids?: string[]; nomes?: string[]; parecido?: ItemParecido }> {
   return comContexto(async (ctx, supabase) => {
     if (!ehUuid(listaId)) return falha("Lista inválida.");
 
@@ -1055,11 +1060,11 @@ export async function adicionarItemNatural(
     const [{ data: naLista, error: erroLeitura }, { data: catalogo }, { data: historico }] = await Promise.all([
       supabase
         .from("itens_compra")
-        .select("nome")
+        .select("id, nome, quantidade, comprado_em, situacao")
         .eq("household_id", ctx.householdId)
         .eq("lista_id", listaId)
         .is("arquivado_em", null)
-        .returns<{ nome: string }[]>(),
+        .returns<{ id: string; nome: string; quantidade: string | null; comprado_em?: string | null; situacao?: string | null }[]>(),
       supabase
         .from("products_catalog")
         .select("barcode_ean, name, unit, last_paid_price, category")
@@ -1078,7 +1083,26 @@ export async function adicionarItemNatural(
     ]);
     if (erroLeitura) return falha(msgErro(erroLeitura, "Não foi possível adicionar o item."));
 
-    const vistos = new Set((naLista ?? []).map((i) => normalizar(i.nome)));
+    // Um item por vez (colar vários continua pulando os repetidos).
+    const um = interpretados.length === 1 ? interpretados[0] : null;
+    const igual = um && modo === "perguntar" ? (naLista ?? []).find((i) => ehMesmoProduto(i.nome, um.nome)) : undefined;
+    if (um && igual) {
+      return {
+        ...OK,
+        parecido: {
+          id: igual.id,
+          nome: igual.nome,
+          quantidade: igual.quantidade,
+          acrescimo: um.quantidade,
+          preco: um.preco,
+          marcado: igual.comprado_em ? "no carrinho" : igual.situacao ? "deixado de lado" : null,
+          // Somar em item já pego ou deixado de lado esconderia o pedido novo.
+          soma: igual.comprado_em || igual.situacao ? null : somarQuantidades(igual.quantidade, um.quantidade),
+        },
+      };
+    }
+
+    const vistos = new Set(modo === "separado" && um ? [] : (naLista ?? []).map((i) => normalizar(i.nome)));
     const novos = interpretados.filter((item) => {
       const chave = normalizar(item.nome);
       if (vistos.has(chave)) return false;
@@ -1442,5 +1466,47 @@ export async function processarCupomAutomatico(
       return { ...resultado, error: [aviso, DESPENSA_FALHOU].filter(Boolean).join(" ") };
     }
     return resultado;
+  });
+}
+
+// "Somar à quantidade" do item que já está na lista. Só grava se ele segue pendente e com a quantidade que a
+// pergunta mostrou (a outra pessoa pode ter mexido). O preço digitado agora vale; sem ele, fica o que estava.
+export async function somarAoItem(
+  id: string,
+  pedido: { vista: string | null; acrescimo: string | null; preco: number | null },
+): Promise<ActionResult> {
+  return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(id)) return falha("Item inválido.");
+    const { vista, acrescimo, preco } = pedido;
+    if (preco !== null && !precoValido(preco)) return falha("Preço inválido.");
+    const falhou = "Não foi possível somar ao item.";
+    const mudou = "O item mudou enquanto isso. Adicione de novo.";
+    const { data: item, error: erroLeitura } = await supabase
+      .from("itens_compra")
+      .select("quantidade, comprado_em, situacao")
+      .eq("id", id)
+      .eq("household_id", ctx.householdId)
+      .is("arquivado_em", null)
+      .maybeSingle<{ quantidade: string | null; comprado_em: string | null; situacao?: string | null }>();
+    if (erroLeitura) return falha(msgErro(erroLeitura, falhou));
+    if (!item) return falha("Item não encontrado. Recarregue a página.");
+    if (item.quantidade !== vista || item.comprado_em || item.situacao) return falha(mudou);
+    const quantidade = somarQuantidades(item.quantidade, acrescimo);
+    if (!quantidade) return falha("Essas quantidades não se somam. Adicione separado.");
+
+    const mudanca = supabase
+      .from("itens_compra")
+      .update({ quantidade, ...(preco !== null ? { preco } : {}) })
+      .eq("id", id)
+      .eq("household_id", ctx.householdId)
+      .is("arquivado_em", null)
+      .is("comprado_em", null);
+    const { data, error } = await (
+      item.quantidade === null ? mudanca.is("quantidade", null) : mudanca.eq("quantidade", item.quantidade)
+    ).select("id");
+    if (error) return falha(msgErro(error, falhou));
+    if (!data?.length) return falha(mudou);
+    revalidar();
+    return OK;
   });
 }

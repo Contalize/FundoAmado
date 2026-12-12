@@ -74,6 +74,7 @@ Linha nunca se apaga nem se renumera: muda o status (Ativo, Movido, Aposentado),
 | F066 | Mercado: observação no item | ficha do item | 2 | Ativo | 12/12: novo (0039) | `components/compras/EditarItem.tsx` » `Observação` |
 | F067 | Mercado: preço na hora de marcar | marcar item sem preço durante a compra | 1 | Ativo | 12/12: novo; dá para pular | `components/compras/FolhaDePreco.tsx` » `Salvar preço` |
 | F068 | Mercado: descartar o que não foi comprado | folha do Finalizar | 2 | Ativo | 12/12: novo; o padrão é manter na lista | `components/compras/FinalizarCompraModal.tsx` » `Descartar` |
+| F069 | Mercado: aviso de item repetido (somar à quantidade ou adicionar separado) | ao adicionar um item pelo campo rápido | 1 | Ativo | 12/12: novo; pedido do dono | `components/compras/AdicionarItem.tsx` » `Adicionar separado` |
 
 ## Pendências conhecidas
 

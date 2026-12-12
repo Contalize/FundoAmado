@@ -1,11 +1,12 @@
 "use client";
 
-import { useOptimistic, useRef, useState, useTransition, type ClipboardEvent, type FormEvent } from "react";
-import { Barcode, Plus } from "lucide-react";
-import { adicionarItemNatural, excluirItem } from "@/app/(app)/compras/actions";
+import { useEffect, useOptimistic, useRef, useState, useTransition, type ClipboardEvent, type FormEvent } from "react";
+import { Barcode, Plus, X } from "lucide-react";
+import { adicionarItemNatural, excluirItem, somarAoItem } from "@/app/(app)/compras/actions";
 import { avisar } from "@/lib/avisos";
 import { chamarAction } from "@/lib/chamar-action";
-import { separarItens, type ItemAcabando, type ItemDeHistorico } from "@/lib/compras";
+import { fmtBRL } from "@/lib/format";
+import { separarItens, type ItemAcabando, type ItemDeHistorico, type ItemParecido } from "@/lib/compras";
 import type { ItemParaSugerir } from "@/lib/produtos";
 import { BarcodeScannerModal } from "./BarcodeScannerModal";
 import { ProdutoBipado, type Bipado } from "./ProdutoBipado";
@@ -29,14 +30,24 @@ export function AdicionarItem({ listaId, acabando, frequentes, recolherSugestoes
   const [enviando, marcarEnviando] = useOptimistic<string[], string[]>([], (atual, nomes) => [...atual, ...nomes]);
   const [, startTransition] = useTransition();
   const campo = useRef<HTMLInputElement>(null);
+  // Uma pergunta por vez: dois toques seguidos em sugestões não perdem o primeiro pedido.
+  const [perguntas, setPerguntas] = useState<(ItemParecido & { entrada: string })[]>([]);
+  const repetido = perguntas[0];
+  const respondido = useRef(false);
+  const folhaRepetido = useRef<HTMLDialogElement>(null);
 
-  function enviarNatural(entrada: string) {
+  function enviarNatural(entrada: string, modo: "perguntar" | "separado" = "perguntar") {
     const partes = separarItens(entrada);
     if (partes.length === 0) return;
     startTransition(async () => {
       marcarEnviando(partes);
-      const r = await chamarAction(() => adicionarItemNatural(listaId, entrada));
+      const r = await chamarAction(() => adicionarItemNatural(listaId, entrada, undefined, modo));
       setErro(r.error);
+      if (!r.error && "parecido" in r && r.parecido) {
+        const pergunta = { ...r.parecido, entrada };
+        setPerguntas((fila) => [...fila, pergunta]);
+        return;
+      }
       if (!r.error && "ids" in r && r.ids && r.ids.length > 0) {
         const idsCriados = r.ids;
         const rotulo = r.nomes?.join(", ") ?? partes.join(", ");
@@ -52,6 +63,36 @@ export function AdicionarItem({ listaId, acabando, frequentes, recolherSugestoes
         });
       }
     });
+  }
+
+  useEffect(() => {
+    if (repetido && !folhaRepetido.current?.open) folhaRepetido.current?.showModal();
+  }, [repetido]);
+
+  // Fechou sem responder: a sugestão volta a aparecer.
+  function aoFecharPergunta() {
+    if (!respondido.current && repetido) setAdicionados((atual) => atual.filter((n) => n !== repetido.entrada));
+    respondido.current = false;
+    setPerguntas((fila) => fila.slice(1));
+  }
+
+  function somar() {
+    respondido.current = true;
+    folhaRepetido.current?.close();
+    if (!repetido) return;
+    startTransition(async () => {
+      const r = await chamarAction(() =>
+        somarAoItem(repetido.id, { vista: repetido.quantidade, acrescimo: repetido.acrescimo, preco: repetido.preco }),
+      );
+      if (r.error) return setErro(r.error);
+      avisar(`${repetido.nome}: ${repetido.soma}`, undefined, "ok");
+    });
+  }
+
+  function separado() {
+    respondido.current = true;
+    folhaRepetido.current?.close();
+    if (repetido) enviarNatural(repetido.entrada, "separado");
   }
 
   function aoEnviar(e: FormEvent<HTMLFormElement>) {
@@ -153,6 +194,28 @@ export function AdicionarItem({ listaId, acabando, frequentes, recolherSugestoes
         </div>
       </form>
 
+      <dialog ref={folhaRepetido} className="sheet" aria-labelledby="repetido-titulo" onClose={aoFecharPergunta}>
+        <div className="sheet-head">
+          <h2 id="repetido-titulo">{repetido?.nome} já está na lista</h2>
+          <button type="button" className="sheet-close" aria-label="Fechar" onClick={() => folhaRepetido.current?.close()}>
+            <X size={20} aria-hidden />
+          </button>
+        </div>
+        <p className="form-hint">
+          Você digitou “{repetido?.entrada}”. Na lista: {repetido?.nome}
+          {repetido?.quantidade ? ` · ${repetido.quantidade}` : ""}
+          {repetido?.marcado ? ` (${repetido.marcado})` : ""}.
+          {repetido?.soma && repetido.preco != null ? ` Ao somar, o preço passa a ${fmtBRL(repetido.preco)}.` : ""}
+        </p>
+        {repetido?.soma && (
+          <button type="button" className="btn-submit" onClick={somar}>
+            Somar à quantidade (fica {repetido.soma})
+          </button>
+        )}
+        <button type="button" className="row-action-btn" style={{ width: "100%", justifyContent: "center", marginTop: 8 }} onClick={separado}>
+          Adicionar separado
+        </button>
+      </dialog>
       <BarcodeScannerModal
         aberto={scannerAberto}
         onFechar={() => setScannerAberto(false)}

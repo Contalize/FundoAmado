@@ -477,3 +477,50 @@ export function tempoDeCompra(inicio: number, agora: number): string {
   if (min < 60) return `${min} min`;
   return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}`;
 }
+
+export interface ItemParecido {
+  id: string;
+  nome: string;
+  quantidade: string | null; // a do item que já está na lista
+  acrescimo: string | null; // a digitada agora
+  preco: number | null; // o digitado agora
+  marcado: string | null; // "no carrinho" ou "deixado de lado"
+  soma: string | null; // null = não dá para somar
+}
+
+// Palavras que dizem a embalagem, não o produto: "Cerveja lata 350 ml" e "Cerveja" são o mesmo item.
+const EMBALAGENS = new Set("lata garrafa pacote pct caixa cx sache saco pet long neck un unidade litro kg g mg ml l".split(" "));
+
+function chaveDoProduto(nome: string): string {
+  return normalizar(nome)
+    .replace(/\d+(?:[.,]\d+)?\s*(?:kg|g|mg|ml|l)?(?![a-z])/g, " ")
+    .split(" ")
+    .map((p) => p.replace(/s$/, ""))
+    .filter((p) => p && !EMBALAGENS.has(p))
+    .join(" ");
+}
+
+export function ehMesmoProduto(a: string, b: string): boolean {
+  if (normalizar(a) === normalizar(b)) return true;
+  const chave = chaveDoProduto(a);
+  return chave !== "" && chave === chaveDoProduto(b);
+}
+
+// A quantidade do item é texto: só soma contagem com contagem ("12", vazio = 1) ou a mesma medida ("2 kg").
+// null = não dá para somar sem inventar; aí só resta adicionar separado.
+export function somarQuantidades(a: string | null | undefined, b: string | null | undefined): string | null {
+  const ler = (q: string | null | undefined) => {
+    const t = q?.trim() || "1";
+    const m = t.match(/^(\d+(?:[.,]\d+)?)\s*(kg|l)?$/i);
+    if (!m) return null;
+    const n = Number(m[1].replace(",", "."));
+    const un = m[2]?.toLowerCase() ?? "";
+    return un || Number.isInteger(n) ? { n, un } : null;
+  };
+  const x = ler(a);
+  const y = ler(b);
+  if (!x || !y || x.un !== y.un) return null;
+  const soma = Math.round((x.n + y.n) * 1000) / 1000;
+  if (soma <= 0 || soma > 999) return null;
+  return `${String(soma).replace(".", ",")}${x.un ? ` ${x.un}` : ""}`;
+}

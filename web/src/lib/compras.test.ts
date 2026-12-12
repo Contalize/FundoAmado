@@ -31,6 +31,7 @@ import {
   ultimoPreco,
   variacaoPreco,
   type ItemDeHistorico,
+  ehMesmoProduto, somarQuantidades,
 } from "./compras";
 
 describe("normalizar", () => {
@@ -509,5 +510,36 @@ describe("ordemDasSecoes", () => {
   });
   it("sem compra anterior, é a do corredor", () => {
     expect(ordemDasSecoes([])).toEqual([...SECOES]);
+  });
+});
+
+describe("ehMesmoProduto", () => {
+  it("ignora embalagem, tamanho, acento, caixa e plural", () => {
+    expect(ehMesmoProduto("Cerveja lata", "Cerveja")).toBe(true);
+    expect(ehMesmoProduto("cervejas", "Cerveja Lata 350ml")).toBe(true);
+    expect(ehMesmoProduto("Café 500g", "cafe")).toBe(true);
+    expect(ehMesmoProduto("Refrigerante pet 2 L", "Refrigerante")).toBe(true);
+  });
+  it("não junta produtos diferentes", () => {
+    expect(ehMesmoProduto("Leite condensado", "Leite")).toBe(false);
+    expect(ehMesmoProduto("Pão de alho", "Pão")).toBe(false);
+    expect(ehMesmoProduto("Lata", "Caixa")).toBe(false);
+  });
+});
+
+describe("somarQuantidades", () => {
+  it("soma unidades; vazio vale 1", () => {
+    expect(somarQuantidades("12", "12")).toBe("24");
+    expect(somarQuantidades(null, null)).toBe("2");
+    expect(somarQuantidades(null, "3")).toBe("4");
+  });
+  it("soma o mesmo peso ou volume", () => {
+    expect(somarQuantidades("2 kg", "1,5kg")).toBe("3,5 kg");
+  });
+  it("não soma o que não é a mesma medida", () => {
+    expect(somarQuantidades("2 kg", "3")).toBeNull();
+    expect(somarQuantidades("500 g", null)).toBeNull();
+    expect(somarQuantidades("meia dúzia", "1")).toBeNull();
+    expect(somarQuantidades("999", "1")).toBeNull();
   });
 });

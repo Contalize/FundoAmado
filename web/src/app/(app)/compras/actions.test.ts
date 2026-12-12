@@ -96,6 +96,7 @@ import {
   limparComprados,
   processarCupomAutomatico,
   repetirUltimaCompra,
+  somarAoItem,
 } from "./actions";
 
 const LISTA = "11111111-1111-4111-8111-111111111111";
@@ -357,7 +358,7 @@ describe("adicionarItem — preço", () => {
 
 describe("editarItem", () => {
   const preparar = () => {
-    estado.leituras["lista_id"] = { data: { lista_id: LISTA }, error: null };
+    estado.leituras["lista_id, nome"] = { data: { lista_id: LISTA, nome: "Leite" }, error: null };
     estado.leituras["nome"] = { data: [{ nome: "Outro item" }], error: null };
   };
 
@@ -486,7 +487,7 @@ describe("editarItem", () => {
   });
 
   it("item inexistente, de outra família ou arquivado avisa para recarregar", async () => {
-    estado.leituras["lista_id"] = { data: null, error: null };
+    estado.leituras["lista_id, nome"] = { data: null, error: null };
     const r = await editarItem(ITEM, form({ nome: "A", secao: "Outros" }));
     expect(r.error).toMatch(/Recarregue/);
     expect(gravacoes()).toHaveLength(0);
@@ -1214,5 +1215,43 @@ describe("biparNoCarrinho: tamanho da embalagem (0033)", () => {
     const sugestao = gravacoes().find((g) => g.tabela === "products_catalog" && g.op === "update" && "pack_size" in (g.arg as object));
     expect(sugestao?.arg).toEqual({ pack_size: 400, pack_unit: "g", pack_count: null });
     expect(sugestao?.filtros).toEqual(expect.arrayContaining([["household_id", ["h1"]], ["barcode_ean", [EAN]]]));
+  });
+});
+
+describe("item repetido na lista", () => {
+  const item = (extra: Record<string, unknown> = {}) => {
+    estado.leituras["quantidade, comprado_em, situacao"] = {
+      data: { quantidade: "12", comprado_em: null, situacao: null, ...extra },
+      error: null,
+    };
+  };
+
+  it("ficha salva sem trocar o nome mesmo com outro item de mesmo nome", async () => {
+    estado.leituras["lista_id, nome"] = { data: { lista_id: LISTA, nome: "Leite" }, error: null };
+    estado.leituras["nome"] = { data: [{ nome: "Leite" }], error: null };
+    const r = await editarItem(ITEM, form({ nome: "Leite", quantidade: "2", secao: "Bebidas", preco: "5" }));
+    expect(r.error).toBeNull();
+  });
+
+  it("soma na quantidade que a folha mostrou e aplica o preço digitado", async () => {
+    item();
+    const r = await somarAoItem(ITEM, { vista: "12", acrescimo: "12", preco: 4.9 });
+    expect(r.error).toBeNull();
+    expect(gravacoes()[0]).toMatchObject({ op: "update", arg: { quantidade: "24", preco: 4.9 } });
+  });
+
+  it("não soma se a quantidade mudou desde a pergunta", async () => {
+    item({ quantidade: "24" });
+    const r = await somarAoItem(ITEM, { vista: "12", acrescimo: "12", preco: null });
+    expect(r.error).toContain("mudou");
+    expect(gravacoes()).toHaveLength(0);
+  });
+
+  it("não soma em item que já está no carrinho ou marcado", async () => {
+    item({ comprado_em: "2026-12-12T10:00:00Z" });
+    expect((await somarAoItem(ITEM, { vista: "12", acrescimo: "1", preco: null })).error).not.toBeNull();
+    item({ situacao: "depois" });
+    expect((await somarAoItem(ITEM, { vista: "12", acrescimo: "1", preco: null })).error).not.toBeNull();
+    expect(gravacoes()).toHaveLength(0);
   });
 });

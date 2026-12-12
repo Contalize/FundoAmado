@@ -14,6 +14,7 @@ import {
   fmtPct,
   lerNumero,
   lerPacote,
+  medidaLegivel,
   UNIDADES_COMPARAR,
   type CustoNormalizado,
   type DetalheComparar,
@@ -286,8 +287,12 @@ export function ComparadorEmbalagens({ itens }: { itens: ItemParaAplicar[] }) {
                 ? `Diferença pequena (${fmtPct(r.economiaPct)}): decida pela marca e pela qualidade.`
                 : `${LETRAS[r.melhor]} (${rotulo(opcoes[r.melhor])}) é ${fmtPct(r.economiaPct)} mais barata que ${LETRAS[r.segunda]}.`}
               <span style={{ display: "block", fontWeight: 400 }}>
-                Em {levar > 1 ? `${levar} pacotes de ` : ""}
-                {rotulo(opcoes[r.melhor])}, a {LETRAS[r.melhor]} economiza {fmtBRL(r.economiaReais)}.
+                Em{" "}
+                {medidaLegivel(
+                  (lerNumero(opcoes[r.melhor].tamanho) ?? 0) * (lerPacote(opcoes[r.melhor].pacote) ?? 1) * levar,
+                  opcoes[r.melhor].unidade,
+                ) + ","}{" "}
+                a {LETRAS[r.melhor]} economiza {fmtBRL(r.economiaReais)}.
               </span>
             </p>
           )}
