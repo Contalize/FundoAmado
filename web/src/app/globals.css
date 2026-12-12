@@ -2754,7 +2754,7 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
 /* O nome da seção fica preso no alto enquanto os itens dela passam. O -12px é o respiro do .content no celular. */
 .compra-grupo > .compra-secao {
   position: sticky;
-  top: -12px;
+  top: var(--topo-app, -12px);
   z-index: 3;
   margin: 0 -12px;
   padding: 8px 12px 4px;
@@ -2919,7 +2919,7 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
 /* Resumo preso no alto (o -12px é o respiro do .content no celular). */
 .compra-topo {
   position: sticky;
-  top: -12px;
+  top: var(--topo-app, -12px);
   z-index: 20;
   margin-bottom: 8px;
   padding: 6px 12px 8px;
@@ -3018,7 +3018,13 @@ body:has(.compra-pagina[data-mercado]) .aviso-area {
 }
 /* Na gôndola, alvos maiores. */
 .compra-pagina[data-mercado] .compra-grupo > .compra-secao {
-  top: calc(var(--topo-compra) - 12px);
+  top: calc(var(--topo-compra) + var(--topo-app, -12px));
+}
+/* No computador quem rola é a página: o que fica preso para logo abaixo do cabeçalho do app. */
+@media (min-width: 1024px) {
+  .compra-pagina {
+    --topo-app: 71px;
+  }
 }
 .compra-pagina[data-mercado] .compra-check {
   width: 56px;
