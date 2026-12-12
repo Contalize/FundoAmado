@@ -84,6 +84,7 @@ export function DividirConta({
   const [marcas, setMarcas] = useState<Record<string, string[]>>({}); // item → nomes que consumiram
   const [precos, setPrecos] = useState<Record<string, number>>({}); // item sem preço: digitado só para dividir
   const [pagadores, setPagadores] = useState<string[]>([]);
+  const [pagadorDoGasto, setPagadorDoGasto] = useState<string | undefined>(); // quem o Finalizar disse que pagou
   const [pagos, setPagos] = useState<Record<string, number>>({});
   const [novo, setNovo] = useState("");
   const [pix, setPix] = useState("");
@@ -96,22 +97,48 @@ export function DividirConta({
     agoraRef.current = { valorSugerido, itens, familia, participantes };
   });
 
+  // O que veio do servidor da última vez e o gasto da abertura anterior: mudou um deles, o que estava na tela é velho.
+  const doServidor = useRef("");
+  const gastoAnterior = useRef<string | undefined>(undefined);
+
   useEffect(() => {
     const abrir = (e: Event) => {
-      const d = (e as CustomEvent<{ valor?: number; lancamentoId?: string; itens?: ItemDaDivisaoNaTela[] } | null>)
-        .detail;
+      const d = (
+        e as CustomEvent<{
+          valor?: number;
+          lancamentoId?: string;
+          itens?: ItemDaDivisaoNaTela[];
+          pagadorId?: string;
+        } | null>
+      ).detail;
       const agora = agoraRef.current;
+      const assinatura = JSON.stringify(agora.participantes);
+      const mudouNoServidor = assinatura !== doServidor.current;
+      doServidor.current = assinatura;
+      // Outra compra: marcas, preços digitados e pagadores da anterior não valem.
+      const outraCompra = gastoAnterior.current !== undefined && gastoAnterior.current !== d?.lancamentoId;
+      gastoAnterior.current = d?.lancamentoId;
+      if (outraCompra) {
+        setMarcas({});
+        setPrecos({});
+      }
+      setPagadorDoGasto(d?.pagadorId);
+      setPagos((p) => (outraCompra || d?.pagadorId ? {} : p));
+      // Com um pagador só, vale o que o Finalizar informou; vários escolhidos aqui continuam.
+      setPagadores((p) => (outraCompra || (d?.pagadorId && p.length <= 1) ? [] : p));
       setValor(centavos(d?.valor ?? agora.valorSugerido) / 100);
       setDoFinalizar(d?.valor != null);
       setLancamentoId(d?.lancamentoId);
       setLista(d?.itens ?? agora.itens);
-      // Participantes da lista; sem nenhum, a família. O que a pessoa já mexeu nesta tela continua.
+      // Participantes da lista; sem nenhum, a família. O que a pessoa mexeu nesta tela continua enquanto a lista no
+      // servidor for a mesma. Quem pagou aparece mesmo sem participar.
       setPessoas((antes) => {
-        if (antes.length) return antes;
-        const base: Participante[] = agora.participantes.length
-          ? agora.participantes
-          : agora.familia.map((m) => ({ membro_id: m.id, nome: m.nome.slice(0, 40), partes: 1 }));
-        return base.map((p) => ({ ...p, entra: true }));
+        const paraPessoa = (m: { id: string; nome: string }) => ({ membro_id: m.id, nome: m.nome.slice(0, 40), partes: 1 });
+        const base: Participante[] = agora.participantes.length ? agora.participantes : agora.familia.map(paraPessoa);
+        const pessoas = antes.length && !mudouNoServidor ? antes : base.map((p) => ({ ...p, entra: true }));
+        const pagador = agora.familia.find((m) => m.id === d?.pagadorId);
+        if (!pagador || pessoas.some((p) => p.membro_id === pagador.id)) return pessoas;
+        return [...pessoas, { ...paraPessoa(pagador), entra: false }];
       });
       setErro(null);
       setNovo("");
@@ -147,8 +174,8 @@ export function DividirConta({
           );
   const devidoDe = (nome: string) => valores[entram.findIndex((p) => p.nome === nome)] ?? 0;
 
-  // Quem pagou: por padrão, eu (ou a primeira pessoa). Com um pagador, ele pagou tudo.
-  const eu = pessoas.find((p) => p.membro_id === meuMembroId) ?? pessoas[0];
+  // Quem pagou: o que foi dito ao finalizar; senão eu (ou a primeira pessoa). Com um pagador, ele pagou tudo.
+  const eu = pessoas.find((p) => p.membro_id === (pagadorDoGasto ?? meuMembroId)) ?? pessoas[0];
   const escolhidos = pagadores.filter((n) => pessoas.some((p) => p.nome === n));
   const quemPagou = escolhidos.length ? escolhidos : eu ? [eu.nome] : [];
   const iguais = dividirIgual(valor, quemPagou.length);

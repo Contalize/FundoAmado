@@ -71,13 +71,24 @@ export async function duplicarLista(listaId: string): Promise<ActionResult & { i
     const origem = listas?.find((l) => l.id === listaId);
     if (!origem) return falha("Lista inválida.");
 
-    const [resItens, resPessoas] = await Promise.all([
+    const [resItens, resAntigos, resPessoas] = await Promise.all([
       supabase
         .from("itens_compra")
         .select("*")
         .eq("household_id", ctx.householdId)
         .eq("lista_id", listaId)
+        .is("arquivado_em", null)
         .order("created_at")
+        .limit(500)
+        .returns<ItemCompra[]>(),
+      // Os mais recentes primeiro: a última compra não pode ficar fora do corte.
+      supabase
+        .from("itens_compra")
+        .select("*")
+        .eq("household_id", ctx.householdId)
+        .eq("lista_id", listaId)
+        .not("arquivado_em", "is", null)
+        .order("arquivado_em", { ascending: false })
         .limit(500)
         .returns<ItemCompra[]>(),
       supabase
@@ -87,7 +98,8 @@ export async function duplicarLista(listaId: string): Promise<ActionResult & { i
         .eq("lista_id", listaId)
         .returns<Participante[]>(),
     ]);
-    if (resItens.error) return falha(msgErro(resItens.error, falhou));
+    const erroLeitura = resItens.error ?? resAntigos.error;
+    if (erroLeitura) return falha(msgErro(erroLeitura, falhou));
 
     // Lista restrita continua restrita: quem copia vira o criador, e o criador antigo segue vendo.
     const antigo = ctx.members.find((m) => m.user_id === origem.created_by)?.id;
@@ -109,9 +121,8 @@ export async function duplicarLista(listaId: string): Promise<ActionResult & { i
     const id = nova?.[0]?.id;
     if (error || !id) return falha(error ? msgErro(error, falhou) : falhou);
 
-    const todos = resItens.data ?? [];
-    const ativos = todos.filter((i) => !i.arquivado_em);
-    const itens = ativos.length ? ativos : ultimaCompra(todos);
+    const ativos = resItens.data ?? [];
+    const itens = ativos.length ? ativos : ultimaCompra(resAntigos.data ?? []);
     const [erroItens, erroPessoas] = await Promise.all([
       itens.length
         ? supabase

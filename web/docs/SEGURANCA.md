@@ -47,6 +47,7 @@ Agente de IA / MCP ────────────────────�
 | **Conta no fixo:** `recorrentes.conta_id` com FK composta para `contas` e gatilho `recorrentes_guard_conta` (fixo da família só em conta da família; fixo pessoal só em conta pessoal de quem paga), porque o fixo do casal é lançado por quem abrir o app e a conta pessoal só aceita lançamento do casal do dono | **0035** | **preparado** (provada em PGlite, 07/12) |
 | **Projeto no lançamento:** a action confere antes de gravar que o projeto existe para quem lança (RLS esconde o privado do outro) e tem o mesmo escopo ("Só meu" × "De todos"), além do gatilho `guard_projeto_escopo` (0004); a sugestão por período ("Faz parte de…?") nunca liga sozinha. `projetos.data_inicio` com `check` de período e faixa | **0036** | **preparado** (provada em PGlite, 07/12) |
 | **Fechamento de compra:** `fechar_compra` e `desfazer_compra` são INVOKER (RLS e gatilhos de quem chama), sem `anon`; família, autor e tipo não vêm do pedido; carrinho que mudou não grava nada; `lancamentos_cupom_uk` barra o mesmo cupom NFC-e pelas duas pessoas; item ↔ gasto com FK composta | **0037** | **em vigor** no banco real desde 10/12 (PGlite 23 checagens, revisor-seguranca) |
+| **Listas e rateio:** `lista_participantes` e `lancamento_rateios` seguem a visibilidade da lista (lista "só minha" não vaza para o par); o rateio só se escreve por `dividir_compra` (SECURITY DEFINER, sem `anon`, confere família, lista, lançamento e somas) | **0039**, **0040**, **0041** | só no banco de teste (12/12; PGlite 34 checagens) |
 
 ### Aplicação (Next.js)
 

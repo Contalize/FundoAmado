@@ -68,6 +68,8 @@ export function FinalizarCompraModal({
   const [pagoPor, setPagoPor] = useState(meuMembroId);
   const [comprados, setComprados] = useState<ItemDaDivisaoNaTela[]>([]);
   const itens = comprados.map((i) => i.id);
+  // Quem abriu a divisão daqui a vê de novo depois de lançar, para ela ser gravada.
+  const dividiu = useRef(false);
   const [dados, setDados] = useState<DadosParaLancar | null>(null);
   const pagamento = usePagamento(dados, respType);
   const [duracao, setDuracao] = useState<string | null>(null);
@@ -79,6 +81,7 @@ export function FinalizarCompraModal({
     setValorMoeda(totalCarrinho ?? 0);
     setParecido(null);
     if (!categoriaId && catPadrao) setCategoriaId(catPadrao);
+    dividiu.current = false;
     setComprados(noCarrinho);
     setNaoLevados(sobras);
     setADescartar([]); // o padrão é manter na lista
@@ -135,8 +138,10 @@ export function FinalizarCompraModal({
       }
       ref.current?.close();
       encerrarCompra(listaId); // compra fechada: o "Estou no mercado" desliga
-      if (temDivisao) {
-        window.dispatchEvent(new CustomEvent(EVENTO_DIVIDIR, { detail: { valor: valorMoeda, lancamentoId: id, itens: comprados } }));
+      if (temDivisao || dividiu.current) {
+        window.dispatchEvent(
+          new CustomEvent(EVENTO_DIVIDIR, { detail: { valor: valorMoeda, lancamentoId: id, itens: comprados, pagadorId: pagoPor } }),
+        );
       }
       avisar(r.error ?? `Compra finalizada · ${fmtBRL(valorMoeda)} lançado!`, {
         rotulo: "Desfazer",
@@ -235,7 +240,12 @@ export function FinalizarCompraModal({
               className="row-action-btn"
               style={{ marginTop: 6 }}
               disabled={valorMoeda <= 0}
-              onClick={() => window.dispatchEvent(new CustomEvent(EVENTO_DIVIDIR, { detail: { valor: valorMoeda } }))}
+              onClick={() => {
+                dividiu.current = true;
+                window.dispatchEvent(
+                  new CustomEvent(EVENTO_DIVIDIR, { detail: { valor: valorMoeda, itens: comprados, pagadorId: pagoPor } }),
+                );
+              }}
             >
               <Users size={16} aria-hidden /> Dividir este valor entre pessoas
             </button>

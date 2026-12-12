@@ -106,3 +106,23 @@ Placar: A 3, C 3, B 0. A e C fazem o mesmo código agora; C só anota a fase seg
 2. **Estou no mercado.** Botão "Começar compra" no cartão de progresso; ativo, mostra uma barra fixa acima das abas com o tempo (min), "Carrinho R$ X de ≈ R$ Y" e atalhos Comparar e Dividir; "Encerrar" sai do modo. A tela fica acesa enquanto o modo está ativo. Guardado em `localStorage` por lista; expira em 12 h. Verificação: teste da função de tempo, 360 px.
 3. **Dividir a conta.** Folha com o valor (carrinho ou previsto, editável), pessoas (família já marcada; nomes de fora adicionados e lembrados por lista neste aparelho; tocar tira da conta), a parte de cada uma e "Enviar" (compartilhar do celular ou copiar). Verificação: testes de `lib/racha.ts` (centavos fecham), 360 px.
 4. **Fase seguinte (não feita):** transformar as partes em "a receber" em Pagar e receber; participantes no banco para os dois aparelhos verem; contagem de itens por lista no chip.
+
+
+## 6. Listas, modo mercado, comparador e divisão (12/12/2026)
+
+Pedido do dono, com conselho de seis especialistas antes de implementar.
+
+| # | Decisão | Placar |
+|---|---|---|
+| D1 | Uma coluna de ~680 px no computador, sem dois painéis | 6 a 0 |
+| D2 | Participantes em tabela própria (`lista_participantes`) | 5 a 1 |
+| D3 | Rateio em `lancamento_rateios`, escrito só por função do banco | 6 a 0 |
+| D4 | Quantidade continua texto; a conta aparece escrita ("2 × R$ 5,50 = R$ 11,00") | 6 a 0 |
+| D5 | Início do cronômetro guardado no aparelho | 6 a 0 |
+| D6 | Ordem das categorias tirada da última compra | 4 a 2 |
+| D7 | Marcação otimista com nova tentativa, sem fila offline | 6 a 0 |
+| D8 | Só "duplicar lista", sem modelos à parte | 6 a 0 |
+| D9 | Colunas novas; listas atuais viram Rotina | 6 a 0 |
+| D10 | Observação do item em coluna própria | 6 a 0 |
+
+O rateio é registro: não entra no saldo nem na Divisão da casa. O acerto entre pessoas fica para a Fase 6.
