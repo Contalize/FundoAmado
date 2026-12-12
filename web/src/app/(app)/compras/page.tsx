@@ -15,6 +15,7 @@ import {
   subtotalItens,
   tipoDePreco,
   totalSeTodosComPreco,
+  ordemDasSecoes,
   ultimaCompra,
   ultimoPreco,
   type ItemDeHistorico,
@@ -27,7 +28,8 @@ import { fmtBRL, MONTH_NAMES } from "@/lib/format";
 import { ActionButton } from "@/components/ActionButton";
 import { AdicionarItem } from "@/components/compras/AdicionarItem";
 import { ListaAtualAVista, NovaLista } from "@/components/compras/NovaLista";
-import { BarraDaCompra, ComecarCompra } from "@/components/compras/ModoMercado";
+import { ComecarCompra, TelaDaCompra } from "@/components/compras/ModoMercado";
+import { FolhaDePreco } from "@/components/compras/FolhaDePreco";
 import { BotaoDividir, DividirConta } from "@/components/compras/DividirConta";
 import { BotaoComparar, ComparadorEmbalagens } from "@/components/compras/ComparadorEmbalagens";
 import { AtualizarSozinha } from "@/components/compras/AtualizarSozinha";
@@ -195,13 +197,13 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
     // Só para "Repetir a última compra" (a lista tem que estar vazia para o botão aparecer).
     supabase
       .from("itens_compra")
-      .select("id, arquivado_em")
+      .select("id, arquivado_em, secao, comprado_em")
       .eq("household_id", ctx.householdId)
       .eq("lista_id", atual.id)
       .not("arquivado_em", "is", null)
       .order("arquivado_em", { ascending: false })
       .limit(200)
-      .returns<{ id: string; arquivado_em: string | null }[]>(),
+      .returns<{ id: string; arquivado_em: string | null; secao: ItemCompra["secao"]; comprado_em: string | null }[]>(),
     supabase
       .from("pantry_items")
       .select("id, name, barcode_ean, quantity, min_quantity, unit")
@@ -265,6 +267,8 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
   const comprando = noCarrinho.length > 0 && pendentes.length > 0;
   const ultima = ultimaCompra(unwrap(resArquivados));
 
+  const ordem = ordemDasSecoes(ultima);
+
   const mercado: Mercado | null =
     categoriaMercado && !resOrcamento.error && !resGasto.error
       ? {
@@ -279,49 +283,63 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
   const pctCarrinho = ativos.length > 0 ? Math.round((noCarrinho.length / ativos.length) * 100) : 0;
 
   return (
-    <div className="compra-pagina">
-      <PageHead titulo="Mercado" />
+    <TelaDaCompra
+      key={atual.id}
+      listaId={atual.id}
+      nomeLista={atual.nome}
+      noCarrinho={noCarrinho.length}
+      ativos={ativos.length}
+      totalCarrinho={totalCarrinho}
+      previsto={totalEstimado}
+      semPreco={ativos.length - comPreco}
+      orcamento={Number(atual.orcamento ?? 0)}
+    >
+      <div className="fora-da-compra">
+        <PageHead titulo="Mercado" />
+      </div>
       <AtualizarSozinha householdId={ctx.householdId} />
       <TelaAcesa ativa={comprando} />
 
-      {/* Listas no topo, sempre: trocar de lista e criar outra (churrasco, farmácia) a um toque. */}
-      <div className="compra-listas-barra">
-        <nav className="compra-listas" aria-label="Listas de compras">
-          {listas.map((l) => (
-            <Link
-              key={l.id}
-              href={`/compras?lista=${l.id}`}
-              className="chip"
-              aria-current={l.id === atual.id ? "true" : undefined}
-            >
-              {l.nome}
-              {quemVe(l, ctx.members, ctx.memberId) && (
-                <span style={{ fontWeight: 400, fontSize: 12 }}> · {quemVe(l, ctx.members, ctx.memberId)}</span>
-              )}
-            </Link>
-          ))}
-        </nav>
-        <NovaLista outros={outros} membros={membros} />
-        <ListaAtualAVista listaId={atual.id} />
-      </div>
-      <div className="compra-lista-cabecalho">
-        <p>
-          <strong>{atual.nome}</strong>
-          {resumo && <span> · {resumo}</span>}
-        </p>
-        <OpcoesDaLista
-          listaId={atual.id}
-          nome={atual.nome}
-          membros={membros}
-          configura={criei}
-          podeExcluir={atual.compartilhada_com === null || criei}
-          inicial={{
-            tipo: atual.tipo ?? "rotina",
-            data_evento: atual.data_evento ?? null,
-            orcamento: atual.orcamento ?? null,
-            participantes,
-          }}
-        />
+      <div className="fora-da-compra">
+        {/* Listas no topo, sempre: trocar de lista e criar outra (churrasco, farmácia) a um toque. */}
+        <div className="compra-listas-barra">
+          <nav className="compra-listas" aria-label="Listas de compras">
+            {listas.map((l) => (
+              <Link
+                key={l.id}
+                href={`/compras?lista=${l.id}`}
+                className="chip"
+                aria-current={l.id === atual.id ? "true" : undefined}
+              >
+                {l.nome}
+                {quemVe(l, ctx.members, ctx.memberId) && (
+                  <span style={{ fontWeight: 400, fontSize: 12 }}> · {quemVe(l, ctx.members, ctx.memberId)}</span>
+                )}
+              </Link>
+            ))}
+          </nav>
+          <NovaLista outros={outros} membros={membros} />
+          <ListaAtualAVista listaId={atual.id} />
+        </div>
+        <div className="compra-lista-cabecalho">
+          <p>
+            <strong>{atual.nome}</strong>
+            {resumo && <span> · {resumo}</span>}
+          </p>
+          <OpcoesDaLista
+            listaId={atual.id}
+            nome={atual.nome}
+            membros={membros}
+            configura={criei}
+            podeExcluir={atual.compartilhada_com === null || criei}
+            inicial={{
+              tipo: atual.tipo ?? "rotina",
+              data_evento: atual.data_evento ?? null,
+              orcamento: atual.orcamento ?? null,
+              participantes,
+            }}
+          />
+        </div>
       </div>
 
       <AdicionarItem
@@ -333,53 +351,55 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
         itensDaLista={itens.map((i) => ({ nome: i.nome, ean: i.ean ?? null, comprado: !!i.comprado_em }))}
       />
 
-      {/* Na gôndola: começar a compra (tempo e carrinho presos embaixo) e comparar embalagens, lado a lado. */}
-      <div className="compra-atalhos-topo">
-        {ativos.length > 0 && <ComecarCompra listaId={atual.id} />}
-        <BotaoComparar />
-      </div>
-
-      {ativos.length > 0 && (
-        <div className="card compra-progresso">
-          <div className="compra-progresso-topo">
-            <span>
-              No carrinho: <strong>{noCarrinho.length}</strong> de {ativos.length} ({pctCarrinho}%)
-            </span>
-            <span className="subtotal">Subtotal: {fmtBRL(totalCarrinho)}</span>
-          </div>
-          <div
-            className="budget-bar compra-orcamento"
-            role="progressbar"
-            aria-valuenow={pctCarrinho}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label="Progresso dos itens no carrinho"
-          >
-            <div className="budget-fill casal" style={{ width: `${pctCarrinho}%`, transition: "width 0.2s ease" }} />
-          </div>
-          {comPreco > 0 && (
-            <p className="list-meta">
-              Total estimado da lista: <strong>{fmtBRL(totalEstimado)}</strong>
-              {comPreco < ativos.length && ` (${comPreco} de ${ativos.length} ${ativos.length === 1 ? "item" : "itens"} com preço)`}
-            </p>
-          )}
-          {!!atual.orcamento && (
-            <p className="list-meta">
-              Orçamento da lista: <strong>{fmtBRL(Number(atual.orcamento))}</strong>
-              {totalEstimado > Number(atual.orcamento)
-                ? ` · o previsto passa ${fmtBRL(totalEstimado - Number(atual.orcamento))}`
-                : ` · restam ${fmtBRL(Number(atual.orcamento) - totalEstimado)} depois desta lista`}
-            </p>
-          )}
-          {(totalCarrinho > 0 || totalEstimado > 0) && (
-            <div className="row-actions compra-progresso-acoes">
-              <BotaoDividir />
-            </div>
-          )}
+      <div className="fora-da-compra">
+        {/* Na gôndola: começar a compra (tempo e carrinho presos embaixo) e comparar embalagens, lado a lado. */}
+        <div className="compra-atalhos-topo">
+          {ativos.length > 0 && <ComecarCompra listaId={atual.id} />}
+          <BotaoComparar />
         </div>
-      )}
 
-      {mercado && <LinhaDoMercado mercado={mercado} estimado={totalEstimado} mes={hoje.mes} />}
+        {ativos.length > 0 && (
+          <div className="card compra-progresso">
+            <div className="compra-progresso-topo">
+              <span>
+                No carrinho: <strong>{noCarrinho.length}</strong> de {ativos.length} ({pctCarrinho}%)
+              </span>
+              <span className="subtotal">Subtotal: {fmtBRL(totalCarrinho)}</span>
+            </div>
+            <div
+              className="budget-bar compra-orcamento"
+              role="progressbar"
+              aria-valuenow={pctCarrinho}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Progresso dos itens no carrinho"
+            >
+              <div className="budget-fill casal" style={{ width: `${pctCarrinho}%`, transition: "width 0.2s ease" }} />
+            </div>
+            {comPreco > 0 && (
+              <p className="list-meta">
+                Total estimado da lista: <strong>{fmtBRL(totalEstimado)}</strong>
+                {comPreco < ativos.length && ` (${comPreco} de ${ativos.length} ${ativos.length === 1 ? "item" : "itens"} com preço)`}
+              </p>
+            )}
+            {!!atual.orcamento && (
+              <p className="list-meta">
+                Orçamento da lista: <strong>{fmtBRL(Number(atual.orcamento))}</strong>
+                {totalEstimado > Number(atual.orcamento)
+                  ? ` · o previsto passa ${fmtBRL(totalEstimado - Number(atual.orcamento))}`
+                  : ` · restam ${fmtBRL(Number(atual.orcamento) - totalEstimado)} depois desta lista`}
+              </p>
+            )}
+            {(totalCarrinho > 0 || totalEstimado > 0) && (
+              <div className="row-actions compra-progresso-acoes">
+                <BotaoDividir />
+              </div>
+            )}
+          </div>
+        )}
+
+        {mercado && <LinhaDoMercado mercado={mercado} estimado={totalEstimado} mes={hoje.mes} />}
+      </div>
 
       {itens.length === 0 && (
         <div className="empty">
@@ -400,7 +420,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
       )}
 
       <div className="compra-secoes">
-        {agruparPorSecao(pendentes).map((grupo) => (
+        {agruparPorSecao(pendentes, ordem).map((grupo) => (
           <section key={grupo.secao} className="card compra-grupo">
             <h2 className="compra-secao">
               {grupo.secao} <span>{grupo.itens.length}</span>
@@ -458,6 +478,8 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
               totalCarrinho={totalSeTodosComPreco(noCarrinho)}
               semPreco={noCarrinho.filter((i) => i.preco == null).length}
               noCarrinho={noCarrinho.map((i) => i.id)}
+              sobras={[...pendentes, ...adiados].map((i) => i.id)}
+              temDivisao={participantes.length > 1}
               categorias={categoriasDespesa}
               members={ctx.members}
               meuMembroId={ctx.memberId}
@@ -485,7 +507,9 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
         </section>
       )}
 
-      <PainelDespensa listaId={atual.id} itens={resDespensa.data ?? []} />
+      <div className="fora-da-compra">
+        <PainelDespensa listaId={atual.id} itens={resDespensa.data ?? []} />
+      </div>
 
       <ComparadorEmbalagens />
 
@@ -498,15 +522,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
         familia={ctx.members.map((m) => m.profiles?.display_name ?? "Alguém")}
       />
 
-      {/* Por último: presa ao pé da tela enquanto a compra está em curso. */}
-      <BarraDaCompra
-        listaId={atual.id}
-        noCarrinho={noCarrinho.length}
-        ativos={ativos.length}
-        totalCarrinho={totalCarrinho}
-        previsto={totalEstimado}
-        semPreco={ativos.length - comPreco}
-      />
-    </div>
+      <FolhaDePreco />
+    </TelaDaCompra>
   );
 }

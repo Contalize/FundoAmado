@@ -376,10 +376,23 @@ interface ComSecao {
   secao: SecaoCompra;
 }
 
-// Itens agrupados por seção, na ordem do corredor; seção sem item não aparece. Dentro dela, a ordem
-// recebida (a de inclusão) se mantém.
-export function agruparPorSecao<T extends ComSecao>(itens: T[]): { secao: SecaoCompra; itens: T[] }[] {
-  return SECOES.map((secao) => ({ secao, itens: itens.filter((i) => i.secao === secao) })).filter(
+// A ordem em que a pessoa pegou as coisas na última compra é a ordem do mercado dela: as seções daquela compra vêm
+// primeiro, na ordem em que foram marcadas; as outras seguem a do corredor.
+export function ordemDasSecoes(ultima: { secao: SecaoCompra; comprado_em: string | null }[]): SecaoCompra[] {
+  const marcadas = ultima
+    .filter((i) => i.comprado_em && ehSecao(i.secao))
+    .sort((a, b) => Date.parse(a.comprado_em!) - Date.parse(b.comprado_em!))
+    .map((i) => i.secao);
+  return [...new Set([...marcadas, ...SECOES])];
+}
+
+// Itens agrupados por seção, na ordem do corredor (ou na aprendida); seção sem item não aparece. Dentro dela, a
+// ordem recebida (a de inclusão) se mantém.
+export function agruparPorSecao<T extends ComSecao>(
+  itens: T[],
+  ordem: readonly SecaoCompra[] = SECOES,
+): { secao: SecaoCompra; itens: T[] }[] {
+  return ordem.map((secao) => ({ secao, itens: itens.filter((i) => i.secao === secao) })).filter(
     (g) => g.itens.length > 0,
   );
 }

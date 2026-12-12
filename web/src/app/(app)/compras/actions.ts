@@ -406,7 +406,8 @@ export async function biparNoCarrinho(listaId: string, formData: FormData): Prom
       const atualizar = (extra: object) =>
         supabase
           .from("itens_compra")
-          .update({ comprado_em: agora, ean, ...comPreco, ...pacotes, ...comQtd, ...extra })
+          // Item que já estava no carrinho guarda o horário em que foi pego (é dele que sai a ordem das seções).
+          .update({ comprado_em: existente.comprado_em ?? agora, ean, ...comPreco, ...pacotes, ...comQtd, ...extra })
           .eq("id", existente.id)
           .eq("household_id", ctx.householdId)
           .is("arquivado_em", null)
@@ -915,7 +916,22 @@ export async function finalizarCompraNoMercado(
       },
     });
     if (error) return falha(msgErro(error, "Não foi possível fechar a compra."));
-    const aviso = await liberarAdiados(supabase, ctx.householdId, listaId);
+    // "Descartar": apaga só o que a pessoa viu sobrar e que continua fora do carrinho.
+    const sobras = [...new Set(formData.getAll("descartar").map(String).filter(ehUuid))].slice(0, 500);
+    const erroSobras = sobras.length
+      ? (
+          await supabase
+            .from("itens_compra")
+            .delete()
+            .in("id", sobras)
+            .eq("household_id", ctx.householdId)
+            .eq("lista_id", listaId)
+            .is("comprado_em", null)
+            .is("arquivado_em", null)
+        ).error
+      : null;
+    const adiados = await liberarAdiados(supabase, ctx.householdId, listaId);
+    const aviso = erroSobras ? "A compra foi lançada, mas os itens que sobraram continuam na lista." : adiados;
     const resultado = { ...OK, error: aviso, lancamentoId: String(lancamentoId) };
 
     revalidar();

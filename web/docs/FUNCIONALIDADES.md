@@ -66,12 +66,14 @@ Linha nunca se apaga nem se renumera: muda o status (Ativo, Movido, Aposentado),
 | F058 | Comparar pela ficha e usar o preço no item | ficha > Comparar | 2 | Ativo | 11/12: novo | `components/compras/ComparadorEmbalagens.tsx` » `Usar este preço` |
 | F059 | Preço do pacote, por kg ou por litro | ficha > "O preço é" | 2 | Ativo | 11/12: novo | `components/compras/EditarItem.tsx` » `Por litro` |
 | F060 | Marcar Comprei, Não tinha ou Depois (adiado não soma) | ficha, três blocos acima do rodapé | 2 | Movido | 11/12: novo; facelift aprovado: de chips para blocos | `components/compras/EditarItem.tsx` » `Não tinha` |
-| F061 | Mercado: "Estou no mercado" (tempo, carrinho × previsto) | Mercado, ao lado de Comparar; barra presa embaixo durante a compra | 1 | Ativo | 12/12: novo; o início fica no aparelho, por lista, até "Encerrar" ou 12 h | `components/compras/ModoMercado.tsx` » `Estou no mercado` |
+| F061 | Mercado: "Estou no mercado" (modo foco) | Mercado, antes da lista; resumo preso no alto e ações embaixo | 1 | Movido | 12/12: pedido do dono; vira tela de compra: somem as listas, o orçamento, as sugestões e a despensa até tocar em "Sair" (antes "Encerrar"); linhas e caixas maiores; o marcado desce na hora; Finalizar fica na barra | `components/compras/ModoMercado.tsx` » `Estou no mercado` |
 | F062 | Mercado: dividir a conta entre pessoas | Mercado, cartão de progresso, barra da compra ou folha do Finalizar > Dividir | 2 | Ativo | 12/12: novo; partes iguais que fecham nos centavos, família marcada, nomes de fora lembrados por lista neste aparelho; não lança nada | `components/compras/DividirConta.tsx` » `Enviar a divisão` |
 | F063 | Mercado: opções da lista (excluir) | "⋯" no cabeçalho da lista | 2 | Movido | 12/12: pedido do dono; saiu de "Opções desta lista" no fim da página | `components/compras/OpcoesDaLista.tsx` » `Excluir lista` |
 | F064 | Mercado: lista de rotina ou evento, data, orçamento e participantes | + Nova lista, ou "⋯" da lista | 2 | Ativo | 12/12: novo (0039) | `components/compras/CamposDaLista.tsx` » `Quem participa` |
 | F065 | Mercado: duplicar lista | "⋯" da lista | 2 | Ativo | 12/12: novo; lista já fechada copia a última compra | `components/compras/OpcoesDaLista.tsx` » `Duplicar lista` |
 | F066 | Mercado: observação no item | ficha do item | 2 | Ativo | 12/12: novo (0039) | `components/compras/EditarItem.tsx` » `Observação` |
+| F067 | Mercado: preço na hora de marcar | marcar item sem preço durante a compra | 1 | Ativo | 12/12: novo; dá para pular | `components/compras/FolhaDePreco.tsx` » `Salvar preço` |
+| F068 | Mercado: descartar o que não foi comprado | folha do Finalizar | 2 | Ativo | 12/12: novo; o padrão é manter na lista | `components/compras/FinalizarCompraModal.tsx` » `Descartar` |
 
 ## Pendências conhecidas
 

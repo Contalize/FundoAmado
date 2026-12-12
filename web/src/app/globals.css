@@ -2910,34 +2910,57 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
 .compra-progresso-acoes {
   margin: 6px 0 0;
 }
-/* Compra em curso: presa ao pé da tela (o .content já reserva a barra de abas), branca, sem cor nova. */
-.compra-barra {
+/* ── "Estou no mercado": modo foco ─────────────────────────────── */
+.compra-pagina[data-mercado] .fora-da-compra,
+.compra-pagina[data-mercado] .compra-frequentes,
+.compra-pagina[data-mercado] .compra-mais {
+  display: none;
+}
+/* Resumo preso no alto (o -12px é o respiro do .content no celular). */
+.compra-topo {
   position: sticky;
-  bottom: 0;
-  z-index: 25;
-  margin-top: 12px;
-  padding: 8px 12px 10px;
+  top: -12px;
+  z-index: 20;
+  margin-bottom: 8px;
+  padding: 6px 12px 8px;
   background: var(--card-bg);
   border: 1px solid var(--card-bd);
   border-radius: var(--radius);
-  box-shadow: 0 -2px 14px rgba(34, 33, 31, 0.1);
+  box-shadow: var(--card-shadow);
+  font-variant-numeric: tabular-nums;
 }
-.compra-barra-topo {
+.compra-topo p {
+  margin: 0;
+}
+.compra-topo-linha {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  font-weight: 600;
   color: var(--ink-3);
-  font-variant-numeric: tabular-nums;
 }
-.compra-barra-topo svg {
+.compra-topo-linha strong {
+  color: var(--ink);
+}
+.compra-topo svg {
   vertical-align: -2px;
+}
+.compra-topo-total strong {
+  font-size: 22px;
+  font-weight: 800;
+}
+.compra-topo-info {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.compra-topo-info.acima {
+  color: var(--despesa-txt);
+  font-weight: 700;
 }
 .compra-barra-encerrar {
   min-height: 44px;
-  margin: -10px -6px -6px 0;
+  margin-right: -6px;
   padding: 0 8px;
   border: none;
   background: none;
@@ -2946,51 +2969,89 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
   color: var(--teal-dk);
   cursor: pointer;
 }
-.compra-barra-linha {
+/* Ações de gôndola, presas ao pé (o .content já reserva a barra de abas). */
+.compra-barra {
+  position: sticky;
+  bottom: 0;
+  z-index: 25;
   display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.compra-barra-valores {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  line-height: 1.2;
-}
-.compra-barra-valores strong {
-  font-size: 22px;
-  font-weight: 800;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-.compra-barra-valores span {
-  font-size: 13px;
-  color: var(--ink-3);
+  gap: 8px;
+  margin-top: 12px;
+  padding: 8px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-bd);
+  border-radius: var(--radius);
+  box-shadow: 0 -2px 14px rgba(34, 33, 31, 0.1);
 }
 .compra-barra-btn {
-  flex: none;
-  width: 64px;
-  min-height: 52px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 2px;
-  border: none;
+  min-width: 72px;
+  min-height: 48px;
+  border: 1px solid var(--card-bd);
   border-radius: var(--radius-sm);
-  background: var(--bloco);
-  font: inherit;
+  background: var(--card-bg);
+  font-family: inherit;
   font-size: 12px;
   font-weight: 600;
-  color: var(--ink);
+  color: var(--ink-2);
   cursor: pointer;
 }
 .compra-barra-btn:active {
-  transform: scale(0.96);
+  transform: scale(0.95);
 }
-/* Dividir a conta */
+.compra-barra-finalizar {
+  flex: 1;
+  width: auto;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+/* O aviso com "Desfazer" não pode tampar a barra. */
+body:has(.compra-pagina[data-mercado]) .aviso-area {
+  bottom: calc(var(--tab-h) + var(--safe-b) + 84px);
+}
+/* Na gôndola, alvos maiores. */
+.compra-pagina[data-mercado] .compra-grupo > .compra-secao {
+  top: calc(var(--topo-compra) - 12px);
+}
+.compra-pagina[data-mercado] .compra-check {
+  width: 56px;
+  min-height: 64px;
+}
+.compra-pagina[data-mercado] .compra-box {
+  width: 30px;
+  height: 30px;
+}
+.compra-pagina[data-mercado] .compra-abrir {
+  min-height: 64px;
+  font-size: 17px;
+}
+/* Marcado: sai da frente na hora; o servidor o leva para "No carrinho". Se falhar, a marca volta e o item também. */
+.compra-pagina[data-mercado] .compra-secoes .compra-item.feito {
+  animation: compra-sai 0.35s ease 0.15s forwards;
+}
+@keyframes compra-sai {
+  to {
+    opacity: 0;
+    transform: translateY(12px);
+    visibility: hidden;
+    height: 0;
+    min-height: 0;
+    overflow: hidden;
+    border-width: 0;
+  }
+}
+.compra-preco-grande {
+  font-size: 28px;
+  font-weight: 800;
+  text-align: center;
+}
 .racha-valor {
   font-size: 20px;
   font-weight: 800;
@@ -3031,6 +3092,9 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
   font-variant-numeric: tabular-nums;
 }
 @media (prefers-reduced-motion: reduce) {
+  .compra-pagina[data-mercado] .compra-secoes .compra-item.feito {
+    animation-duration: 0.01s;
+  }
   .compra-barra-btn:active {
     transform: none;
   }

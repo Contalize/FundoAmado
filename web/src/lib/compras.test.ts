@@ -5,6 +5,7 @@ import {
   agruparPorSecao,
   categoriaDoMercado,
   contaDaLinha,
+  ordemDasSecoes,
   ehSecao,
   extrairUnidadeItem,
   interpretarItemCompra,
@@ -493,5 +494,20 @@ describe("contaDaLinha", () => {
   it("um pacote só não tem conta", () => {
     expect(contaDaLinha(5.5, null)).toBeNull();
     expect(contaDaLinha(18.9, "500 g")).toBeNull();
+  });
+});
+
+describe("ordemDasSecoes", () => {
+  it("segue a ordem em que os itens foram marcados e completa com a do corredor", () => {
+    const ordem = ordemDasSecoes([
+      { secao: "Bebidas", comprado_em: "2026-12-01T10:05:00Z" },
+      { secao: "Limpeza", comprado_em: "2026-12-01T10:01:00Z" },
+      { secao: "Bebidas", comprado_em: "2026-12-01T10:09:00Z" },
+    ]);
+    expect(ordem.slice(0, 3)).toEqual(["Limpeza", "Bebidas", "Hortifruti"]);
+    expect(ordem).toHaveLength(SECOES.length);
+  });
+  it("sem compra anterior, é a do corredor", () => {
+    expect(ordemDasSecoes([])).toEqual([...SECOES]);
   });
 });

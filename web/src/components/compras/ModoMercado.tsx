@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { Scale, ShoppingCart, Timer, Users } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { Scale, ShoppingBag, ShoppingCart, Timer, Users } from "lucide-react";
 import { TelaAcesa } from "@/components/compras/TelaAcesa";
 import { COMPRA_EXPIRA_MS, tempoDeCompra } from "@/lib/compras";
 import { EVENTO_COMPARAR } from "@/lib/embalagem";
@@ -12,7 +12,10 @@ import { EVENTO_DIVIDIR } from "@/lib/racha";
 const EVENTO = "compra-em-curso";
 const chave = (listaId: string) => `fundo:compra-inicio:${listaId}`;
 
-function ler(listaId: string): number | null {
+// A barra da compra abre a folha do Finalizar.
+export const EVENTO_FINALIZAR = "finalizar-compra";
+
+export function lerInicioDaCompra(listaId: string): number | null {
   try {
     const n = Number(localStorage.getItem(chave(listaId)));
     if (!n || Date.now() - n > COMPRA_EXPIRA_MS) return null;
@@ -48,7 +51,7 @@ function assinar(aoMudar: () => void) {
 
 function useCompraEmCurso(listaId: string) {
   // No servidor não há aparelho: a compra começa desligada e liga ao hidratar.
-  const inicio = useSyncExternalStore(assinar, () => ler(listaId), () => null);
+  const inicio = useSyncExternalStore(assinar, () => lerInicioDaCompra(listaId), () => null);
   const comecar = useCallback(() => gravar(listaId, Date.now()), [listaId]);
   const encerrar = useCallback(() => gravar(listaId, null), [listaId]);
   return { inicio, comecar, encerrar };
@@ -67,18 +70,26 @@ export function ComecarCompra({ listaId }: { listaId: string }) {
 
 interface Props {
   listaId: string;
+  nomeLista: string;
   noCarrinho: number;
   ativos: number;
   totalCarrinho: number;
   previsto: number;
   semPreco: number;
+  orcamento: number; // o da lista (0 = sem)
+  children: ReactNode;
 }
 
-// Barra presa embaixo, acima das abas, enquanto a compra está em curso: tempo, carrinho × previsto e os atalhos de
-// gôndola. Passar do previsto é informação, não bronca (Ψ8): texto, sem vermelho.
-export function BarraDaCompra({ listaId, noCarrinho, ativos, totalCarrinho, previsto, semPreco }: Props) {
+const emCentavos = (n: number) => Math.round(n * 100) / 100;
+
+// A tela do Mercado. Com a compra em curso vira modo foco: `data-mercado` esconde o que é de planejar (CSS),
+// o resumo fica preso no alto e as ações de gôndola, embaixo. Passar do orçamento é informação, não bronca (Ψ8).
+export function TelaDaCompra({ listaId, nomeLista, noCarrinho, ativos, totalCarrinho, previsto, semPreco, orcamento, children }: Props) {
   const { inicio, encerrar } = useCompraEmCurso(listaId);
   const [agora, setAgora] = useState(() => Date.now());
+  const [altura, setAltura] = useState(0);
+  const topo = useRef<HTMLDivElement>(null);
+  const emCompra = !!inicio && ativos > 0;
   useEffect(() => {
     if (!inicio) return;
     // O relógio anda a cada 30 s e acerta na hora quando a pessoa volta ao app (o intervalo para em segundo plano).
@@ -92,54 +103,82 @@ export function BarraDaCompra({ listaId, noCarrinho, ativos, totalCarrinho, prev
       document.removeEventListener("visibilitychange", tique);
     };
   }, [inicio]);
-  // Lista sem nada a comprar (tudo fechado ou removido): a compra acabou, e a barra não volta com o tempo antigo.
+  // Lista sem nada a comprar (tudo fechado ou removido): a compra acabou e não volta com o tempo antigo.
   useEffect(() => {
     if (inicio && ativos === 0) encerrar();
   }, [inicio, ativos, encerrar]);
-  if (!inicio || ativos === 0) return null;
+  // Os cabeçalhos de seção param logo abaixo do resumo, qualquer que seja a altura dele.
+  useEffect(() => {
+    const el = topo.current;
+    if (!el) return;
+    const olho = new ResizeObserver(() => setAltura(el.offsetHeight));
+    olho.observe(el);
+    return () => olho.disconnect();
+  }, [emCompra]);
 
-  const acima = previsto > 0 ? Math.round((totalCarrinho - previsto) * 100) / 100 : 0;
+  const falta = emCentavos(Math.max(0, previsto - totalCarrinho));
+  const acima = orcamento > 0 ? emCentavos(totalCarrinho - orcamento) : 0;
+
   return (
-    <div className="compra-barra" role="region" aria-label="Compra em curso">
-      <TelaAcesa ativa />
-      <div className="compra-barra-topo">
-        <span>
-          <Timer size={14} aria-hidden /> {tempoDeCompra(inicio, agora)} · {noCarrinho} de {ativos}{" "}
-          {ativos === 1 ? "item" : "itens"}
-        </span>
-        <button type="button" className="compra-barra-encerrar" onClick={encerrar}>
-          Encerrar
-        </button>
-      </div>
-      <div className="compra-barra-linha">
-        <p className="compra-barra-valores" aria-live="polite">
-          <strong>{fmtBRL(totalCarrinho)}</strong>
-          <span>
-            {previsto > 0
-              ? acima > 0
-                ? `${fmtBRL(acima)} acima do previsto`
-                : `de ≈ ${fmtBRL(previsto)} previsto`
-              : "no carrinho"}
-            {previsto > 0 && semPreco > 0 && ` · ${semPreco} sem preço`}
-          </span>
-        </p>
-        <button
-          type="button"
-          className="compra-barra-btn"
-          onClick={() => window.dispatchEvent(new CustomEvent(EVENTO_COMPARAR))}
-        >
-          <Scale size={18} aria-hidden />
-          Comparar
-        </button>
-        <button
-          type="button"
-          className="compra-barra-btn"
-          onClick={() => window.dispatchEvent(new CustomEvent(EVENTO_DIVIDIR))}
-        >
-          <Users size={18} aria-hidden />
-          Dividir
-        </button>
-      </div>
+    <div
+      className="compra-pagina"
+      data-mercado={emCompra ? "" : undefined}
+      style={{ "--topo-compra": `${altura}px` } as CSSProperties}
+    >
+      {emCompra && (
+        <div className="compra-topo" ref={topo} role="region" aria-label="Compra em curso">
+          <TelaAcesa ativa />
+          <div className="compra-topo-linha">
+            <span>
+              <strong>{nomeLista}</strong> · <Timer size={14} aria-hidden /> {tempoDeCompra(inicio, agora)}
+            </span>
+            <button type="button" className="compra-barra-encerrar" onClick={encerrar}>
+              Sair
+            </button>
+          </div>
+          <div className="compra-topo-linha" aria-live="polite">
+            <p className="compra-topo-total">
+              <strong>{fmtBRL(totalCarrinho)}</strong> no carrinho
+            </p>
+            <span>
+              {noCarrinho} de {ativos} {ativos === 1 ? "item" : "itens"}
+            </span>
+          </div>
+          {(falta > 0 || semPreco > 0) && (
+            <p className="compra-topo-info">
+              {[falta > 0 && `faltam ≈ ${fmtBRL(falta)}`, semPreco > 0 && `${semPreco} sem preço`].filter(Boolean).join(" · ")}
+            </p>
+          )}
+          {acima > 0 && (
+            <p className="compra-topo-info acima">
+              {fmtBRL(acima)} acima do orçamento desta lista ({fmtBRL(orcamento)}).
+            </p>
+          )}
+        </div>
+      )}
+
+      {children}
+
+      {emCompra && (
+        <div className="compra-barra" role="toolbar" aria-label="Ações da compra">
+          <button type="button" className="compra-barra-btn" onClick={() => window.dispatchEvent(new CustomEvent(EVENTO_COMPARAR))}>
+            <Scale size={18} aria-hidden />
+            Comparar
+          </button>
+          <button type="button" className="compra-barra-btn" onClick={() => window.dispatchEvent(new CustomEvent(EVENTO_DIVIDIR))}>
+            <Users size={18} aria-hidden />
+            Dividir
+          </button>
+          <button
+            type="button"
+            className="btn-submit compra-barra-finalizar"
+            disabled={noCarrinho === 0}
+            onClick={() => window.dispatchEvent(new CustomEvent(EVENTO_FINALIZAR))}
+          >
+            <ShoppingBag size={18} aria-hidden /> Finalizar
+          </button>
+        </div>
+      )}
     </div>
   );
 }

@@ -11,6 +11,7 @@ import { digitosParaValor, formatarCentavosBRL } from "@/lib/moeda";
 import { tamanhoDe, textoDoTamanho } from "@/lib/produtos";
 import type { ItemCompra } from "@/lib/supabase/types";
 import { EditarItem } from "./EditarItem";
+import { pedirPrecoNaCompra } from "./FolhaDePreco";
 
 // Fricção Zero no Mercado:
 // - Marcar checkbox responde em < 50ms (useOptimistic), já usa o último preço do catálogo/histórico e mostra Toast com "Desfazer".
@@ -33,6 +34,8 @@ export function ItemDaLista({
 
   function alternar() {
     const proximo = !comprado;
+    // Na compra, item sem preço pede o preço. Chamado ainda dentro do toque, para o teclado abrir no iPhone.
+    if (proximo && precoOtimista == null) pedirPrecoNaCompra(item);
     startTransition(async () => {
       setComprado(proximo);
       const { error } = await chamarAction(() => alternarItem(item.id, proximo));

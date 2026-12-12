@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { ShoppingBag, User, Users, X } from "lucide-react";
 import { desfazerCompra, finalizarCompraNoMercado, limparComprados, type GastoParecido } from "@/app/(app)/compras/actions";
 import { dadosParaLancar, type DadosParaLancar } from "@/app/(app)/lancamentos/rapido-actions";
@@ -10,7 +10,8 @@ import { chamarAction } from "@/lib/chamar-action";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { digitosParaValor, formatarCentavosBRL } from "@/lib/moeda";
 import { EVENTO_DIVIDIR } from "@/lib/racha";
-import { encerrarCompra } from "@/components/compras/ModoMercado";
+import { encerrarCompra, EVENTO_FINALIZAR, lerInicioDaCompra } from "@/components/compras/ModoMercado";
+import { tempoDeCompra } from "@/lib/compras";
 import { ChipsPagador } from "@/components/lancamentos/ChipsPagador";
 import type { Categoria, HouseholdMember, ResponsavelTipo } from "@/lib/supabase/types";
 
@@ -24,6 +25,10 @@ interface Props {
   semPreco: number;
   // Ids no carrinho agora; o modal guarda os de quando abriu.
   noCarrinho: string[];
+  // Ids que sobraram fora do carrinho (a comprar, "Não tinha" e "Depois").
+  sobras: string[];
+  // Lista com participantes: depois de lançar, a divisão abre sozinha.
+  temDivisao: boolean;
   categorias: Pick<Categoria, "id" | "nome" | "nivel1">[];
   members: HouseholdMember[];
   meuMembroId: string;
@@ -42,6 +47,8 @@ export function FinalizarCompraModal({
   totalCarrinho,
   semPreco,
   noCarrinho,
+  sobras,
+  temDivisao,
   categorias,
   members,
   meuMembroId,
@@ -61,6 +68,9 @@ export function FinalizarCompraModal({
   const [itens, setItens] = useState<string[]>([]);
   const [dados, setDados] = useState<DadosParaLancar | null>(null);
   const pagamento = usePagamento(dados, respType);
+  const [duracao, setDuracao] = useState<string | null>(null);
+  const [aDescartar, setADescartar] = useState<string[]>([]);
+  const [naoLevados, setNaoLevados] = useState<string[]>([]);
 
   function abrir() {
     setErro(null);
@@ -68,6 +78,10 @@ export function FinalizarCompraModal({
     setParecido(null);
     if (!categoriaId && catPadrao) setCategoriaId(catPadrao);
     setItens(noCarrinho);
+    setNaoLevados(sobras);
+    setADescartar([]); // o padrão é manter na lista
+    const inicio = lerInicioDaCompra(listaId);
+    setDuracao(inicio ? tempoDeCompra(inicio, Date.now()) : null);
     ref.current?.showModal();
     // Formas, contas e cartões: relidos a cada abertura.
     void chamarAction(() => dadosParaLancar()).then((r) => {
@@ -75,6 +89,17 @@ export function FinalizarCompraModal({
       else setDados(r.dados);
     });
   }
+
+  // A barra do modo mercado abre esta mesma folha.
+  const abrirRef = useRef(abrir);
+  useEffect(() => {
+    abrirRef.current = abrir;
+  });
+  useEffect(() => {
+    const aoPedir = () => abrirRef.current();
+    window.addEventListener(EVENTO_FINALIZAR, aoPedir);
+    return () => window.removeEventListener(EVENTO_FINALIZAR, aoPedir);
+  }, []);
 
   function salvar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -89,6 +114,7 @@ export function FinalizarCompraModal({
     const dados = new FormData(e.currentTarget);
     pagamento.preencher(dados);
     for (const id of itens) dados.append("item", id);
+    for (const id of aDescartar) dados.append("descartar", id);
     dados.set("valor", valorMoeda.toFixed(2));
     dados.set("categoriaId", categoriaId);
     dados.set("respType", respType);
@@ -107,6 +133,9 @@ export function FinalizarCompraModal({
       }
       ref.current?.close();
       encerrarCompra(listaId); // compra fechada: o "Estou no mercado" desliga
+      if (temDivisao) {
+        window.dispatchEvent(new CustomEvent(EVENTO_DIVIDIR, { detail: { valor: valorMoeda, lancamentoId: id } }));
+      }
       avisar(r.error ?? `Compra finalizada · ${fmtBRL(valorMoeda)} lançado!`, {
         rotulo: "Desfazer",
         aoTocar: () => {
@@ -151,6 +180,26 @@ export function FinalizarCompraModal({
         </div>
 
         <form onSubmit={salvar}>
+          <p className="compra-resumo">
+            {itens.length} {itens.length === 1 ? "item" : "itens"} no carrinho
+            {duracao && ` · ${duracao} de compra`}
+          </p>
+          {naoLevados.length > 0 && (
+            <div className="form-group">
+              <span className="form-label">
+                {naoLevados.length === 1 ? "1 item não foi comprado" : `${naoLevados.length} itens não foram comprados`}
+              </span>
+              <div className="segmento" role="group" aria-label="Itens não comprados">
+                <button type="button" aria-pressed={aDescartar.length === 0} onClick={() => setADescartar([])}>
+                  Ficam na lista
+                </button>
+                <button type="button" aria-pressed={aDescartar.length > 0} onClick={() => setADescartar(naoLevados)}>
+                  Descartar
+                </button>
+              </div>
+              {aDescartar.length > 0 && <p className="form-hint">Descartar apaga esses itens; o “Desfazer” não os traz de volta.</p>}
+            </div>
+          )}
           <input type="hidden" name="descricao" value={listaDaFamilia ? nomeLista : "Mercado"} />
           <input type="hidden" name="abastecerDespensa" value="1" />
 
