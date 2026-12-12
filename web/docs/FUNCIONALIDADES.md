@@ -44,8 +44,8 @@ Linha nunca se apaga nem se renumera: muda o status (Ativo, Movido, Aposentado),
 | F036 | Mercado: editar ou remover item (ficha) | toque no nome | 1 | Movido | 11/12: aprovado; saiu o "⋯". Facelift: "Remover" e "Salvar" fixos no rodapé; ao bipar na ficha, mais uma linha com a última compra do item de qualquer marca | `components/compras/EditarItem.tsx` » `Abrir ficha de` |
 | F037 | Comparar embalagens | Mercado, abaixo de "Adicionar" | 1 | Movido | 11/12: aprovado; saiu de "Opções desta lista" | `app/(app)/compras/page.tsx` » `<BotaoComparar />` |
 | F038 | Comparar com compras parecidas | folha do produto bipado | 3 | Ativo | | `components/compras/ProdutoBipado.tsx` » `Comparar com compras parecidas` |
-| F039 | Mercado: várias listas | topo do Mercado | 1 | Ativo | | `app/(app)/compras/page.tsx` » `Listas de compras` |
-| F040 | Lista "Só eu vejo" | Mercado > Nova lista | 2 | Ativo | | `app/(app)/compras/page.tsx` » `Só eu vejo esta lista` |
+| F039 | Mercado: várias listas | topo do Mercado | 1 | Movido | 12/12: pedido do dono; as listas aparecem sempre no topo (antes, só com duas ou mais), com "+ Nova lista" ao lado | `app/(app)/compras/page.tsx` » `Listas de compras` |
+| F040 | Lista "Só eu vejo" | Mercado > + Nova lista (topo) | 2 | Movido | 12/12: pedido do dono; "Nova lista" saiu do fim da página para uma folha aberta pelo chip "+ Nova lista" no topo, com atalhos de nome (Mercado, Churrasco…) e a lista criada já abre | `components/compras/NovaLista.tsx` » `Só eu vejo esta lista` |
 | F041 | Repetir a última compra | Mercado com lista vazia | 1 | Ativo | | `app/(app)/compras/page.tsx` » `Repetir a última compra` |
 | F042 | Finalizar compra e lançar o gasto | Mercado, com carrinho | 1 | Ativo | | `components/compras/FinalizarCompraModal.tsx` » `Finalizar compra` |
 | F043 | Despensa | Mercado, bloco no fim | 2 | Movido | 10/12: nasce recolhida e foi para o fim | `app/(app)/compras/page.tsx` » `<PainelDespensa` |
@@ -66,6 +66,8 @@ Linha nunca se apaga nem se renumera: muda o status (Ativo, Movido, Aposentado),
 | F058 | Comparar pela ficha e usar o preço no item | ficha > Comparar | 2 | Ativo | 11/12: novo | `components/compras/ComparadorEmbalagens.tsx` » `Usar este preço` |
 | F059 | Preço do pacote, por kg ou por litro | ficha > "O preço é" | 2 | Ativo | 11/12: novo | `components/compras/EditarItem.tsx` » `Por litro` |
 | F060 | Marcar Comprei, Não tinha ou Depois (adiado não soma) | ficha, três blocos acima do rodapé | 2 | Movido | 11/12: novo; facelift aprovado: de chips para blocos | `components/compras/EditarItem.tsx` » `Não tinha` |
+| F061 | Mercado: "Estou no mercado" (tempo, carrinho × previsto) | Mercado, ao lado de Comparar; barra presa embaixo durante a compra | 1 | Ativo | 12/12: novo; o início fica no aparelho, por lista, até "Encerrar" ou 12 h | `components/compras/ModoMercado.tsx` » `Estou no mercado` |
+| F062 | Mercado: dividir a conta entre pessoas | Mercado, cartão de progresso ou barra da compra > Dividir | 2 | Ativo | 12/12: novo; partes iguais que fecham nos centavos, família marcada, nomes de fora lembrados por lista neste aparelho; não lança nada | `components/compras/DividirConta.tsx` » `Enviar a divisão` |
 
 ## Pendências conhecidas
 

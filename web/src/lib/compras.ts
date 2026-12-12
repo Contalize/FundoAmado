@@ -444,3 +444,14 @@ export function itensAcabando(
   }
   return acabando.sort((a, b) => b.diasDesde / b.intervalo - a.diasDesde / a.intervalo).slice(0, max);
 }
+
+// "Estou no mercado": o início da compra fica no aparelho por até 12 h (esquecido ligado, some sozinho).
+export const COMPRA_EXPIRA_MS = 12 * 60 * 60 * 1000;
+
+// Tempo desde o início da compra, em minutos (sem segundos correndo): "menos de 1 min", "23 min", "1 h 05".
+export function tempoDeCompra(inicio: number, agora: number): string {
+  const min = Math.max(0, Math.floor((agora - inicio) / 60000));
+  if (min < 1) return "menos de 1 min";
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}`;
+}

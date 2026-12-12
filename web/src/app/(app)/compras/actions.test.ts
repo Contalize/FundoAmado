@@ -137,6 +137,7 @@ describe("criarLista", () => {
       op: "insert",
       arg: { household_id: "h1", nome: "Mercado", created_by: "u1" },
     });
+    expect(r).toMatchObject({ id: "x" }); // a tela abre a lista nova
   });
 
   describe("quem vê", () => {

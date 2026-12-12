@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  tempoDeCompra,
   agruparPorSecao,
   categoriaDoMercado,
   ehSecao,
@@ -467,5 +468,17 @@ describe("dividirLista ('Não tinha' e 'Depois', 0038)", () => {
     const r = dividirLista([item("e", 5, { comprado_em: "2026-12-11T10:00:00Z", situacao: "depois" })]);
     expect(r.noCarrinho).toHaveLength(1);
     expect(r.adiados).toHaveLength(0);
+  });
+});
+
+describe("tempoDeCompra", () => {
+  const t0 = Date.UTC(2026, 11, 12, 10, 0);
+  it("conta em minutos e depois em horas", () => {
+    expect(tempoDeCompra(t0, t0 + 30_000)).toBe("menos de 1 min");
+    expect(tempoDeCompra(t0, t0 + 23 * 60_000 + 59_000)).toBe("23 min");
+    expect(tempoDeCompra(t0, t0 + 65 * 60_000)).toBe("1 h 05");
+  });
+  it("relógio do aparelho para trás não dá tempo negativo", () => {
+    expect(tempoDeCompra(t0, t0 - 60_000)).toBe("menos de 1 min");
   });
 });

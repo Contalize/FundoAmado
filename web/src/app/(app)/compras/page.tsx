@@ -11,7 +11,6 @@ import {
   categoriaDoMercado,
   itensAcabando,
   itensFrequentes,
-  normalizar,
   situacaoDoMercado,
   subtotalItens,
   tipoDePreco,
@@ -26,8 +25,10 @@ import { subtituloDoProduto } from "@/lib/produtos";
 import { ehUuid } from "@/lib/form";
 import { fmtBRL, MONTH_NAMES } from "@/lib/format";
 import { ActionButton } from "@/components/ActionButton";
-import { ActionForm } from "@/components/ActionForm";
 import { AdicionarItem } from "@/components/compras/AdicionarItem";
+import { NovaLista } from "@/components/compras/NovaLista";
+import { BarraDaCompra, ComecarCompra } from "@/components/compras/ModoMercado";
+import { BotaoDividir, DividirConta } from "@/components/compras/DividirConta";
 import { BotaoComparar, ComparadorEmbalagens } from "@/components/compras/ComparadorEmbalagens";
 import { AtualizarSozinha } from "@/components/compras/AtualizarSozinha";
 import { FinalizarCompraModal } from "@/components/compras/FinalizarCompraModal";
@@ -35,54 +36,7 @@ import { ItemDaLista } from "@/components/compras/ItemDaLista";
 import { PainelDespensa, type ItemDespensa } from "@/components/compras/PainelDespensa";
 import { TelaAcesa } from "@/components/compras/TelaAcesa";
 import type { Categoria, HouseholdMember, ItemCompra, ListaCompras } from "@/lib/supabase/types";
-import { criarLista, excluirLista, limparComprados, repetirUltimaCompra } from "./actions";
-
-// "Quem vê?": só com mais de uma pessoa na família. Todas marcadas = a família inteira (inclusive quem entrar depois).
-function NovaLista({ padrao, outros }: { padrao?: string; outros: { id: string; nome: string }[] }) {
-  return (
-    <ActionForm action={criarLista} resetOnSuccess style={{ marginTop: 14 }}>
-      <div className="form-group">
-        <label className="form-label" htmlFor="nova-lista-nome">
-          Nome da lista
-        </label>
-        <input
-          id="nova-lista-nome"
-          name="nome"
-          className="form-control"
-          defaultValue={padrao}
-          placeholder="Ex.: Mercado, Farmácia, Casa"
-          maxLength={60}
-          autoComplete="off"
-          required
-        />
-      </div>
-      {outros.length === 1 && (
-        <label className="chip" style={{ marginBottom: 12 }}>
-          <input type="checkbox" name="so_eu" style={{ accentColor: "var(--teal-dk)", margin: 0 }} />
-          Só eu vejo esta lista
-        </label>
-      )}
-      {outros.length > 1 && (
-        <fieldset className="form-group" style={{ border: 0, padding: 0, margin: "0 0 12px" }}>
-          <legend className="form-label">Quem vê esta lista?</legend>
-          <input type="hidden" name="quem_ve" value="1" />
-          <div className="chips">
-            {outros.map((o) => (
-              <label key={o.id} className="chip">
-                <input type="checkbox" name="com" value={o.id} defaultChecked style={{ accentColor: "var(--teal-dk)", margin: 0 }} />
-                {o.nome}
-              </label>
-            ))}
-          </div>
-          <p className="form-hint">Você sempre vê. Desmarque quem não deve ver a lista nem os itens dela.</p>
-        </fieldset>
-      )}
-      <button type="submit" className="btn-submit">
-        Criar lista
-      </button>
-    </ActionForm>
-  );
-}
+import { excluirLista, limparComprados, repetirUltimaCompra } from "./actions";
 
 interface Mercado {
   orcado: number;
@@ -203,7 +157,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
               ? "Você escolhe quem vê cada lista, e ela se atualiza para quem vê."
               : "Só você está nesta família por enquanto. Quando a outra pessoa entrar (menu Conta, Família e convites), ela passa a ver as listas."}
           </p>
-          <NovaLista padrao="Mercado" outros={outros} />
+          <NovaLista primeira outros={outros} />
         </div>
       </>
     );
@@ -316,9 +270,9 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
       <AtualizarSozinha householdId={ctx.householdId} />
       <TelaAcesa ativa={comprando} />
 
-      {/* Com uma lista só, a pílula repetia o título ("Mercado" sob "Mercado"): só aparece para trocar de lista. */}
-      {(listas.length > 1 || normalizar(atual.nome) !== "mercado") && (
-        <div className="chips compra-listas" role="navigation" aria-label="Listas de compras">
+      {/* Listas no topo, sempre: trocar de lista e criar outra (churrasco, farmácia) a um toque. */}
+      <div className="compra-listas-barra">
+        <nav className="compra-listas" aria-label="Listas de compras">
           {listas.map((l) => (
             <Link
               key={l.id}
@@ -332,8 +286,9 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
               )}
             </Link>
           ))}
-        </div>
-      )}
+        </nav>
+        <NovaLista outros={outros} />
+      </div>
 
       <AdicionarItem
         key={atual.id}
@@ -344,7 +299,11 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
         itensDaLista={itens.map((i) => ({ nome: i.nome, ean: i.ean ?? null, comprado: !!i.comprado_em }))}
       />
 
-      <BotaoComparar />
+      {/* Na gôndola: começar a compra (tempo e carrinho presos embaixo) e comparar embalagens, lado a lado. */}
+      <div className="compra-atalhos-topo">
+        {ativos.length > 0 && <ComecarCompra listaId={atual.id} />}
+        <BotaoComparar />
+      </div>
 
       {ativos.length > 0 && (
         <div className="card compra-progresso">
@@ -369,6 +328,11 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
               Total estimado da lista: <strong>{fmtBRL(totalEstimado)}</strong>
               {comPreco < ativos.length && ` (${comPreco} de ${ativos.length} ${ativos.length === 1 ? "item" : "itens"} com preço)`}
             </p>
+          )}
+          {(totalCarrinho > 0 || totalEstimado > 0) && (
+            <div className="row-actions compra-progresso-acoes">
+              <BotaoDividir />
+            </div>
           )}
         </div>
       )}
@@ -480,11 +444,6 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
       )}
 
       <details className="card">
-        <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Nova lista</summary>
-        <NovaLista outros={outros} />
-      </details>
-
-      <details className="card">
         <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Opções desta lista</summary>
         <div className="row-actions">
           {(atual.compartilhada_com === null || atual.created_by === ctx.userId) && (
@@ -501,6 +460,26 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
       <PainelDespensa listaId={atual.id} itens={resDespensa.data ?? []} />
 
       <ComparadorEmbalagens />
+
+      <DividirConta
+        key={`dividir-${atual.id}`}
+        listaId={atual.id}
+        nomeLista={atual.nome}
+        valorSugerido={totalCarrinho > 0 ? totalCarrinho : totalEstimado}
+        familia={ctx.members.map((m) => m.profiles?.display_name ?? "Alguém")}
+      />
+
+      {/* Por último: presa ao pé da tela enquanto a compra está em curso. */}
+      {ativos.length > 0 && (
+        <BarraDaCompra
+          listaId={atual.id}
+          noCarrinho={noCarrinho.length}
+          ativos={ativos.length}
+          totalCarrinho={totalCarrinho}
+          previsto={totalEstimado}
+          semPreco={ativos.length - comPreco}
+        />
+      )}
     </>
   );
 }

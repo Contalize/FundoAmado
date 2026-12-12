@@ -50,7 +50,7 @@ function lerPreco(formData: FormData): number | null | "invalido" {
   return precoValido(n) ? n : "invalido";
 }
 
-export async function criarLista(formData: FormData): Promise<ActionResult> {
+export async function criarLista(formData: FormData): Promise<ActionResult & { id?: string }> {
   return comContexto(async (ctx, supabase) => {
     const nome = texto(formData, "nome");
     if (!nome || nome.length > 60) return falha("O nome da lista deve ter de 1 a 60 caracteres.");
@@ -68,14 +68,17 @@ export async function criarLista(formData: FormData): Promise<ActionResult> {
           ? null
           : marcados;
 
-    const { error } = await supabase
+    // Devolve o id para a tela abrir a lista recém-criada.
+    const { data, error } = await supabase
       .from("listas_compras")
-      .insert({ household_id: ctx.householdId, nome, created_by: ctx.userId, compartilhada_com: compartilhadaCom });
+      .insert({ household_id: ctx.householdId, nome, created_by: ctx.userId, compartilhada_com: compartilhadaCom })
+      .select("id")
+      .returns<{ id: string }[]>();
     if (error) {
       return falha(error.code === "23505" ? "Já existe uma lista com esse nome." : msgErro(error, "Não foi possível criar a lista."));
     }
     revalidar();
-    return OK;
+    return { ...OK, id: data?.[0]?.id };
   });
 }
 
