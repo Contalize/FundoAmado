@@ -173,7 +173,7 @@ export function FinalizarCompraModal({
 
   return (
     <>
-      <button type="button" className="row-action-btn pago" onClick={abrir}>
+      <button type="button" className="row-action-btn pago compra-finalizar-botao" onClick={abrir}>
         <ShoppingBag size={16} aria-hidden /> Finalizar compra
         {totalCarrinho ? ` (${fmtBRL(totalCarrinho)})` : ""}
       </button>

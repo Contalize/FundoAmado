@@ -56,6 +56,8 @@ interface Props {
   valorSugerido: number;
   semPreco: number;
   itens: ItemDaDivisaoNaTela[];
+  // Com itens no carrinho e outros ainda por pegar, dá para cobrar a lista toda (previsto) antes de comprar.
+  listaToda?: { valor: number; itens: ItemDaDivisaoNaTela[] };
   familia: { id: string; nome: string }[];
   participantes: Participante[];
   meuMembroId: string;
@@ -69,6 +71,7 @@ export function DividirConta({
   valorSugerido,
   semPreco,
   itens,
+  listaToda,
   familia,
   participantes,
   meuMembroId,
@@ -79,6 +82,7 @@ export function DividirConta({
   const [lancamentoId, setLancamentoId] = useState<string | undefined>();
   const [doFinalizar, setDoFinalizar] = useState(false);
   const [lista, setLista] = useState<ItemDaDivisaoNaTela[]>([]);
+  const [tudo, setTudo] = useState(false); // a lista toda, em vez de só o carrinho
   const [pessoas, setPessoas] = useState<Pessoa[]>([]);
   const [modo, setModo] = useState<Modo>("igual");
   const [marcas, setMarcas] = useState<Record<string, string[]>>({}); // item → nomes que consumiram
@@ -130,6 +134,7 @@ export function DividirConta({
       setDoFinalizar(d?.valor != null);
       setLancamentoId(d?.lancamentoId);
       setLista(d?.itens ?? agora.itens);
+      setTudo(false);
       // Participantes da lista; sem nenhum, a família. O que a pessoa mexeu nesta tela continua enquanto a lista no
       // servidor for a mesma. Quem pagou aparece mesmo sem participar.
       setPessoas((antes) => {
@@ -152,6 +157,14 @@ export function DividirConta({
     window.addEventListener(EVENTO_DIVIDIR, abrir);
     return () => window.removeEventListener(EVENTO_DIVIDIR, abrir);
   }, []);
+
+  function cobrar(aListaToda: boolean) {
+    if (!listaToda) return;
+    setTudo(aListaToda);
+    setLista(aListaToda ? listaToda.itens : itens);
+    setValor(centavos(aListaToda ? listaToda.valor : valorSugerido) / 100);
+  }
+  const semPrecoNaTela = tudo ? (listaToda?.itens.filter((i) => i.total <= 0).length ?? 0) : semPreco;
 
   const entram = pessoas.filter((p) => p.entra);
   const comPreco = lista.map((i) => ({ ...i, total: i.total > 0 ? i.total : (precos[i.id] ?? 0) }));
@@ -273,6 +286,16 @@ export function DividirConta({
       </div>
 
       <div className="sheet-list">
+        {listaToda && !doFinalizar && (
+          <div className="segmento" role="group" aria-label="O que cobrar" style={{ marginBottom: 8 }}>
+            <button type="button" aria-pressed={!tudo} onClick={() => cobrar(false)}>
+              Só o carrinho
+            </button>
+            <button type="button" aria-pressed={tudo} onClick={() => cobrar(true)}>
+              A lista toda
+            </button>
+          </div>
+        )}
         <div className="form-group">
           <label className="form-label" htmlFor={`${idBase}-valor`}>
             Valor a dividir
@@ -293,8 +316,8 @@ export function DividirConta({
               ? "É o valor do gasto lançado."
               : doFinalizar
                 ? "O valor pago na compra. Pode mudar."
-                : semPreco > 0
-                  ? `${semPreco === 1 ? "1 item está" : `${semPreco} itens estão`} sem preço e fora deste valor: confira antes de dividir.`
+                : semPrecoNaTela > 0
+                  ? `${semPrecoNaTela === 1 ? "1 item está" : `${semPrecoNaTela} itens estão`} sem preço e fora deste valor: confira antes de dividir.`
                   : "Vem do carrinho (ou do previsto da lista, para cobrar antes). Pode mudar."}
           </p>
         </div>

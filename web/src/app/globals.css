@@ -3016,6 +3016,10 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
 body:has(.compra-pagina[data-mercado]) .aviso-area {
   bottom: calc(var(--tab-h) + var(--safe-b) + 84px);
 }
+/* Na gôndola o Finalizar é o da barra de baixo: um só na tela. */
+.compra-pagina[data-mercado] .compra-finalizar-botao {
+  display: none;
+}
 /* Na gôndola, alvos maiores. */
 .compra-pagina[data-mercado] .compra-grupo > .compra-secao {
   top: calc(var(--topo-compra) + var(--topo-app, -12px));

@@ -35,22 +35,25 @@ export function ItemDaLista({
   function alternar() {
     const proximo = !comprado;
     // Na compra, item sem preço pede o preço. Chamado ainda dentro do toque, para o teclado abrir no iPhone.
-    if (proximo && precoOtimista == null) pedirPrecoNaCompra(item);
+    const folhaFechada = proximo && precoOtimista == null ? pedirPrecoNaCompra(item) : Promise.resolve();
     startTransition(async () => {
       setComprado(proximo);
       const { error } = await chamarAction(() => alternarItem(item.id, proximo));
       if (error) {
         avisar(error);
       } else {
-        avisar(proximo ? `No carrinho: ${item.nome}` : `Voltou para a lista: ${item.nome}`, {
-          rotulo: "Desfazer",
-          aoTocar: () => {
-            startTransition(async () => {
-              const { error } = await chamarAction(() => alternarItem(item.id, !proximo, proximo ? item.situacao : null));
-              if (error) avisar(error);
-            });
-          },
-        });
+        // Sem await: a transição não pode ficar presa enquanto a folha de preço está aberta.
+        void folhaFechada.then(() =>
+          avisar(proximo ? `No carrinho: ${item.nome}` : `Voltou para a lista: ${item.nome}`, {
+            rotulo: "Desfazer",
+            aoTocar: () => {
+              startTransition(async () => {
+                const { error } = await chamarAction(() => alternarItem(item.id, !proximo, proximo ? item.situacao : null));
+                if (error) avisar(error);
+              });
+            },
+          }),
+        );
       }
     });
   }

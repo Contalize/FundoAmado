@@ -286,7 +286,8 @@ export function ComparadorEmbalagens({ itens }: { itens: ItemParaAplicar[] }) {
                 ? `Diferença pequena (${fmtPct(r.economiaPct)}): decida pela marca e pela qualidade.`
                 : `${LETRAS[r.melhor]} (${rotulo(opcoes[r.melhor])}) é ${fmtPct(r.economiaPct)} mais barata que ${LETRAS[r.segunda]}.`}
               <span style={{ display: "block", fontWeight: 400 }}>
-                Levando {levar}, {LETRAS[r.melhor]} sai {fmtBRL(r.economiaReais)} mais em conta.
+                Em {levar > 1 ? `${levar} pacotes de ` : ""}
+                {rotulo(opcoes[r.melhor])}, a {LETRAS[r.melhor]} economiza {fmtBRL(r.economiaReais)}.
               </span>
             </p>
           )}

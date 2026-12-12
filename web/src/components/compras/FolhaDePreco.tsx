@@ -11,12 +11,16 @@ import { digitosParaValor, formatarCentavosBRL } from "@/lib/moeda";
 import type { ItemCompra } from "@/lib/supabase/types";
 
 const EVENTO = "preco-na-compra";
+const FECHOU = "preco-na-compra-fechou";
 type Pedido = Pick<ItemCompra, "id" | "nome" | "quantidade">;
 
-// Só abre com a compra em curso (o teclado subindo fora do mercado atrapalharia).
-export function pedirPrecoNaCompra(item: Pedido) {
-  if (!document.querySelector(".compra-pagina[data-mercado]")) return;
+// Só abre com a compra em curso (o teclado subindo fora do mercado atrapalharia). A promessa resolve quando a folha
+// fecha: um aviso com "Desfazer" mostrado antes ficaria atrás dela.
+export function pedirPrecoNaCompra(item: Pedido): Promise<void> {
+  if (!document.querySelector(".compra-pagina[data-mercado]")) return Promise.resolve();
+  const fechou = new Promise<void>((resolve) => window.addEventListener(FECHOU, () => resolve(), { once: true }));
   window.dispatchEvent(new CustomEvent<Pedido>(EVENTO, { detail: { id: item.id, nome: item.nome, quantidade: item.quantidade } }));
+  return fechou;
 }
 
 // Teclado numérico rápido para o item recém-marcado sem preço. Fica fora da linha do item, que muda de lugar.
@@ -54,7 +58,12 @@ export function FolhaDePreco() {
   const tipo = tipoDePreco(item?.quantidade);
 
   return (
-    <dialog ref={ref} className="sheet" aria-labelledby="preco-rapido-titulo">
+    <dialog
+      ref={ref}
+      className="sheet"
+      aria-labelledby="preco-rapido-titulo"
+      onClose={() => window.dispatchEvent(new Event(FECHOU))}
+    >
       <div className="sheet-head">
         <h2 id="preco-rapido-titulo">Quanto custou {item?.nome}?</h2>
         <button type="button" className="sheet-close" aria-label="Fechar" onClick={() => ref.current?.close()}>

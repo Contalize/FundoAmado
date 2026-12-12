@@ -403,7 +403,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
           </div>
         )}
 
-        {mercado && <LinhaDoMercado mercado={mercado} estimado={totalEstimado} mes={hoje.mes} />}
+        {mercado && atual.tipo !== "evento" && <LinhaDoMercado mercado={mercado} estimado={totalEstimado} mes={hoje.mes} />}
       </div>
 
       {itens.length === 0 && (
@@ -525,6 +525,9 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
         valorSugerido={totalCarrinho > 0 ? totalCarrinho : totalEstimado}
         semPreco={(noCarrinho.length > 0 ? noCarrinho : ativos).filter((i) => i.preco == null).length}
         itens={(noCarrinho.length > 0 ? noCarrinho : ativos).map(paraDividir)}
+        listaToda={
+          noCarrinho.length > 0 && pendentes.length > 0 ? { valor: totalEstimado, itens: ativos.map(paraDividir) } : undefined
+        }
         familia={membros}
         participantes={participantes}
         meuMembroId={ctx.memberId}
