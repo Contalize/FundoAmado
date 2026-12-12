@@ -5,7 +5,7 @@ import { Check } from "lucide-react";
 import { alternarItem, atualizarPrecoQuantidade, excluirItem } from "@/app/(app)/compras/actions";
 import { avisar } from "@/lib/avisos";
 import { chamarAction } from "@/lib/chamar-action";
-import { multiplicadorQuantidade, resumoDoPreco, tipoDePreco, totalDaLinha, variacaoPreco } from "@/lib/compras";
+import { contaDaLinha, tipoDePreco, variacaoPreco } from "@/lib/compras";
 import { fmtBRL } from "@/lib/format";
 import { digitosParaValor, formatarCentavosBRL } from "@/lib/moeda";
 import { tamanhoDe, textoDoTamanho } from "@/lib/produtos";
@@ -98,15 +98,12 @@ export function ItemDaLista({
   const embalagem = tamanhoDe(item.pack_size, item.pack_unit, item.pack_count);
   const quantidade =
     tipo === "pacote" && embalagem ? `${item.quantidade ?? "1"} × ${textoDoTamanho(embalagem)}` : item.quantidade;
-  const precoUnit = precoOtimista != null ? resumoDoPreco(precoOtimista, item.quantidade) : null;
-  // Por kg/litro o total já vai no botão do preço, junto da unidade.
-  const subtotal =
-    precoOtimista != null && tipo === "pacote" && multiplicadorQuantidade(item.quantidade) !== 1
-      ? fmtBRL(totalDaLinha(precoOtimista, item.quantidade))
-      : null;
+  // Preço unitário no botão; a conta ("2 × R$ 5,50 = R$ 11,00") por baixo do nome, para não confundir com o total.
+  const conta = precoOtimista != null ? contaDaLinha(precoOtimista, item.quantidade) : null;
+  const unidade = tipo === "pacote" ? (conta ? "cada" : "") : `por ${tipo}`;
   const variacao = variacaoPreco(precoOtimista, precoReferencia);
   const marca = !comprado && item.situacao ? (item.situacao === "depois" ? "Depois" : "Não tinha") : null;
-  const detalhe = [quantidade, precoUnit, marca].filter(Boolean).map((d) => `, ${d}`).join("");
+  const detalhe = [conta ?? quantidade, !conta && precoOtimista != null ? fmtBRL(precoOtimista) : null, item.obs, marca].filter(Boolean).map((d) => `, ${d}`).join("");
 
   return (
     <li className={`compra-item${comprado ? " feito" : ""}`}>
@@ -125,8 +122,7 @@ export function ItemDaLista({
       <EditarItem item={{ ...item, preco: precoOtimista }} onRemover={remover}>
         <span className="compra-nome">
           {item.nome}
-          {quantidade && <span className="compra-qtd"> · {quantidade}</span>}
-          {subtotal && <span className="compra-qtd"> · {subtotal}</span>}
+          {!conta && quantidade && <span className="compra-qtd"> · {quantidade}</span>}
           {marca && <span className="compra-qtd"> · {marca}</span>}
           {variacao?.subiuMuito && (
             <span
@@ -148,6 +144,8 @@ export function ItemDaLista({
               · ▼ {variacao.diffPct}% ({fmtBRL(precoReferencia ?? 0)})
             </span>
           )}
+          {conta && <span className="compra-sub compra-conta">{conta}</span>}
+          {item.obs && <span className="compra-sub">{item.obs}</span>}
           {subtitulo && <span className="compra-sub">{subtitulo}</span>}
         </span>
       </EditarItem>
@@ -183,21 +181,26 @@ export function ItemDaLista({
             color: "var(--ink)",
           }}
         />
-      ) : precoUnit ? (
+      ) : (
         <button
           type="button"
-          className="chip compra-preco"
-          aria-label={`Alterar preço de ${item.nome}`}
+          className={`chip compra-preco${precoOtimista == null ? " vazio" : ""}`}
+          aria-label={precoOtimista == null ? `Informar o preço de ${item.nome}` : `Alterar preço de ${item.nome}`}
           onClick={() => {
             setValorMoeda(precoOtimista ?? 0);
             setEditandoPreco(true);
           }}
         >
-          {precoUnit.split(" · ").map((parte) => (
-            <span key={parte}>{parte}</span>
-          ))}
+          {precoOtimista == null ? (
+            <span>+ preço</span>
+          ) : (
+            <>
+              <span>{fmtBRL(precoOtimista)}</span>
+              {unidade && <span className="compra-preco-un">{unidade}</span>}
+            </>
+          )}
         </button>
-      ) : null}
+      )}
     </li>
   );
 }

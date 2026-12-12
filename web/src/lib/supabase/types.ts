@@ -305,9 +305,15 @@ export interface ListaCompras {
   created_at: string;
   // null = toda a família; array = o criador e esses household_members.id (vazio = só o criador). Migração 0030.
   compartilhada_com: string[] | null;
+  // Rotina ou evento, data e orçamento (0039); ausentes antes da migration.
+  tipo?: "rotina" | "evento";
+  data_evento?: string | null;
+  orcamento?: number | null;
 }
 
 export interface ItemCompra {
+  // Observação livre do item (0039).
+  obs?: string | null;
   id: string;
   household_id: string;
   lista_id: string;

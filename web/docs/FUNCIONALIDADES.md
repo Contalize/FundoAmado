@@ -40,7 +40,7 @@ Linha nunca se apaga nem se renumera: muda o status (Ativo, Movido, Aposentado),
 | F032 | Mercado: bipar produto para a lista | Mercado, junto do campo | 2 | Movido | 11/12: aprovado; a folha do bipe pede o "Item da lista" (sugerido só pelo mesmo código ou por um único item que abre o nome do produto; senão vazio, com chips) e o produto fica à parte, no catálogo. O nome do item nunca é trocado pelo do produto | `components/compras/AdicionarItem.tsx` » `Bipar código de barras do produto` |
 | F033 | Mercado: sugestões ("acabando" e frequentes) | Mercado, abaixo do campo | 2 | Ativo | | `components/compras/AdicionarItem.tsx` » `Itens frequentes` |
 | F034 | Mercado: marcar item no carrinho | toque na caixa | 1 | Movido | 11/12: aprovado; o nome abre a ficha, só a caixa marca | `components/compras/ItemDaLista.tsx` » `role="checkbox"` |
-| F035 | Mercado: mudar o preço na própria linha | toque no preço (item que já tem preço) | 1 | Movido | 11/12: aprovado; saiu o "R$ —", sem preço usa a ficha | `components/compras/ItemDaLista.tsx` » `Alterar preço de` |
+| F035 | Mercado: mudar o preço na própria linha | toque no preço ou em "+ preço" | 1 | Movido | 12/12: pedido do dono; item sem preço ganhou o botão "+ preço"; a conta "2 × R$ 5,50 = R$ 11,00" aparece sob o nome | `components/compras/ItemDaLista.tsx` » `Alterar preço de` |
 | F036 | Mercado: editar ou remover item (ficha) | toque no nome | 1 | Movido | 11/12: aprovado; saiu o "⋯". Facelift: "Remover" e "Salvar" fixos no rodapé; ao bipar na ficha, mais uma linha com a última compra do item de qualquer marca | `components/compras/EditarItem.tsx` » `Abrir ficha de` |
 | F037 | Comparar embalagens | Mercado, abaixo de "Adicionar" | 1 | Movido | 11/12: aprovado; saiu de "Opções desta lista" | `app/(app)/compras/page.tsx` » `<BotaoComparar />` |
 | F038 | Comparar com compras parecidas | folha do produto bipado | 3 | Ativo | | `components/compras/ProdutoBipado.tsx` » `Comparar com compras parecidas` |
@@ -68,6 +68,10 @@ Linha nunca se apaga nem se renumera: muda o status (Ativo, Movido, Aposentado),
 | F060 | Marcar Comprei, Não tinha ou Depois (adiado não soma) | ficha, três blocos acima do rodapé | 2 | Movido | 11/12: novo; facelift aprovado: de chips para blocos | `components/compras/EditarItem.tsx` » `Não tinha` |
 | F061 | Mercado: "Estou no mercado" (tempo, carrinho × previsto) | Mercado, ao lado de Comparar; barra presa embaixo durante a compra | 1 | Ativo | 12/12: novo; o início fica no aparelho, por lista, até "Encerrar" ou 12 h | `components/compras/ModoMercado.tsx` » `Estou no mercado` |
 | F062 | Mercado: dividir a conta entre pessoas | Mercado, cartão de progresso, barra da compra ou folha do Finalizar > Dividir | 2 | Ativo | 12/12: novo; partes iguais que fecham nos centavos, família marcada, nomes de fora lembrados por lista neste aparelho; não lança nada | `components/compras/DividirConta.tsx` » `Enviar a divisão` |
+| F063 | Mercado: opções da lista (excluir) | "⋯" no cabeçalho da lista | 2 | Movido | 12/12: pedido do dono; saiu de "Opções desta lista" no fim da página | `components/compras/OpcoesDaLista.tsx` » `Excluir lista` |
+| F064 | Mercado: lista de rotina ou evento, data, orçamento e participantes | + Nova lista, ou "⋯" da lista | 2 | Ativo | 12/12: novo (0039) | `components/compras/CamposDaLista.tsx` » `Quem participa` |
+| F065 | Mercado: duplicar lista | "⋯" da lista | 2 | Ativo | 12/12: novo; lista já fechada copia a última compra | `components/compras/OpcoesDaLista.tsx` » `Duplicar lista` |
+| F066 | Mercado: observação no item | ficha do item | 2 | Ativo | 12/12: novo (0039) | `components/compras/EditarItem.tsx` » `Observação` |
 
 ## Pendências conhecidas
 

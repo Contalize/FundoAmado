@@ -6,12 +6,15 @@ import { Plus, X } from "lucide-react";
 import { criarLista } from "@/app/(app)/compras/actions";
 import { avisar } from "@/lib/avisos";
 import { chamarAction } from "@/lib/chamar-action";
+import { CamposDaLista, LISTA_SIMPLES, type Membro } from "./CamposDaLista";
 
 // Nomes mais comuns, um toque para preencher (a pessoa pode escrever outro).
 const ATALHOS = ["Mercado", "Churrasco", "Farmácia", "Casa", "Festa"];
 
 interface Props {
   outros: { id: string; nome: string }[];
+  // A família inteira (para escolher quem participa).
+  membros: Membro[];
   // Sem nenhuma lista: o formulário aparece aberto no cartão, sem folha.
   primeira?: boolean;
 }
@@ -70,13 +73,14 @@ function Campos({ outros, idBase, nome, setNome }: { outros: Props["outros"]; id
 
 // Cria a lista e já abre ela. No topo do Mercado, o chip "+ Nova lista" abre a folha; sem lista nenhuma, o formulário
 // fica direto no cartão.
-export function NovaLista({ outros, primeira }: Props) {
+export function NovaLista({ outros, membros, primeira }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const idBase = useId();
   const router = useRouter();
   const [nome, setNome] = useState(primeira ? "Mercado" : "");
   const [erro, setErro] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [vez, setVez] = useState(0); // zera tipo, participantes e orçamento depois de criar
 
   function criar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -90,6 +94,7 @@ export function NovaLista({ outros, primeira }: Props) {
       ref.current?.close();
       form.reset();
       setNome("");
+      setVez((v) => v + 1);
       avisar(`Lista "${dados.get("nome")}" criada.`, undefined, "ok");
       if ("id" in r && r.id) router.push(`/compras?lista=${r.id}`);
     });
@@ -99,6 +104,7 @@ export function NovaLista({ outros, primeira }: Props) {
     <form onSubmit={criar} style={primeira ? { marginTop: 14 } : undefined}>
       <fieldset disabled={pending} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
         <Campos outros={outros} idBase={idBase} nome={nome} setNome={setNome} />
+        <CamposDaLista key={vez} membros={membros} inicial={LISTA_SIMPLES} idBase={idBase} />
         <button type="submit" className="btn-submit">
           Criar lista
         </button>
@@ -135,7 +141,7 @@ export function NovaLista({ outros, primeira }: Props) {
         <p className="form-hint" style={{ margin: 0 }}>
           Uma lista para cada ocasião: o mercado do mês, o churrasco, a farmácia. Cada uma com seu carrinho e sua conta.
         </p>
-        {formulario}
+        <div className="sheet-list">{formulario}</div>
       </dialog>
     </>
   );

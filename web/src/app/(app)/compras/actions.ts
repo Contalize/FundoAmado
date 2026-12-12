@@ -21,6 +21,8 @@ import {
 import type { ItemCompra, ResponsavelTipo } from "@/lib/supabase/types";
 import { ausenteNoBanco, listasDaFamilia } from "@/lib/consulta";
 import { msgErro } from "@/lib/erros";
+import { lerDadosDaLista, montarParticipantes } from "@/lib/listas";
+import { gravarParticipantes } from "@/lib/listas-db";
 import { ehUuid, numero, opcional, porcentagem, texto, VALOR_MAXIMO } from "@/lib/form";
 import { categoriaServeTipo, validarLancamento } from "@/lib/lancamentos";
 import { resolverPagador } from "@/lib/pagador";
@@ -68,17 +70,34 @@ export async function criarLista(formData: FormData): Promise<ActionResult & { i
           ? null
           : marcados;
 
+    const extras = lerDadosDaLista(formData);
+    if ("erro" in extras) return falha(extras.erro);
+    const participantes = montarParticipantes(
+      formData.getAll("p_membro").map(String),
+      formData.getAll("p_nome").map(String),
+      ctx.members.map((m) => ({ id: m.id, nome: m.profiles?.display_name ?? "Alguém" })),
+    );
+    if (!participantes) return falha("Pessoa inválida.");
+
     // Devolve o id para a tela abrir a lista recém-criada.
     const { data, error } = await supabase
       .from("listas_compras")
-      .insert({ household_id: ctx.householdId, nome, created_by: ctx.userId, compartilhada_com: compartilhadaCom })
+      .insert({
+        household_id: ctx.householdId,
+        nome,
+        created_by: ctx.userId,
+        compartilhada_com: compartilhadaCom,
+        ...extras.campos,
+      })
       .select("id")
       .returns<{ id: string }[]>();
     if (error) {
       return falha(error.code === "23505" ? "Já existe uma lista com esse nome." : msgErro(error, "Não foi possível criar a lista."));
     }
+    const id = data?.[0]?.id;
+    const erroPessoas = id && participantes.length ? await gravarParticipantes(supabase, ctx, id, participantes) : null;
     revalidar();
-    return { ...OK, id: data?.[0]?.id };
+    return { ...OK, error: erroPessoas ? "A lista foi criada, mas os participantes não foram salvos." : null, id };
   });
 }
 
@@ -199,6 +218,9 @@ export async function editarItem(id: string, formData: FormData): Promise<Action
     // "Comprei", "Não tinha" e "Depois" da ficha; sem o campo, a marca do item não muda.
     const marca = texto(formData, "estado");
     if (marca && !["comprei", "nao_tinha", "depois", "pendente"].includes(marca)) return falha("Item inválido.");
+    // Observação (0039): só entra quando a ficha a manda. Vazio apaga.
+    const obs = opcional(formData, "obs");
+    if (obs && obs.length > 200) return falha("A observação pode ter até 200 caracteres.");
     const comMarca = marca
       ? {
           comprado_em: marca === "comprei" ? new Date().toISOString() : null,
@@ -233,7 +255,7 @@ export async function editarItem(id: string, formData: FormData): Promise<Action
 
     // Ficha aberta antes de a outra pessoa pôr o item no carrinho: "Não tinha"/"Depois" dali não o tira de lá.
     const foraDoCarrinho = marca !== "" && marca !== "comprei" && !formData.has("noCarrinho");
-    const campos = { nome, quantidade, secao, preco, ...(formData.has("ean") ? { ean } : {}), ...(tamanho ? tamanho.campos : {}) };
+    const campos = { nome, quantidade, secao, preco, ...(formData.has("ean") ? { ean } : {}), ...(tamanho ? tamanho.campos : {}), ...(formData.has("obs") ? { obs } : {}) };
     const atualizar = (extra: object) => {
       const consulta = supabase
         .from("itens_compra")
@@ -296,6 +318,7 @@ export async function repetirUltimaCompra(listaId: string): Promise<ActionResult
         secao: i.secao,
         created_by: ctx.userId,
         ...(i.preco != null ? { preco: i.preco } : {}),
+        ...(i.obs ? { obs: i.obs } : {}),
         ...(i.pack_size != null ? { pack_size: i.pack_size, pack_unit: i.pack_unit, pack_count: i.pack_count } : {}),
       })),
     );

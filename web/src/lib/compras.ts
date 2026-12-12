@@ -234,6 +234,15 @@ export function resumoDoPreco(preco: number, quantidade?: string | null): string
   return tipo === "pacote" ? fmtBRL(preco) : `${fmtBRL(preco)}/${tipo} · ${fmtBRL(totalDaLinha(preco, quantidade))}`;
 }
 
+// A conta à vista, para preço unitário e total não se confundirem: "2 × R$ 5,50 = R$ 11,00". Um só pacote não tem conta.
+export function contaDaLinha(preco: number, quantidade?: string | null): string | null {
+  const tipo = tipoDePreco(quantidade);
+  const total = fmtBRL(totalDaLinha(preco, quantidade));
+  if (tipo !== "pacote") return `${quantidade!.trim()} × ${fmtBRL(preco)}/${tipo} = ${total}`;
+  const n = multiplicadorQuantidade(quantidade);
+  return n === 1 ? null : `${String(n).replace(".", ",")} × ${fmtBRL(preco)} = ${total}`;
+}
+
 const lerQuantidade = (quantidade: string) => {
   const m = quantidade.trim().match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
   return m ? { n: Number(m[1].replace(",", ".")), un: m[2].trim() } : null;

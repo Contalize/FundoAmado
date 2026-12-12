@@ -1,0 +1,138 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { comContexto, falha, OK, type ActionResult } from "@/lib/actions";
+import { ultimaCompra } from "@/lib/compras";
+import { msgErro } from "@/lib/erros";
+import { ehUuid } from "@/lib/form";
+import { lerDadosDaLista, montarParticipantes, nomeDaCopia, type Participante } from "@/lib/listas";
+import { gravarParticipantes } from "@/lib/listas-db";
+import type { ItemCompra, ListaCompras } from "@/lib/supabase/types";
+
+// Opções de uma lista: tipo, data, orçamento e quem participa. Tipo, data e orçamento só quem criou muda (o banco
+// limita o UPDATE ao criador, 0030); os participantes, quem vê a lista.
+export async function salvarOpcoesDaLista(listaId: string, formData: FormData): Promise<ActionResult> {
+  return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(listaId)) return falha("Lista inválida.");
+    const participantes = montarParticipantes(
+      formData.getAll("p_membro").map(String),
+      formData.getAll("p_nome").map(String),
+      ctx.members.map((m) => ({ id: m.id, nome: m.profiles?.display_name ?? "Alguém" })),
+    );
+    if (!participantes) return falha("Pessoa inválida.");
+
+    // "tipo" só vem no formulário de quem criou a lista.
+    if (formData.has("tipo")) {
+      const lido = lerDadosDaLista(formData);
+      if ("erro" in lido) return falha(lido.erro);
+      const { data, error } = await supabase
+        .from("listas_compras")
+        .update({ tipo: "rotina", data_evento: null, orcamento: null, ...lido.campos })
+        .eq("id", listaId)
+        .eq("household_id", ctx.householdId)
+        .select("id");
+      if (error) return falha(msgErro(error, "Não foi possível salvar a lista."));
+      if (!data?.length) return falha("Só quem criou a lista muda estas opções.");
+    }
+
+    // O peso de quem já estava (divisão por partes) não volta a 1 ao salvar as opções.
+    const { data: atuais } = await supabase
+      .from("lista_participantes")
+      .select("nome, partes")
+      .eq("household_id", ctx.householdId)
+      .eq("lista_id", listaId)
+      .returns<Pick<Participante, "nome" | "partes">[]>();
+    const peso = new Map((atuais ?? []).map((p) => [p.nome.toLocaleLowerCase("pt-BR"), p.partes]));
+    const erro = await gravarParticipantes(
+      supabase,
+      ctx,
+      listaId,
+      participantes.map((p) => ({ ...p, partes: peso.get(p.nome.toLocaleLowerCase("pt-BR")) ?? 1 })),
+    );
+    if (erro) return falha(msgErro(erro, "Não foi possível salvar os participantes."));
+    revalidatePath("/compras");
+    return OK;
+  });
+}
+
+// Cópia da lista: mesmos itens (todos a comprar), participantes, orçamento e quem vê. Lista já fechada (sem item)
+// copia os da última compra: é o "modelo" do mercado do mês.
+export async function duplicarLista(listaId: string): Promise<ActionResult & { id?: string }> {
+  return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(listaId)) return falha("Lista inválida.");
+    const falhou = "Não foi possível duplicar a lista.";
+    const { data: listas, error: erroListas } = await supabase
+      .from("listas_compras")
+      .select("*")
+      .eq("household_id", ctx.householdId)
+      .returns<ListaCompras[]>();
+    if (erroListas) return falha(msgErro(erroListas, falhou));
+    const origem = listas?.find((l) => l.id === listaId);
+    if (!origem) return falha("Lista inválida.");
+
+    const [resItens, resPessoas] = await Promise.all([
+      supabase
+        .from("itens_compra")
+        .select("*")
+        .eq("household_id", ctx.householdId)
+        .eq("lista_id", listaId)
+        .order("created_at")
+        .limit(500)
+        .returns<ItemCompra[]>(),
+      supabase
+        .from("lista_participantes")
+        .select("membro_id, nome, partes")
+        .eq("household_id", ctx.householdId)
+        .eq("lista_id", listaId)
+        .returns<Participante[]>(),
+    ]);
+    if (resItens.error) return falha(msgErro(resItens.error, falhou));
+
+    // Lista restrita continua restrita: quem copia vira o criador, e o criador antigo segue vendo.
+    const antigo = ctx.members.find((m) => m.user_id === origem.created_by)?.id;
+    const comQuem = origem.compartilhada_com
+      ? [...new Set([...origem.compartilhada_com, ...(antigo ? [antigo] : [])])].filter((id) => id !== ctx.memberId)
+      : null;
+    const { data: nova, error } = await supabase
+      .from("listas_compras")
+      .insert({
+        household_id: ctx.householdId,
+        nome: nomeDaCopia(origem.nome, (listas ?? []).map((l) => l.nome)),
+        created_by: ctx.userId,
+        compartilhada_com: comQuem,
+        ...(origem.tipo === "evento" ? { tipo: "evento" } : {}),
+        ...(origem.orcamento ? { orcamento: origem.orcamento } : {}),
+      })
+      .select("id")
+      .returns<{ id: string }[]>();
+    const id = nova?.[0]?.id;
+    if (error || !id) return falha(error ? msgErro(error, falhou) : falhou);
+
+    const todos = resItens.data ?? [];
+    const ativos = todos.filter((i) => !i.arquivado_em);
+    const itens = ativos.length ? ativos : ultimaCompra(todos);
+    const [erroItens, erroPessoas] = await Promise.all([
+      itens.length
+        ? supabase
+            .from("itens_compra")
+            .insert(
+              itens.map((i) => ({
+                household_id: ctx.householdId,
+                lista_id: id,
+                nome: i.nome,
+                quantidade: i.quantidade,
+                secao: i.secao,
+                created_by: ctx.userId,
+                preco: i.preco ?? null,
+                ...(i.obs ? { obs: i.obs } : {}),
+                ...(i.pack_size != null ? { pack_size: i.pack_size, pack_unit: i.pack_unit, pack_count: i.pack_count } : {}),
+              })),
+            )
+            .then((r) => r.error)
+        : null,
+      resPessoas.data?.length ? gravarParticipantes(supabase, ctx, id, resPessoas.data) : null,
+    ]);
+    revalidatePath("/compras");
+    return { ...OK, id, error: erroItens || erroPessoas ? "A lista foi copiada pela metade: confira os itens." : null };
+  });
+}

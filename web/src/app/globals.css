@@ -2736,16 +2736,91 @@ a.inicio-ind-item:hover .inicio-ind-rotulo {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
-/* Seções lado a lado quando há espaço (computador); no celular, uma coluna. */
-.compra-secoes {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  column-gap: 6px;
-  align-items: start;
+/* Uma coluna sempre (lista se lê de cima para baixo); no computador, centralizada. */
+.compra-pagina {
+  width: 100%;
+  max-width: 680px;
+  margin-inline: auto;
 }
-/* Mercado compacto: a lista é o que importa. */
-.compra-grupo {
-  padding: 8px 12px 0;
+.compra-secoes {
+  display: flex;
+  flex-direction: column;
+}
+/* Mercado compacto: a lista é o que importa. `clip` corta os cantos sem impedir o cabeçalho fixo (hidden impediria). */
+.card.compra-grupo {
+  overflow: clip;
+  padding: 0 12px;
+}
+/* O nome da seção fica preso no alto enquanto os itens dela passam. O -12px é o respiro do .content no celular. */
+.compra-grupo > .compra-secao {
+  position: sticky;
+  top: -12px;
+  z-index: 3;
+  margin: 0 -12px;
+  padding: 8px 12px 4px;
+  background: var(--card-bg);
+}
+.compra-lista-cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.compra-lista-cabecalho p {
+  margin: 0;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--ink-3);
+}
+.compra-lista-cabecalho strong {
+  color: var(--ink);
+}
+.compra-opcoes {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--card-bd);
+  border-radius: var(--radius-sm);
+  background: var(--card-bg);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.compra-mais-da-lista {
+  margin-bottom: 8px;
+}
+.compra-mais-da-lista > summary {
+  min-height: 44px;
+  display: list-item;
+  list-style-position: inside;
+  padding: 12px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.compra-conta {
+  font-variant-numeric: tabular-nums;
+}
+.chip.compra-preco.vazio {
+  border-style: dashed;
+  color: var(--ink-3);
+}
+.compra-preco-un {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+.compra-carrinho > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.compra-carrinho > summary > .compra-secao {
+  flex: 1;
 }
 .compra-grupo .row-actions {
   margin-bottom: 12px;

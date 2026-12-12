@@ -31,12 +31,14 @@ import { BarraDaCompra, ComecarCompra } from "@/components/compras/ModoMercado";
 import { BotaoDividir, DividirConta } from "@/components/compras/DividirConta";
 import { BotaoComparar, ComparadorEmbalagens } from "@/components/compras/ComparadorEmbalagens";
 import { AtualizarSozinha } from "@/components/compras/AtualizarSozinha";
+import { OpcoesDaLista } from "@/components/compras/OpcoesDaLista";
+import { resumoDaLista, type Participante } from "@/lib/listas";
 import { FinalizarCompraModal } from "@/components/compras/FinalizarCompraModal";
 import { ItemDaLista } from "@/components/compras/ItemDaLista";
 import { PainelDespensa, type ItemDespensa } from "@/components/compras/PainelDespensa";
 import { TelaAcesa } from "@/components/compras/TelaAcesa";
 import type { Categoria, HouseholdMember, ItemCompra, ListaCompras } from "@/lib/supabase/types";
-import { excluirLista, limparComprados, repetirUltimaCompra } from "./actions";
+import { limparComprados, repetirUltimaCompra } from "./actions";
 
 interface Mercado {
   orcado: number;
@@ -139,6 +141,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
   }
 
   const listas = unwrap(resListas);
+  const membros = ctx.members.map((m) => ({ id: m.id, nome: m.profiles?.display_name ?? "Alguém" }));
   const outros = ctx.members
     .filter((m) => m.id !== ctx.memberId)
     .map((m) => ({ id: m.id, nome: m.profiles?.display_name ?? "Alguém" }));
@@ -157,7 +160,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
               ? "Você escolhe quem vê cada lista, e ela se atualiza para quem vê."
               : "Só você está nesta família por enquanto. Quando a outra pessoa entrar (menu Conta, Família e convites), ela passa a ver as listas."}
           </p>
-          <NovaLista primeira outros={outros} />
+          <NovaLista primeira outros={outros} membros={membros} />
         </div>
       </>
     );
@@ -172,7 +175,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
   const categoriaMercado = resCategorias.error ? undefined : categoriaDoMercado(categoriasDespesa);
   const { inicio, fimExclusivo } = rangeDoMes(hoje.mes, hoje.ano);
   const nada = { data: null, error: null };
-  const [resItens, resHistorico, resArquivados, resDespensa, resOrcamento, resGasto] = await Promise.all([
+  const [resItens, resHistorico, resArquivados, resDespensa, resOrcamento, resGasto, resPessoas] = await Promise.all([
     supabase
       .from("itens_compra")
       .select("*")
@@ -224,7 +227,18 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
           .lt("data", fimExclusivo)
           .returns<{ valor: number }[]>()
       : nada,
+    supabase
+      .from("lista_participantes")
+      .select("membro_id, nome, partes")
+      .eq("household_id", ctx.householdId)
+      .eq("lista_id", atual.id)
+      .order("created_at")
+      .returns<Participante[]>(),
   ]);
+  // Antes da 0039 a tabela não existe: a lista fica sem participantes.
+  const participantes = ausenteNoBanco(resPessoas.error) ? [] : unwrap(resPessoas);
+  const resumo = resumoDaLista(atual, participantes.length);
+  const criei = atual.created_by === ctx.userId;
   const itens = unwrap(resItens);
   // Marca (ou nome do produto) do código bipado, por baixo do nome do item. Só enfeite: se a leitura falha, a linha fica como era.
   const eansDaLista = [...new Set(itens.flatMap((i) => (i.ean ? [i.ean] : [])))];
@@ -265,7 +279,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
   const pctCarrinho = ativos.length > 0 ? Math.round((noCarrinho.length / ativos.length) * 100) : 0;
 
   return (
-    <>
+    <div className="compra-pagina">
       <PageHead titulo="Mercado" />
       <AtualizarSozinha householdId={ctx.householdId} />
       <TelaAcesa ativa={comprando} />
@@ -287,8 +301,27 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
             </Link>
           ))}
         </nav>
-        <NovaLista outros={outros} />
+        <NovaLista outros={outros} membros={membros} />
         <ListaAtualAVista listaId={atual.id} />
+      </div>
+      <div className="compra-lista-cabecalho">
+        <p>
+          <strong>{atual.nome}</strong>
+          {resumo && <span> · {resumo}</span>}
+        </p>
+        <OpcoesDaLista
+          listaId={atual.id}
+          nome={atual.nome}
+          membros={membros}
+          configura={criei}
+          podeExcluir={atual.compartilhada_com === null || criei}
+          inicial={{
+            tipo: atual.tipo ?? "rotina",
+            data_evento: atual.data_evento ?? null,
+            orcamento: atual.orcamento ?? null,
+            participantes,
+          }}
+        />
       </div>
 
       <AdicionarItem
@@ -328,6 +361,14 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
             <p className="list-meta">
               Total estimado da lista: <strong>{fmtBRL(totalEstimado)}</strong>
               {comPreco < ativos.length && ` (${comPreco} de ${ativos.length} ${ativos.length === 1 ? "item" : "itens"} com preço)`}
+            </p>
+          )}
+          {!!atual.orcamento && (
+            <p className="list-meta">
+              Orçamento da lista: <strong>{fmtBRL(Number(atual.orcamento))}</strong>
+              {totalEstimado > Number(atual.orcamento)
+                ? ` · o previsto passa ${fmtBRL(totalEstimado - Number(atual.orcamento))}`
+                : ` · restam ${fmtBRL(Number(atual.orcamento) - totalEstimado)} depois desta lista`}
             </p>
           )}
           {(totalCarrinho > 0 || totalEstimado > 0) && (
@@ -444,20 +485,6 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
         </section>
       )}
 
-      <details className="card">
-        <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Opções desta lista</summary>
-        <div className="row-actions">
-          {(atual.compartilhada_com === null || atual.created_by === ctx.userId) && (
-          <ActionButton
-            className="row-action-btn excluir"
-            label="Excluir lista"
-            confirmMsg={`Excluir a lista "${atual.nome}" e todos os itens dela?`}
-            action={excluirLista.bind(null, atual.id)}
-          />
-          )}
-        </div>
-      </details>
-
       <PainelDespensa listaId={atual.id} itens={resDespensa.data ?? []} />
 
       <ComparadorEmbalagens />
@@ -480,6 +507,6 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
         previsto={totalEstimado}
         semPreco={ativos.length - comPreco}
       />
-    </>
+    </div>
   );
 }

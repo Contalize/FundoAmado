@@ -4,6 +4,7 @@ import {
   tempoDeCompra,
   agruparPorSecao,
   categoriaDoMercado,
+  contaDaLinha,
   ehSecao,
   extrairUnidadeItem,
   interpretarItemCompra,
@@ -480,5 +481,17 @@ describe("tempoDeCompra", () => {
   });
   it("relógio do aparelho para trás não dá tempo negativo", () => {
     expect(tempoDeCompra(t0, t0 - 60_000)).toBe("menos de 1 min");
+  });
+});
+
+describe("contaDaLinha", () => {
+  const limpa = (s: string | null) => s?.replace(/\s/g, " ") ?? null;
+  it("mostra quantidade × unitário = total", () => {
+    expect(limpa(contaDaLinha(5.5, "2"))).toBe("2 × R$ 5,50 = R$ 11,00");
+    expect(limpa(contaDaLinha(30, "1,5 kg"))).toBe("1,5 kg × R$ 30,00/kg = R$ 45,00");
+  });
+  it("um pacote só não tem conta", () => {
+    expect(contaDaLinha(5.5, null)).toBeNull();
+    expect(contaDaLinha(18.9, "500 g")).toBeNull();
   });
 });
