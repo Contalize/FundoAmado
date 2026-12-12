@@ -5,7 +5,8 @@ import { comContexto, falha, OK, type ActionResult } from "@/lib/actions";
 import { ultimaCompra } from "@/lib/compras";
 import { msgErro } from "@/lib/erros";
 import { ehUuid } from "@/lib/form";
-import { lerDadosDaLista, montarParticipantes, nomeDaCopia, type Participante } from "@/lib/listas";
+import { ausenteNoBanco } from "@/lib/consulta";
+import { lerDadosDaLista, MAX_PARTICIPANTES, montarParticipantes, nomeDaCopia, type Participante } from "@/lib/listas";
 import { gravarParticipantes } from "@/lib/listas-db";
 import type { ItemCompra, ListaCompras } from "@/lib/supabase/types";
 
@@ -134,5 +135,64 @@ export async function duplicarLista(listaId: string): Promise<ActionResult & { i
     ]);
     revalidatePath("/compras");
     return { ...OK, id, error: erroItens || erroPessoas ? "A lista foi copiada pela metade: confira os itens." : null };
+  });
+}
+
+export interface LinhaDoRateio {
+  membro_id: string | null;
+  nome: string;
+  devido: number;
+  pago: number;
+}
+
+// Guarda quem participa da lista e, se a compra já virou gasto, o rateio (quanto é de cada um e quanto pagou). O
+// banco confere que as somas fecham o valor do gasto e troca o conjunto inteiro: repetir não duplica (0040).
+// É registro: não muda saldo, orçamento nem a Divisão da casa.
+export async function salvarDivisao(
+  listaId: string,
+  dados: { pessoas: Participante[]; lancamentoId?: string; rateio?: LinhaDoRateio[] },
+): Promise<ActionResult> {
+  return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(listaId)) return falha("Lista inválida.");
+    const daFamilia = new Set(ctx.members.map((m) => m.id));
+    const nomeValido = (n: unknown) => typeof n === "string" && n.trim().length >= 1 && n.length <= 40;
+    const membroValido = (id: unknown) => id === null || (typeof id === "string" && daFamilia.has(id));
+    const valorValido = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v < 1_000_000;
+
+    const pessoas = dados?.pessoas;
+    if (
+      !Array.isArray(pessoas) ||
+      pessoas.length > MAX_PARTICIPANTES ||
+      pessoas.some(
+        (p) => !nomeValido(p?.nome) || !membroValido(p.membro_id) || !Number.isInteger(p.partes) || p.partes < 1 || p.partes > 20,
+      )
+    ) {
+      return falha("Pessoas inválidas.");
+    }
+    const erroPessoas = await gravarParticipantes(supabase, ctx, listaId, pessoas);
+    if (erroPessoas && !ausenteNoBanco(erroPessoas)) {
+      return falha(msgErro(erroPessoas, "Não foi possível salvar os participantes."));
+    }
+
+    if (dados.lancamentoId !== undefined) {
+      const rateio = dados.rateio;
+      if (
+        !ehUuid(dados.lancamentoId) ||
+        !Array.isArray(rateio) ||
+        rateio.length < 1 ||
+        rateio.length > MAX_PARTICIPANTES ||
+        rateio.some((l) => !nomeValido(l?.nome) || !membroValido(l.membro_id) || !valorValido(l.devido) || !valorValido(l.pago))
+      ) {
+        return falha("Divisão inválida.");
+      }
+      const { error } = await supabase.rpc("dividir_compra", {
+        p_lista: listaId,
+        p_lancamento: dados.lancamentoId,
+        p_partes: rateio.map((l) => ({ membro_id: l.membro_id, nome: l.nome, devido: l.devido, pago: l.pago })),
+      });
+      if (error) return falha(msgErro(error, "Não foi possível salvar a divisão."));
+    }
+    revalidatePath("/compras");
+    return OK;
   });
 }

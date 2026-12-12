@@ -10,6 +10,7 @@ import { chamarAction } from "@/lib/chamar-action";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { digitosParaValor, formatarCentavosBRL } from "@/lib/moeda";
 import { EVENTO_DIVIDIR } from "@/lib/racha";
+import type { ItemDaDivisaoNaTela } from "@/components/compras/DividirConta";
 import { encerrarCompra, EVENTO_FINALIZAR, lerInicioDaCompra } from "@/components/compras/ModoMercado";
 import { tempoDeCompra } from "@/lib/compras";
 import { ChipsPagador } from "@/components/lancamentos/ChipsPagador";
@@ -23,8 +24,8 @@ interface Props {
   // Total do carrinho, só quando todos os itens têm preço; senão null (a soma parcial subestimaria o gasto).
   totalCarrinho: number | null;
   semPreco: number;
-  // Ids no carrinho agora; o modal guarda os de quando abriu.
-  noCarrinho: string[];
+  // O que está no carrinho agora; o modal guarda o de quando abriu (a divisão usa os itens depois de eles saírem).
+  noCarrinho: ItemDaDivisaoNaTela[];
   // Ids que sobraram fora do carrinho (a comprar, "Não tinha" e "Depois").
   sobras: string[];
   // Lista com participantes: depois de lançar, a divisão abre sozinha.
@@ -65,7 +66,8 @@ export function FinalizarCompraModal({
   const [categoriaId, setCategoriaId] = useState(catPadrao);
   const [respType, setRespType] = useState<ResponsavelTipo>(members.length > 1 && listaDaFamilia ? "casal" : "member");
   const [pagoPor, setPagoPor] = useState(meuMembroId);
-  const [itens, setItens] = useState<string[]>([]);
+  const [comprados, setComprados] = useState<ItemDaDivisaoNaTela[]>([]);
+  const itens = comprados.map((i) => i.id);
   const [dados, setDados] = useState<DadosParaLancar | null>(null);
   const pagamento = usePagamento(dados, respType);
   const [duracao, setDuracao] = useState<string | null>(null);
@@ -77,7 +79,7 @@ export function FinalizarCompraModal({
     setValorMoeda(totalCarrinho ?? 0);
     setParecido(null);
     if (!categoriaId && catPadrao) setCategoriaId(catPadrao);
-    setItens(noCarrinho);
+    setComprados(noCarrinho);
     setNaoLevados(sobras);
     setADescartar([]); // o padrão é manter na lista
     const inicio = lerInicioDaCompra(listaId);
@@ -134,7 +136,7 @@ export function FinalizarCompraModal({
       ref.current?.close();
       encerrarCompra(listaId); // compra fechada: o "Estou no mercado" desliga
       if (temDivisao) {
-        window.dispatchEvent(new CustomEvent(EVENTO_DIVIDIR, { detail: { valor: valorMoeda, lancamentoId: id } }));
+        window.dispatchEvent(new CustomEvent(EVENTO_DIVIDIR, { detail: { valor: valorMoeda, lancamentoId: id, itens: comprados } }));
       }
       avisar(r.error ?? `Compra finalizada · ${fmtBRL(valorMoeda)} lançado!`, {
         rotulo: "Desfazer",

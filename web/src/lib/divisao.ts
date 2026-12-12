@@ -49,7 +49,7 @@ const somar = (valores: number[]) => valores.reduce((s, v) => s + v, 0);
 
 // Reparte `total` centavos na proporção dos pesos: cada um fica com o piso e os centavos que sobram vão para os
 // maiores restos (empate: a ordem dos membros, que o sort estável mantém).
-function repartir(total: number, pesos: number[]): number[] {
+export function repartir(total: number, pesos: number[]): number[] {
   const somaPesos = somar(pesos);
   const partes = pesos.map((p) => Math.floor((total * p) / somaPesos));
   pesos

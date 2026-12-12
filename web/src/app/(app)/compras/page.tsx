@@ -14,6 +14,7 @@ import {
   situacaoDoMercado,
   subtotalItens,
   tipoDePreco,
+  totalDaLinha,
   totalSeTodosComPreco,
   ordemDasSecoes,
   ultimaCompra,
@@ -268,6 +269,11 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
   const ultima = ultimaCompra(unwrap(resArquivados));
 
   const ordem = ordemDasSecoes(ultima);
+  const paraDividir = (i: ItemCompra) => ({
+    id: i.id,
+    nome: i.nome,
+    total: i.preco != null ? totalDaLinha(i.preco, i.quantidade) : 0,
+  });
 
   const mercado: Mercado | null =
     categoriaMercado && !resOrcamento.error && !resGasto.error
@@ -476,7 +482,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
               listaDaFamilia={atual.compartilhada_com === null}
               totalCarrinho={totalSeTodosComPreco(noCarrinho)}
               semPreco={noCarrinho.filter((i) => i.preco == null).length}
-              noCarrinho={noCarrinho.map((i) => i.id)}
+              noCarrinho={noCarrinho.map(paraDividir)}
               sobras={[...pendentes, ...adiados].map((i) => i.id)}
               temDivisao={participantes.length > 1}
               categorias={categoriasDespesa}
@@ -518,7 +524,10 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
         nomeLista={atual.nome}
         valorSugerido={totalCarrinho > 0 ? totalCarrinho : totalEstimado}
         semPreco={(noCarrinho.length > 0 ? noCarrinho : ativos).filter((i) => i.preco == null).length}
-        familia={ctx.members.map((m) => m.profiles?.display_name ?? "Alguém")}
+        itens={(noCarrinho.length > 0 ? noCarrinho : ativos).map(paraDividir)}
+        familia={membros}
+        participantes={participantes}
+        meuMembroId={ctx.memberId}
       />
 
       <FolhaDePreco />

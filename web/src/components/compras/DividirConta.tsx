@@ -1,51 +1,49 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { Check, Plus, Send, Users, X } from "lucide-react";
+import { salvarDivisao } from "@/app/(app)/compras/listas-actions";
 import { avisar } from "@/lib/avisos";
+import { chamarAction } from "@/lib/chamar-action";
 import { fmtBRL } from "@/lib/format";
+import { MAX_PARTICIPANTES, type Participante } from "@/lib/listas";
 import { digitosParaValor, formatarCentavosBRL } from "@/lib/moeda";
-import { dividirIgual, EVENTO_DIVIDIR, limparNome, textoDaDivisao } from "@/lib/racha";
+import {
+  dividirIgual,
+  dividirPorItem,
+  dividirPorPesos,
+  EVENTO_DIVIDIR,
+  limparNome,
+  quemDeveAQuem,
+  textoDaDivisao,
+} from "@/lib/racha";
 
-interface Pessoa {
-  nome: string;
+interface Pessoa extends Participante {
   entra: boolean;
 }
 
-// Quem entra na divisão fica lembrado por lista, só neste aparelho (quem divide é quem pagou). Não vai ao servidor:
-// a divisão é uma conta, não um lançamento.
-const chave = (listaId: string) => `fundo:racha:${listaId}`;
-
-function lerPessoas(listaId: string, familia: string[]): Pessoa[] {
-  let salvas: Pessoa[] = [];
-  try {
-    const bruto = JSON.parse(localStorage.getItem(chave(listaId)) ?? "[]");
-    if (Array.isArray(bruto))
-      salvas = bruto
-        .filter((p): p is Pessoa => typeof p?.nome === "string" && typeof p?.entra === "boolean")
-        .slice(0, 50);
-  } catch {
-    // sem armazenamento ou dado estragado: começa só com a família
-  }
-  const faltam = [...new Set(familia)].filter((n) => !salvas.some((p) => p.nome === n)).map((nome) => ({ nome, entra: true }));
-  return [...faltam, ...salvas];
+export interface ItemDaDivisaoNaTela {
+  id: string;
+  nome: string;
+  total: number; // 0 = sem preço
 }
 
-function gravarPessoas(listaId: string, pessoas: Pessoa[]) {
-  try {
-    localStorage.setItem(chave(listaId), JSON.stringify(pessoas));
-  } catch {
-    // sem armazenamento: vale só agora
-  }
-}
+type Modo = "igual" | "partes" | "item";
+const MODOS: [Modo, string][] = [
+  ["igual", "Igual"],
+  ["partes", "Por partes"],
+  ["item", "Por item"],
+];
+
+const CHAVE_PIX = "fundo:pix";
+const dinheiro = (v: number) => (v > 0 ? `R$ ${formatarCentavosBRL(v)}` : "");
+const centavos = (v: number) => Math.round(v * 100);
+const alternar = (nomes: string[], nome: string) =>
+  nomes.includes(nome) ? nomes.filter((n) => n !== nome) : [...nomes, nome];
 
 export function BotaoDividir() {
   return (
-    <button
-      type="button"
-      className="row-action-btn"
-      onClick={() => window.dispatchEvent(new CustomEvent(EVENTO_DIVIDIR))}
-    >
+    <button type="button" className="row-action-btn" onClick={() => window.dispatchEvent(new CustomEvent(EVENTO_DIVIDIR))}>
       <Users size={16} aria-hidden /> Dividir a conta
     </button>
   );
@@ -56,57 +54,164 @@ interface Props {
   nomeLista: string;
   // Carrinho, se já tem algo nele; senão o previsto da lista (dá para cobrar antes de comprar).
   valorSugerido: number;
-  // Itens do carrinho (ou da lista) sem preço: o sugerido fica abaixo do real, e a folha avisa.
   semPreco: number;
-  familia: string[];
+  itens: ItemDaDivisaoNaTela[];
+  familia: { id: string; nome: string }[];
+  participantes: Participante[];
+  meuMembroId: string;
 }
 
-// Divide em partes iguais entre quem participou: a família já vem marcada, nomes de fora entram uma vez e ficam
-// lembrados; tocar no nome tira da conta. As partes fecham nos centavos. "Enviar" usa o compartilhar do celular.
-export function DividirConta({ listaId, nomeLista, valorSugerido, semPreco, familia }: Props) {
+// Divisão da compra: igual, por partes ou por item; quem pagou (um ou mais) e quem passa quanto para quem. As somas
+// fecham nos centavos. Depois de finalizada a compra, a divisão fica gravada junto do gasto (só registro).
+export function DividirConta({
+  listaId,
+  nomeLista,
+  valorSugerido,
+  semPreco,
+  itens,
+  familia,
+  participantes,
+  meuMembroId,
+}: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const idBase = useId();
   const [valor, setValor] = useState(0);
-  const [pessoas, setPessoas] = useState<Pessoa[]>([]);
-  const [novo, setNovo] = useState("");
+  const [lancamentoId, setLancamentoId] = useState<string | undefined>();
   const [doFinalizar, setDoFinalizar] = useState(false);
+  const [lista, setLista] = useState<ItemDaDivisaoNaTela[]>([]);
+  const [pessoas, setPessoas] = useState<Pessoa[]>([]);
+  const [modo, setModo] = useState<Modo>("igual");
+  const [marcas, setMarcas] = useState<Record<string, string[]>>({}); // item → nomes que consumiram
+  const [precos, setPrecos] = useState<Record<string, number>>({}); // item sem preço: digitado só para dividir
+  const [pagadores, setPagadores] = useState<string[]>([]);
+  const [pagos, setPagos] = useState<Record<string, number>>({});
+  const [novo, setNovo] = useState("");
+  const [pix, setPix] = useState("");
+  const [erro, setErro] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
 
-  // A família chega como texto para o efeito não reassinar a cada renderização.
-  const familiaTexto = familia.join("\n");
+  // O evento chega depois de a página poder ter se atualizado: o que ele usa fica numa referência.
+  const agoraRef = useRef({ valorSugerido, itens, familia, participantes });
   useEffect(() => {
-    // A folha do Finalizar manda o valor pago (o carrinho já esvaziou); os outros botões usam o sugerido.
+    agoraRef.current = { valorSugerido, itens, familia, participantes };
+  });
+
+  useEffect(() => {
     const abrir = (e: Event) => {
-      const doEvento = (e as CustomEvent<{ valor?: number } | null>).detail?.valor;
-      setValor(Math.round((doEvento ?? valorSugerido) * 100) / 100);
-      setDoFinalizar(doEvento != null);
-      setPessoas(lerPessoas(listaId, familiaTexto ? familiaTexto.split("\n") : []));
+      const d = (e as CustomEvent<{ valor?: number; lancamentoId?: string; itens?: ItemDaDivisaoNaTela[] } | null>)
+        .detail;
+      const agora = agoraRef.current;
+      setValor(centavos(d?.valor ?? agora.valorSugerido) / 100);
+      setDoFinalizar(d?.valor != null);
+      setLancamentoId(d?.lancamentoId);
+      setLista(d?.itens ?? agora.itens);
+      // Participantes da lista; sem nenhum, a família. O que a pessoa já mexeu nesta tela continua.
+      setPessoas((antes) => {
+        if (antes.length) return antes;
+        const base: Participante[] = agora.participantes.length
+          ? agora.participantes
+          : agora.familia.map((m) => ({ membro_id: m.id, nome: m.nome.slice(0, 40), partes: 1 }));
+        return base.map((p) => ({ ...p, entra: true }));
+      });
+      setErro(null);
       setNovo("");
+      try {
+        setPix(localStorage.getItem(CHAVE_PIX) ?? "");
+      } catch {
+        // sem armazenamento: o Pix vale só agora
+      }
       ref.current?.showModal();
     };
     window.addEventListener(EVENTO_DIVIDIR, abrir);
     return () => window.removeEventListener(EVENTO_DIVIDIR, abrir);
-  }, [listaId, valorSugerido, familiaTexto]);
+  }, []);
 
-  function mudar(lista: Pessoa[]) {
-    setPessoas(lista);
-    gravarPessoas(listaId, lista);
-  }
+  const entram = pessoas.filter((p) => p.entra);
+  const comPreco = lista.map((i) => ({ ...i, total: i.total > 0 ? i.total : (precos[i.id] ?? 0) }));
+  const faltaPreco = comPreco.filter((i) => i.total <= 0).length;
+  const valores =
+    modo === "igual"
+      ? dividirIgual(valor, entram.length)
+      : modo === "partes"
+        ? dividirPorPesos(
+            valor,
+            entram.map((p) => p.partes),
+          )
+        : dividirPorItem(
+            valor,
+            entram.length,
+            comPreco.map((i) => ({
+              total: i.total,
+              quem: (marcas[i.id] ?? []).map((n) => entram.findIndex((p) => p.nome === n)).filter((n) => n >= 0),
+            })),
+          );
+  const devidoDe = (nome: string) => valores[entram.findIndex((p) => p.nome === nome)] ?? 0;
+
+  // Quem pagou: por padrão, eu (ou a primeira pessoa). Com um pagador, ele pagou tudo.
+  const eu = pessoas.find((p) => p.membro_id === meuMembroId) ?? pessoas[0];
+  const escolhidos = pagadores.filter((n) => pessoas.some((p) => p.nome === n));
+  const quemPagou = escolhidos.length ? escolhidos : eu ? [eu.nome] : [];
+  const iguais = dividirIgual(valor, quemPagou.length);
+  const pagoDe = (nome: string) => {
+    const k = quemPagou.indexOf(nome);
+    if (k < 0) return 0;
+    if (quemPagou.length === 1) return valor;
+    return pagos[nome] ?? iguais[k] ?? 0;
+  };
+  const somaPaga = quemPagou.reduce((s, n) => s + centavos(pagoDe(n)), 0);
+  const pagamentoFecha = somaPaga === centavos(valor);
+
+  // Na conta entram quem consome e quem pagou.
+  const linhas = pessoas
+    .filter((p) => p.entra || quemPagou.includes(p.nome))
+    .map((p) => ({ membro_id: p.membro_id, nome: p.nome, devido: devidoDe(p.nome), pago: pagoDe(p.nome) }));
+  const pronto = valor > 0 && valores.length > 0 && pagamentoFecha;
+  const acertos = pronto
+    ? quemDeveAQuem(
+        linhas.map((l) => l.devido),
+        linhas.map((l) => l.pago),
+      ).map((t) => ({ de: linhas[t.de].nome, para: linhas[t.para].nome, valor: t.valor }))
+    : [];
+  const texto = pronto
+    ? textoDaDivisao(
+        nomeLista,
+        valor,
+        entram.map((p) => ({ nome: p.nome, valor: devidoDe(p.nome) })),
+        acertos,
+        pix,
+      )
+    : "";
 
   function adicionar(e: FormEvent) {
     e.preventDefault();
-    const nome = limparNome(novo, pessoas.map((p) => p.nome));
-    if (!nome) {
-      setNovo("");
-      return;
-    }
-    mudar([...pessoas, { nome, entra: true }]);
+    const nome = limparNome(
+      novo,
+      pessoas.map((p) => p.nome),
+    );
     setNovo("");
+    if (nome && pessoas.length < MAX_PARTICIPANTES) {
+      setPessoas([...pessoas, { membro_id: null, nome, partes: 1, entra: true }]);
+    }
   }
 
-  const entram = pessoas.filter((p) => p.entra);
-  const valores = dividirIgual(valor, entram.length);
-  const partes = entram.map((p, i) => ({ nome: p.nome, valor: valores[i] ?? 0 }));
-  const texto = textoDaDivisao(nomeLista, valor, partes);
+  const mudarPessoa = (nome: string, mudanca: Partial<Pessoa>) =>
+    setPessoas(pessoas.map((p) => (p.nome === nome ? { ...p, ...mudanca } : p)));
+  const paraGravar = () => entram.map(({ membro_id, nome, partes }) => ({ membro_id, nome, partes }));
+
+  function salvar() {
+    setErro(null);
+    startTransition(async () => {
+      const r = await chamarAction(() =>
+        salvarDivisao(listaId, {
+          pessoas: paraGravar(),
+          lancamentoId,
+          rateio: linhas.filter((l) => l.devido > 0 || l.pago > 0),
+        }),
+      );
+      if (r.error) return setErro(r.error);
+      avisar("Divisão salva.", undefined, "ok");
+    });
+  }
 
   async function copiar() {
     try {
@@ -119,6 +224,8 @@ export function DividirConta({ listaId, nomeLista, valorSugerido, semPreco, fami
 
   async function enviar() {
     if (!texto) return;
+    // Antes da compra fechada não há gasto: guarda só quem participa, sem atrasar o compartilhar.
+    if (!lancamentoId) void chamarAction(() => salvarDivisao(listaId, { pessoas: paraGravar() }));
     if (!navigator.share) return copiar();
     try {
       await navigator.share({ text: texto });
@@ -148,30 +255,33 @@ export function DividirConta({ listaId, nomeLista, valorSugerido, semPreco, fami
             type="text"
             inputMode="numeric"
             className="form-control racha-valor"
-            value={valor > 0 ? `R$ ${formatarCentavosBRL(valor)}` : ""}
+            value={dinheiro(valor)}
             onChange={(e) => setValor(digitosParaValor(e.target.value))}
             placeholder="R$ 0,00"
             autoComplete="off"
+            readOnly={!!lancamentoId}
           />
           <p className="form-hint">
-            {doFinalizar
-              ? "O valor pago na compra. Pode mudar."
-              : semPreco > 0
-                ? `${semPreco === 1 ? "1 item está" : `${semPreco} itens estão`} sem preço e fora deste valor: confira antes de dividir.`
-                : "Vem do carrinho (ou do previsto da lista, para cobrar antes). Pode mudar."}
+            {lancamentoId
+              ? "É o valor do gasto lançado."
+              : doFinalizar
+                ? "O valor pago na compra. Pode mudar."
+                : semPreco > 0
+                  ? `${semPreco === 1 ? "1 item está" : `${semPreco} itens estão`} sem preço e fora deste valor: confira antes de dividir.`
+                  : "Vem do carrinho (ou do previsto da lista, para cobrar antes). Pode mudar."}
           </p>
         </div>
 
         <fieldset className="form-group" style={{ border: 0, padding: 0, margin: "0 0 8px" }}>
           <legend className="form-label">Quem entra · toque para tirar</legend>
           <div className="chips">
-            {pessoas.map((p, i) => (
+            {pessoas.map((p) => (
               <button
                 key={p.nome}
                 type="button"
                 className="chip"
                 aria-pressed={p.entra}
-                onClick={() => mudar(pessoas.map((x, j) => (j === i ? { ...x, entra: !x.entra } : x)))}
+                onClick={() => mudarPessoa(p.nome, { entra: !p.entra })}
               >
                 {p.entra && <Check size={14} aria-hidden />}
                 {p.nome}
@@ -196,21 +306,210 @@ export function DividirConta({ listaId, nomeLista, valorSugerido, semPreco, fami
           </button>
         </form>
 
-        {partes.length > 0 && valor > 0 ? (
-          <ul className="racha-partes" aria-live="polite">
-            {partes.map((p) => (
-              <li key={p.nome}>
-                <span>{p.nome}</span>
-                <strong>{fmtBRL(p.valor)}</strong>
-              </li>
+        <div className="form-group">
+          <span className="form-label">Como dividir</span>
+          <div className="segmento" role="group" aria-label="Como dividir">
+            {MODOS.map(([m, rotulo]) => (
+              <button key={m} type="button" aria-pressed={modo === m} onClick={() => setModo(m)}>
+                {rotulo}
+              </button>
             ))}
-          </ul>
+          </div>
+        </div>
+
+        {modo === "partes" &&
+          entram.map((p) => (
+            <div key={p.nome} className="racha-linha">
+              <span>{p.nome}</span>
+              <div className="compra-passo">
+                <button
+                  type="button"
+                  aria-label={`Menos uma parte para ${p.nome}`}
+                  onClick={() => mudarPessoa(p.nome, { partes: Math.max(1, p.partes - 1) })}
+                >
+                  −
+                </button>
+                <output>{p.partes}</output>
+                <button
+                  type="button"
+                  aria-label={`Mais uma parte para ${p.nome}`}
+                  onClick={() => mudarPessoa(p.nome, { partes: Math.min(20, p.partes + 1) })}
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          ))}
+
+        {modo === "item" &&
+          (lista.length === 0 ? (
+            <p className="form-hint">Não há itens nesta compra para dividir um a um.</p>
+          ) : (
+            <>
+              <p className="form-hint">Marque quem consumiu cada item. Sem ninguém marcado, é de todos.</p>
+              {lista.map((i) => (
+                <div key={i.id} className="racha-item">
+                  <div className="racha-linha">
+                    <span>{i.nome}</span>
+                    {i.total > 0 ? (
+                      <strong>{fmtBRL(i.total)}</strong>
+                    ) : (
+                      <input
+                        className="form-control"
+                        inputMode="numeric"
+                        aria-label={`Valor de ${i.nome}`}
+                        placeholder="Valor do item"
+                        value={dinheiro(precos[i.id] ?? 0)}
+                        onChange={(e) => setPrecos({ ...precos, [i.id]: digitosParaValor(e.target.value) })}
+                      />
+                    )}
+                  </div>
+                  <div className="chips" role="group" aria-label={`Quem consumiu ${i.nome}`}>
+                    {entram.map((p) => (
+                      <button
+                        key={p.nome}
+                        type="button"
+                        className="chip"
+                        aria-pressed={(marcas[i.id] ?? []).includes(p.nome)}
+                        onClick={() => setMarcas({ ...marcas, [i.id]: alternar(marcas[i.id] ?? [], p.nome) })}
+                      >
+                        {p.nome}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              {faltaPreco > 0 && (
+                <p className="form-hint">
+                  {faltaPreco === 1 ? "Falta o valor de 1 item." : `Falta o valor de ${faltaPreco} itens.`}
+                </p>
+              )}
+            </>
+          ))}
+
+        <fieldset className="form-group" style={{ border: 0, padding: 0, margin: "8px 0" }}>
+          <legend className="form-label">Quem pagou</legend>
+          <div className="chips">
+            {pessoas.map((p) => (
+              <button
+                key={p.nome}
+                type="button"
+                className="chip"
+                aria-pressed={quemPagou.includes(p.nome)}
+                aria-label={`${p.nome} pagou`}
+                onClick={() => {
+                  setPagadores(alternar(quemPagou, p.nome));
+                  setPagos({});
+                }}
+              >
+                {quemPagou.includes(p.nome) && <Check size={14} aria-hidden />}
+                {p.nome}
+              </button>
+            ))}
+          </div>
+          {quemPagou.length > 1 &&
+            quemPagou.map((n) => (
+              <label key={n} className="racha-linha">
+                <span>{n} pagou</span>
+                <input
+                  className="form-control"
+                  inputMode="numeric"
+                  value={dinheiro(pagoDe(n))}
+                  onChange={(e) => setPagos({ ...pagos, [n]: digitosParaValor(e.target.value) })}
+                  placeholder="R$ 0,00"
+                />
+              </label>
+            ))}
+          {!pagamentoFecha && valor > 0 && (
+            <p className="login-error" role="alert">
+              Os pagamentos somam {fmtBRL(somaPaga / 100)}; a conta é {fmtBRL(valor)}.
+            </p>
+          )}
+        </fieldset>
+
+        {pronto ? (
+          <div aria-live="polite">
+            <ul className="racha-partes">
+              {linhas.map((l) => (
+                <li key={l.nome}>
+                  <span>
+                    {l.nome}
+                    {l.pago > 0 && <span className="compra-sub">pagou {fmtBRL(l.pago)}</span>}
+                  </span>
+                  <strong>{fmtBRL(l.devido)}</strong>
+                </li>
+              ))}
+            </ul>
+            {acertos.length > 0 && (
+              <>
+                <p className="form-label">Acerto</p>
+                <ul className="racha-partes">
+                  {acertos.map((a) => (
+                    <li key={`${a.de}-${a.para}`}>
+                      <span>
+                        {a.de} passa para {a.para}
+                      </span>
+                      <strong>{fmtBRL(a.valor)}</strong>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
         ) : (
-          <p className="form-hint">{valor > 0 ? "Marque quem entra na conta." : "Digite o valor a dividir."}</p>
+          <p className="form-hint">
+            {valor <= 0
+              ? "Digite o valor a dividir."
+              : entram.length === 0
+                ? "Marque quem entra na conta."
+                : "Complete o que falta acima."}
+          </p>
+        )}
+
+        <div className="form-group">
+          <label className="form-label" htmlFor={`${idBase}-pix`}>
+            Sua chave Pix <span>(opcional, vai no texto)</span>
+          </label>
+          <input
+            id={`${idBase}-pix`}
+            className="form-control"
+            value={pix}
+            maxLength={80}
+            autoComplete="off"
+            onChange={(e) => {
+              setPix(e.target.value);
+              try {
+                localStorage.setItem(CHAVE_PIX, e.target.value);
+              } catch {
+                // sem armazenamento: vale só agora
+              }
+            }}
+          />
+          <p className="form-hint">
+            {lancamentoId
+              ? "Salvar guarda a divisão junto do gasto. Não muda a Divisão da casa."
+              : "A divisão fica gravada quando você finalizar a compra."}
+          </p>
+        </div>
+        {erro && (
+          <p className="login-error" role="alert">
+            {erro}
+          </p>
         )}
       </div>
 
-      <button type="button" className="btn-submit racha-enviar" onClick={enviar} disabled={!texto || valor <= 0}>
+      {lancamentoId && (
+        <button type="button" className="btn-submit" style={{ marginTop: 0 }} onClick={salvar} disabled={!pronto || pending}>
+          {pending ? "Salvando…" : "Salvar divisão"}
+        </button>
+      )}
+      <button
+        type="button"
+        className={lancamentoId ? "row-action-btn" : "btn-submit racha-enviar"}
+        style={lancamentoId ? { width: "100%", justifyContent: "center" } : undefined}
+        onClick={enviar}
+        disabled={!texto}
+      >
         <Send size={18} aria-hidden /> Enviar a divisão
       </button>
     </dialog>

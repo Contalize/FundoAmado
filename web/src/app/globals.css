@@ -3081,6 +3081,32 @@ body:has(.compra-pagina[data-mercado]) .aviso-area {
   text-align: center;
   font-weight: 700;
 }
+.racha-linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+}
+.racha-linha > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.racha-linha .form-control {
+  width: 128px;
+  text-align: right;
+}
+.racha-item {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--card-bd);
+}
+.racha-item .chips {
+  margin-top: 6px;
+}
+.racha-item .chip {
+  min-height: 44px;
+}
 .compra-preco-grande {
   font-size: 28px;
   font-weight: 800;
