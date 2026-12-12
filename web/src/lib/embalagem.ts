@@ -38,13 +38,6 @@ export const BASE_DO_EIXO: Record<Eixo, string> = {
   unidade: "un",
   folhas: "folha",
 };
-export const NOME_DO_EIXO: Record<Eixo, string> = {
-  massa: "peso",
-  volume: "volume",
-  comprimento: "comprimento",
-  unidade: "unidades",
-  folhas: "folhas",
-};
 
 // Massa e volume se comparam por 100; metro e unidade, por 1.
 const POR_BASE: Record<Eixo, number> = { massa: 100, volume: 100, comprimento: 1, unidade: 1, folhas: 1 };
@@ -125,6 +118,42 @@ export function compararEmbalagens(a: Embalagem, b: Embalagem): Comparacao | nul
     pequena: economiaPct < DIFERENCA_PEQUENA_PCT,
     equivalente,
     economiaReais: centavos(perdedora.preco - equivalente),
+  };
+}
+
+export type Ranking =
+  | { tipo: "incompleto" } // menos de duas opções preenchidas
+  | { tipo: "incomparavel" }
+  | { tipo: "empate"; custos: (CustoNormalizado | null)[] }
+  | {
+      tipo: "vence";
+      custos: (CustoNormalizado | null)[];
+      melhor: number; // posição na lista recebida
+      segunda: number;
+      economiaPct: number; // quanto a melhor é mais barata que a segunda
+      pequena: boolean;
+      economiaReais: number; // levando `levar` pacotes da melhor, o que se paga a menos pela mesma quantidade
+    };
+
+// Várias opções (linha incompleta é ignorada): a mais barata por base contra a segunda. A economia em reais é pela
+// quantidade que a pessoa vai levar: `levar` pacotes da melhor, ao custo dela, contra o mesmo tanto da segunda.
+export function compararVarias(opcoes: Embalagem[], levar = 1): Ranking {
+  const custos = opcoes.map(custoNormalizado);
+  const validas = custos.flatMap((c, i) => (c ? [{ c, i }] : []));
+  if (validas.length < 2) return { tipo: "incompleto" };
+  if (validas.some((v) => v.c.eixo !== validas[0].c.eixo)) return { tipo: "incomparavel" };
+  const [a, b] = [...validas].sort((x, y) => x.c.valor - y.c.valor);
+  const par = compararEmbalagens(opcoes[a.i], opcoes[b.i]);
+  if (par?.tipo !== "vence") return { tipo: "empate", custos };
+  const pacotes = Number.isInteger(levar) && levar > 0 ? levar : 1;
+  return {
+    tipo: "vence",
+    custos,
+    melhor: a.i,
+    segunda: b.i,
+    economiaPct: par.economiaPct,
+    pequena: par.pequena,
+    economiaReais: centavos(pacotes * opcoes[a.i].preco * (b.c.valor / a.c.valor - 1)),
   };
 }
 

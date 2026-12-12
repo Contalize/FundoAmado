@@ -31,7 +31,7 @@ import { ListaAtualAVista, NovaLista } from "@/components/compras/NovaLista";
 import { ComecarCompra, TelaDaCompra } from "@/components/compras/ModoMercado";
 import { FolhaDePreco } from "@/components/compras/FolhaDePreco";
 import { BotaoDividir, DividirConta } from "@/components/compras/DividirConta";
-import { BotaoComparar, ComparadorEmbalagens } from "@/components/compras/ComparadorEmbalagens";
+import { ComparadorEmbalagens } from "@/components/compras/ComparadorEmbalagens";
 import { AtualizarSozinha } from "@/components/compras/AtualizarSozinha";
 import { OpcoesDaLista } from "@/components/compras/OpcoesDaLista";
 import { resumoDaLista, type Participante } from "@/lib/listas";
@@ -352,10 +352,9 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
       />
 
       <div className="fora-da-compra">
-        {/* Na gôndola: começar a compra (tempo e carrinho presos embaixo) e comparar embalagens, lado a lado. */}
+        {/* Começar a compra: a tela vira modo foco. Comparar embalagens fica na barra da compra e na ficha do item. */}
         <div className="compra-atalhos-topo">
           {ativos.length > 0 && <ComecarCompra listaId={atual.id} />}
-          <BotaoComparar />
         </div>
 
         {ativos.length > 0 && (
@@ -511,7 +510,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
         <PainelDespensa listaId={atual.id} itens={resDespensa.data ?? []} />
       </div>
 
-      <ComparadorEmbalagens />
+      <ComparadorEmbalagens key={`comparar-${atual.id}`} itens={ativos.map((i) => ({ id: i.id, nome: i.nome }))} />
 
       <DividirConta
         key={`dividir-${atual.id}`}

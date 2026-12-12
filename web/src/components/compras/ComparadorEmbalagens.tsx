@@ -1,17 +1,19 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Scale, X } from "lucide-react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { Plus, Trash2, X } from "lucide-react";
+import { aplicarEmbalagem } from "@/app/(app)/compras/actions";
+import { avisar } from "@/lib/avisos";
+import { chamarAction } from "@/lib/chamar-action";
 import {
   BASE_DO_EIXO,
-  compararEmbalagens,
+  compararVarias,
   embalagemParaGuardar,
   EVENTO_COMPARAR,
   fmtCusto,
   fmtPct,
   lerNumero,
   lerPacote,
-  NOME_DO_EIXO,
   UNIDADES_COMPARAR,
   type CustoNormalizado,
   type DetalheComparar,
@@ -45,102 +47,128 @@ const rotulo = (c: Campos) => {
 };
 const custo = (c: CustoNormalizado) => `${fmtCusto(c.valor)} / ${BASE_DO_EIXO[c.eixo]}`;
 
-// O botão fica à vista, abaixo de "Adicionar"; a gaveta fica fora, porque a folha do bipe e a ficha do item também a abrem.
-export function BotaoComparar() {
-  return (
-    <button
-      type="button"
-      className="row-action-btn compra-comparar-abrir"
-      onClick={() => window.dispatchEvent(new CustomEvent(EVENTO_COMPARAR))}
-    >
-      <Scale size={16} aria-hidden /> Comparar embalagens
-    </button>
-  );
+const LETRAS = "ABCDEF";
+
+export interface ItemParaAplicar {
+  id: string;
+  nome: string;
 }
 
-// Duas embalagens (do mesmo produto ou de parecidos): qual custa menos por 100 g, 100 ml ou unidade. Abre numa gaveta
-// por cima da lista, de qualquer altura, sem sair da tela. Nada é gravado: é uma conta de bancada para a gôndola.
-export function ComparadorEmbalagens() {
+// Duas ou mais embalagens (do mesmo produto ou de parecidos): qual custa menos por 100 g, 100 ml, metro ou unidade.
+// Abre numa gaveta por cima da lista. A conta não grava nada; "Usar esta" leva o preço e o tamanho ao item.
+export function ComparadorEmbalagens({ itens }: { itens: ItemParaAplicar[] }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const primeiro = useRef<HTMLInputElement>(null);
-  const tamanhoB = useRef<HTMLInputElement>(null);
-  const [a, setA] = useState<Campos>(VAZIO);
-  const [b, setB] = useState<Campos>(VAZIO);
-  // A unidade da B acompanha a da A até a pessoa mexer na B (g com kg, por exemplo).
-  const [bManual, setBManual] = useState(false);
-  const r = compararEmbalagens(embalagem(a), embalagem(b));
+  const [opcoes, setOpcoes] = useState<Campos[]>([VAZIO, VAZIO]);
+  // A unidade das outras acompanha a da A até a pessoa mexer numa delas (g com kg, por exemplo).
+  const [unidadeManual, setUnidadeManual] = useState(false);
+  const [levar, setLevar] = useState(1);
+  const [alvo, setAlvo] = useState("");
+  const [pending, startTransition] = useTransition();
+  const r = compararVarias(opcoes.map(embalagem), levar);
   // Só quando a ficha de um item abriu a gaveta: devolve o preço escolhido para ela.
   const [usarNaFicha, setUsarNaFicha] = useState<DetalheComparar["aoUsar"] | null>(null);
+  const tamanhos = useRef<(HTMLInputElement | null)[]>([]);
 
-  // Abre pelo botão da tela (sem detalhe), pela folha do bipe (a embalagem bipada entra como A, só se a gaveta estiver
-  // vazia: o que a pessoa já digitou não é sobrescrito) ou pela ficha do item (zera tudo e usa só o item atual).
+  // Abre pela barra da compra (sem detalhe), pela folha do bipe (a embalagem bipada entra como A, só se a gaveta
+  // estiver vazia) ou pela ficha do item (zera tudo e usa só o item atual).
   const estaVazia = useRef(true);
-  const bManualRef = useRef(false);
+  const manualRef = useRef(false);
   useEffect(() => {
-    estaVazia.current = !a.tamanho.trim() && !a.preco.trim();
-    bManualRef.current = bManual;
+    estaVazia.current = !opcoes[0].tamanho.trim() && !opcoes[0].preco.trim();
+    manualRef.current = unidadeManual;
   });
   useEffect(() => {
     const aoPedir = (ev: Event) => {
-      const d = (ev as CustomEvent<DetalheComparar>).detail;
+      const d = (ev as CustomEvent<DetalheComparar | null>).detail;
       const nova = d && (d.zerar || estaVazia.current);
-      if (d?.zerar) {
-        setB({ ...VAZIO, unidade: d.unidade });
-        setBManual(false);
-      } else if (nova) {
-        setB((atual) => (bManualRef.current ? atual : { ...atual, unidade: d.unidade }));
+      if (nova) {
+        const primeira = { tamanho: d.tamanho, unidade: d.unidade, preco: d.preco, pacote: d.pacote, doItem: d.zerar };
+        setOpcoes((atuais) =>
+          d.zerar
+            ? [primeira, { ...VAZIO, unidade: d.unidade }]
+            : [primeira, ...atuais.slice(1).map((c) => (manualRef.current ? c : { ...c, unidade: d.unidade }))],
+        );
+        if (d.zerar) {
+          setUnidadeManual(false);
+          setLevar(1);
+        }
       }
-      if (nova) setA({ tamanho: d.tamanho, unidade: d.unidade, preco: d.preco, pacote: d.pacote, doItem: d.zerar });
       setUsarNaFicha(() => d?.aoUsar ?? null);
       ref.current?.showModal();
-      const faltaA = nova ? !d.tamanho : estaVazia.current;
-      setTimeout(() => (faltaA ? primeiro : tamanhoB).current?.focus(), 0);
+      const vaga = nova ? (d.tamanho ? 1 : 0) : estaVazia.current ? 0 : 1;
+      setTimeout(() => tamanhos.current[vaga]?.focus(), 0);
     };
     window.addEventListener(EVENTO_COMPARAR, aoPedir);
     return () => window.removeEventListener(EVENTO_COMPARAR, aoPedir);
   }, []);
 
   function limpar() {
-    setA(VAZIO);
-    setB(VAZIO);
-    setBManual(false);
-    primeiro.current?.focus();
+    setOpcoes([VAZIO, VAZIO]);
+    setUnidadeManual(false);
+    setLevar(1);
+    setAlvo("");
+    tamanhos.current[0]?.focus();
   }
 
   // O que veio de um item não fica para o próximo.
   function aoFechar() {
     if (!usarNaFicha) return;
-    setA(VAZIO);
-    setB(VAZIO);
-    setBManual(false);
+    limpar();
     setUsarNaFicha(null);
   }
 
-  function compararVencedora(vencedora: Campos) {
-    setA(vencedora);
-    setB({ ...VAZIO, unidade: vencedora.unidade });
-    setBManual(false);
-    tamanhoB.current?.focus();
+  function mudar(i: number, c: Campos) {
+    const unidadeMudou = c.unidade !== opcoes[i].unidade;
+    if (unidadeMudou && i > 0) setUnidadeManual(true);
+    setOpcoes(
+      opcoes.map((o, j) => (j === i ? c : i === 0 && unidadeMudou && !unidadeManual ? { ...o, unidade: c.unidade } : o)),
+    );
   }
 
   function usar(c: Campos, botao: HTMLElement) {
     const e = embalagem(c);
-    usarNaFicha?.({ preco: Math.round(e.preco * 100) / 100, embalagem: embalagemParaGuardar(e), doItem: !!c.doItem });
-    botao.closest("dialog")?.close();
+    const preco = Math.round(e.preco * 100) / 100;
+    const nova = embalagemParaGuardar(e);
+    if (usarNaFicha) {
+      usarNaFicha({ preco, embalagem: nova, doItem: !!c.doItem });
+      botao.closest("dialog")?.close();
+      return;
+    }
+    const dados = new FormData();
+    dados.set("preco", preco.toFixed(2));
+    dados.set("levar", String(levar));
+    if (nova) {
+      dados.set("tam", String(nova.tamanho));
+      dados.set("un", nova.unidade);
+      dados.set("pct", String(nova.pacote));
+    }
+    const item = itens.find((i) => i.id === alvo);
+    if (!item) return;
+    startTransition(async () => {
+      const { error } = await chamarAction(() => aplicarEmbalagem(item.id, dados));
+      if (error) return avisar(error);
+      ref.current?.close();
+      avisar(`${item.nome}: ${fmtBRL(preco)} aplicado.`, undefined, "ok");
+    });
   }
 
-  function mudarA(c: Campos) {
-    setA(c);
-    if (!bManual && c.unidade !== b.unidade) setB((atual) => ({ ...atual, unidade: c.unidade }));
-  }
-
-  function linha(nome: string, c: Campos, set: (c: Campos) => void, refTamanho?: React.Ref<HTMLInputElement>) {
+  function linha(i: number, c: Campos) {
+    const nome = LETRAS[i];
+    const set = (novo: Campos) => mudar(i, novo);
+    const venceu = r.tipo === "vence" && r.melhor === i;
+    const custoDela = r.tipo === "vence" || r.tipo === "empate" ? r.custos[i] : null;
     return (
-      <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
-        <legend className="form-label">Embalagem {nome}</legend>
+      <fieldset key={i} className={`compra-opcao${venceu ? " venceu" : ""}`}>
+        <legend className="form-label">
+          Embalagem {nome}
+          {custoDela && <span> · {custo(custoDela)}</span>}
+          {venceu && <strong> · mais barata</strong>}
+        </legend>
         <div style={{ display: "flex", gap: 8 }}>
           <input
-            ref={refTamanho}
+            ref={(el) => {
+              tamanhos.current[i] = el;
+            }}
             className="form-control"
             inputMode="decimal"
             autoComplete="off"
@@ -154,15 +182,12 @@ export function ComparadorEmbalagens() {
             className="form-control"
             aria-label={`Unidade da embalagem ${nome}`}
             value={c.unidade}
-            onChange={(e) => {
-              if (nome === "B") setBManual(true);
-              set({ ...c, unidade: e.target.value as UnidadeComparar });
-            }}
+            onChange={(e) => set({ ...c, unidade: e.target.value as UnidadeComparar })}
             style={{ width: 84 }}
           >
             {UNIDADES_COMPARAR.map((u) => (
               <option key={u} value={u}>
-                {u}
+                {u === "un" ? "un / rolos" : u}
               </option>
             ))}
           </select>
@@ -177,20 +202,36 @@ export function ComparadorEmbalagens() {
             style={{ flex: 1, minWidth: 0 }}
           />
         </div>
-        <input
-          className="form-control"
-          inputMode="numeric"
-          autoComplete="off"
-          placeholder="Unidades no pacote (ex.: 12 rolos)"
-          aria-label={`Unidades no pacote da embalagem ${nome}`}
-          aria-invalid={lerPacote(c.pacote) === null}
-          value={c.pacote}
-          onChange={(e) => set({ ...c, pacote: e.target.value })}
-          style={{ marginTop: 8 }}
-        />
+        <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+          <input
+            className="form-control"
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder="Unidades no pacote (ex.: 12 rolos)"
+            aria-label={`Unidades no pacote da embalagem ${nome}`}
+            aria-invalid={lerPacote(c.pacote) === null}
+            value={c.pacote}
+            onChange={(e) => set({ ...c, pacote: e.target.value })}
+            style={{ flex: 1, minWidth: 0 }}
+          />
+          {opcoes.length > 2 && (
+            <button type="button" className="compra-opcoes" aria-label={`Tirar a embalagem ${nome}`} onClick={() => setOpcoes(opcoes.filter((_, j) => j !== i))}>
+              <Trash2 size={18} aria-hidden />
+            </button>
+          )}
+        </div>
       </fieldset>
     );
   }
+
+  // Com vencedora clara, só ela; em empate ou diferença pequena, a pessoa escolhe qual.
+  const escolhas =
+    r.tipo === "vence" && !r.pequena
+      ? [r.melhor]
+      : r.tipo === "vence" || r.tipo === "empate"
+        ? opcoes.flatMap((_, i) => (r.custos[i] ? [i] : []))
+        : [];
+  const podeAplicar = !!usarNaFicha || itens.length > 0;
 
   return (
     <dialog
@@ -208,68 +249,84 @@ export function ComparadorEmbalagens() {
           <X size={20} aria-hidden />
         </button>
       </div>
-      {linha("A", a, mudarA, primeiro)}
-      {linha("B", b, setB, tamanhoB)}
-      <div aria-live="polite" className="compra-comparar-resultado">
-        {!r && <p className="form-hint">Preencha tamanho e preço das duas para comparar.</p>}
-        {r?.tipo === "incomparavel" && (
-          <p className="form-hint">
-            Não dá para comparar {NOME_DO_EIXO[r.a.eixo]} com {NOME_DO_EIXO[r.b.eixo]}. Use o mesmo tipo de medida nas duas.
-          </p>
+      <div className="sheet-list">
+        {opcoes.map((c, i) => linha(i, c))}
+        {opcoes.length < LETRAS.length && (
+          <button
+            type="button"
+            className="row-action-btn compra-comparar-abrir"
+            onClick={() => setOpcoes([...opcoes, { ...VAZIO, unidade: opcoes[0].unidade }])}
+          >
+            <Plus size={16} aria-hidden /> Outra embalagem
+          </button>
         )}
-        {r && r.tipo !== "incomparavel" && (
-          <>
-            <p style={{ margin: "0 0 4px" }}>
-              A: <strong>{custo(r.a)}</strong> · B: <strong>{custo(r.b)}</strong>
+        <div className="compra-levar">
+          <span className="form-label">Vou levar (pacotes)</span>
+          <div className="compra-passo">
+            <button type="button" aria-label="Levar um a menos" onClick={() => setLevar(Math.max(1, levar - 1))}>
+              −
+            </button>
+            <output aria-live="polite">{levar}</output>
+            <button type="button" aria-label="Levar um a mais" onClick={() => setLevar(Math.min(99, levar + 1))}>
+              +
+            </button>
+          </div>
+        </div>
+        <div aria-live="polite" className="compra-comparar-resultado">
+          {r.tipo === "incompleto" && <p className="form-hint">Preencha tamanho e preço de pelo menos duas.</p>}
+          {r.tipo === "incomparavel" && (
+            <p className="form-hint">
+              Não dá para comparar medidas de tipos diferentes (peso, volume, unidades…). Use o mesmo tipo em todas.
             </p>
-            {r.tipo === "empate" && <p style={{ fontWeight: 700, margin: 0 }}>Praticamente o mesmo custo.</p>}
-            {r.tipo === "vence" && r.pequena && (
-              <p style={{ fontWeight: 700, margin: 0 }}>
-                Diferença pequena ({fmtPct(r.economiaPct)}): decida pela marca e pela qualidade.
-                <span style={{ display: "block", fontWeight: 400 }}>
-                  Pelo custo, {r.vencedor.toUpperCase()} ({rotulo(r.vencedor === "a" ? a : b)}) sai um pouco mais em conta.
-                </span>
-              </p>
+          )}
+          {r.tipo === "empate" && <p style={{ fontWeight: 700, margin: 0 }}>Praticamente o mesmo custo.</p>}
+          {r.tipo === "vence" && (
+            <p style={{ fontWeight: 700, margin: 0 }}>
+              {r.pequena
+                ? `Diferença pequena (${fmtPct(r.economiaPct)}): decida pela marca e pela qualidade.`
+                : `${LETRAS[r.melhor]} (${rotulo(opcoes[r.melhor])}) é ${fmtPct(r.economiaPct)} mais barata que ${LETRAS[r.segunda]}.`}
+              <span style={{ display: "block", fontWeight: 400 }}>
+                Levando {levar}, {LETRAS[r.melhor]} sai {fmtBRL(r.economiaReais)} mais em conta.
+              </span>
+            </p>
+          )}
+        </div>
+        {escolhas.length > 0 && podeAplicar && (
+          <>
+            {!usarNaFicha && (
+              <div className="form-group">
+                <label className="form-label" htmlFor="comparador-item">
+                  Aplicar ao item
+                </label>
+                <select id="comparador-item" className="form-control" value={alvo} onChange={(e) => setAlvo(e.target.value)}>
+                  <option value="">Escolha o item da lista</option>
+                  {itens.map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {i.nome}
+                    </option>
+                  ))}
+                </select>
+              </div>
             )}
-            {r.tipo === "vence" && !r.pequena && (
-              <p style={{ fontWeight: 700, margin: 0 }}>
-                Mais vantajosa: {r.vencedor.toUpperCase()} ({rotulo(r.vencedor === "a" ? a : b)}) · {fmtPct(r.economiaPct)} mais
-                barata
-                <span style={{ display: "block", fontWeight: 400 }}>
-                  A {r.vencedor === "a" ? "B" : "A"} ({rotulo(r.vencedor === "a" ? b : a)}) custaria {fmtBRL(r.equivalente)} no
-                  preço da {r.vencedor.toUpperCase()}: {fmtBRL(r.economiaReais)} a menos.
-                </span>
-              </p>
-            )}
-          </>
-        )}
-      </div>
-      {r && r.tipo !== "incomparavel" && (
-        <>
-          {/* Com vencedora clara, só ela; em empate ou diferença pequena, a pessoa escolhe. */}
-          {usarNaFicha &&
-            (r.tipo === "vence" && !r.pequena ? [r.vencedor] : (["a", "b"] as const)).map((lado) => (
-              <button key={lado} type="button" className="btn-submit" style={{ marginTop: 0 }} onClick={(ev) => usar(lado === "a" ? a : b, ev.currentTarget)}>
-                Usar este preço: {lado.toUpperCase()} ({fmtBRL(embalagem(lado === "a" ? a : b).preco)})
+            {escolhas.map((i) => (
+              <button
+                key={i}
+                type="button"
+                className="btn-submit"
+                style={{ marginTop: 0, marginBottom: 8 }}
+                disabled={pending || (!usarNaFicha && !alvo)}
+                onClick={(ev) => usar(opcoes[i], ev.currentTarget)}
+              >
+                Usar esta: {LETRAS[i]} ({fmtBRL(embalagem(opcoes[i]).preco)})
               </button>
             ))}
-          {r.tipo === "vence" && (
-            <button
-              type="button"
-              className="row-action-btn compra-comparar-abrir"
-              onClick={() => compararVencedora(r.vencedor === "a" ? a : b)}
-            >
-              Comparar a vencedora com outra
-            </button>
-          )}
-        </>
-      )}
-      <p className="form-hint" style={{ margin: 0 }}>
-        Compara só o custo por quantidade, com o preço da embalagem inteira. Confira marca, folhas e concentração.
-      </p>
-      <button type="button" className="row-action-btn" style={{ width: "100%" }} onClick={limpar}>
-        Limpar e comparar outro
-      </button>
+          </>
+        )}
+        <p className="form-hint">Compara só o custo por quantidade, com o preço da embalagem inteira.</p>
+        <button type="button" className="row-action-btn" style={{ width: "100%" }} onClick={limpar}>
+          Limpar e comparar outro
+        </button>
+      </div>
     </dialog>
   );
 }

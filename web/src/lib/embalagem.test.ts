@@ -5,6 +5,7 @@ import {
   DIFERENCA_PEQUENA_PCT,
   lerPacote,
   compararEmbalagens,
+  compararVarias,
   custoNormalizado,
   ehUnidade,
   lerNumero,
@@ -215,5 +216,26 @@ describe("comparar: cm, folhas, preço por metro e entradas absurdas", () => {
   it("para gravar: cm vira metro, folhas fica sem tamanho", () => {
     expect(embalagemParaGuardar({ preco: 5, tamanho: 50, unidade: "cm" })).toEqual({ tamanho: 0.5, unidade: "m", pacote: 1 });
     expect(embalagemParaGuardar({ preco: 5, tamanho: 100, unidade: "folhas" })).toBeNull();
+  });
+});
+
+describe("compararVarias", () => {
+  const e = (preco: number, tamanho: number, unidade: "g" | "kg" | "ml" | "l" | "un") => ({ preco, tamanho, unidade });
+  it("acha a mais barata entre três, com g e kg juntos, e a economia pela quantidade que vou levar", () => {
+    // 400 g a 20 = 5,00/100 g · 1 kg a 40 = 4,00/100 g · 200 g a 9 = 4,50/100 g
+    const r = compararVarias([e(20, 400, "g"), e(40, 1, "kg"), e(9, 200, "g")], 2);
+    expect(r.tipo).toBe("vence");
+    if (r.tipo !== "vence") return;
+    expect([r.melhor, r.segunda]).toEqual([1, 2]);
+    expect(Math.round(r.economiaPct)).toBe(11);
+    expect(r.economiaReais).toBe(10); // 2 kg: 90 na segunda, 80 na melhor
+  });
+  it("ignora a linha em branco e pede duas", () => {
+    expect(compararVarias([e(20, 400, "g"), e(Number.NaN, Number.NaN, "g")]).tipo).toBe("incompleto");
+    expect(compararVarias([e(20, 400, "g"), e(Number.NaN, 1, "g"), e(9, 200, "g")]).tipo).toBe("vence");
+  });
+  it("peso com volume não se compara; custos iguais empatam", () => {
+    expect(compararVarias([e(5, 1, "kg"), e(5, 1, "l")]).tipo).toBe("incomparavel");
+    expect(compararVarias([e(5, 500, "ml"), e(10, 1, "l")]).tipo).toBe("empate");
   });
 });

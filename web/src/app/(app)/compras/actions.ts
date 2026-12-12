@@ -12,6 +12,7 @@ import {
   normalizar,
   precoValido,
   quantidadeDoBipe,
+  quantidadeEhTamanho,
   separarItens,
   sugerirSecao,
   totalSeTodosComPreco,
@@ -323,6 +324,50 @@ export async function repetirUltimaCompra(listaId: string): Promise<ActionResult
       })),
     );
     if (error) return falha(msgErro(error, "Não foi possível repetir a compra."));
+    revalidar();
+    return OK;
+  });
+}
+
+// "Usar esta" do comparador: o preço (de um pacote) e o tamanho vão para o item. A quantidade só muda quando a pessoa
+// vai levar mais de um, ou quando estava em peso/medida (o preço passou a ser por pacote).
+export async function aplicarEmbalagem(id: string, formData: FormData): Promise<ActionResult> {
+  return comContexto(async (ctx, supabase) => {
+    if (!ehUuid(id)) return falha("Item inválido.");
+    const preco = lerPreco(formData);
+    if (preco === null || preco === "invalido") return falha("Preço inválido.");
+    const lida = lerEmbalagem(formData);
+    if ("erro" in lida) return falha(lida.erro);
+    const levar = quantidadeDoBipe(texto(formData, "levar"));
+    if (levar === "invalida") return falha("Quantidade inválida: use um número inteiro de 1 a 99.");
+
+    const { data: item, error: erroItem } = await supabase
+      .from("itens_compra")
+      .select("*")
+      .eq("id", id)
+      .eq("household_id", ctx.householdId)
+      .is("arquivado_em", null)
+      .maybeSingle<ItemCompra>();
+    if (erroItem) return falha(msgErro(erroItem, "Não foi possível aplicar o preço."));
+    if (!item) return falha("Item não encontrado. Recarregue a página.");
+
+    const emMedida = tipoDePreco(item.quantidade) !== "pacote" || (!!item.quantidade && quantidadeEhTamanho(item.quantidade));
+    const quantidade = levar !== null ? String(levar) : emMedida ? "1" : item.quantidade;
+    const nova = lida.campos;
+    // O código de barras era de outra embalagem: não leva este preço para o histórico dela.
+    const outra =
+      nova.pack_size !== null &&
+      item.pack_size != null &&
+      (Number(item.pack_size) !== nova.pack_size || item.pack_unit !== nova.pack_unit || (item.pack_count ?? null) !== nova.pack_count);
+    const { data, error } = await supabase
+      .from("itens_compra")
+      .update({ preco, quantidade, ...(nova.pack_size !== null ? nova : {}), ...(outra && item.ean ? { ean: null } : {}) })
+      .eq("id", id)
+      .eq("household_id", ctx.householdId)
+      .is("arquivado_em", null)
+      .select("id");
+    if (error) return falha(msgErro(error, "Não foi possível aplicar o preço."));
+    if (!data?.length) return falha("Item não encontrado. Recarregue a página.");
     revalidar();
     return OK;
   });

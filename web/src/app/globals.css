@@ -3047,6 +3047,40 @@ body:has(.compra-pagina[data-mercado]) .aviso-area {
     border-width: 0;
   }
 }
+.compra-opcao {
+  margin: 0 0 8px;
+  padding: 8px;
+  border: 1px solid var(--card-bd);
+  border-radius: var(--radius-sm);
+}
+.compra-opcao.venceu {
+  border-color: var(--casal);
+  box-shadow: inset 0 0 0 1px var(--casal);
+}
+/* A legenda dentro da caixa, para a borda não riscar o texto. */
+.compra-opcao > legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 6px;
+}
+.compra-opcao > legend + * {
+  clear: both;
+}
+.compra-levar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 0;
+}
+.compra-levar .form-label {
+  margin: 0;
+}
+.compra-levar output {
+  min-width: 44px;
+  text-align: center;
+  font-weight: 700;
+}
 .compra-preco-grande {
   font-size: 28px;
   font-weight: 800;
