@@ -56,23 +56,29 @@ interface Props {
   nomeLista: string;
   // Carrinho, se já tem algo nele; senão o previsto da lista (dá para cobrar antes de comprar).
   valorSugerido: number;
+  // Itens do carrinho (ou da lista) sem preço: o sugerido fica abaixo do real, e a folha avisa.
+  semPreco: number;
   familia: string[];
 }
 
 // Divide em partes iguais entre quem participou: a família já vem marcada, nomes de fora entram uma vez e ficam
 // lembrados; tocar no nome tira da conta. As partes fecham nos centavos. "Enviar" usa o compartilhar do celular.
-export function DividirConta({ listaId, nomeLista, valorSugerido, familia }: Props) {
+export function DividirConta({ listaId, nomeLista, valorSugerido, semPreco, familia }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const idBase = useId();
   const [valor, setValor] = useState(0);
   const [pessoas, setPessoas] = useState<Pessoa[]>([]);
   const [novo, setNovo] = useState("");
+  const [doFinalizar, setDoFinalizar] = useState(false);
 
   // A família chega como texto para o efeito não reassinar a cada renderização.
   const familiaTexto = familia.join("\n");
   useEffect(() => {
-    const abrir = () => {
-      setValor(Math.round(valorSugerido * 100) / 100);
+    // A folha do Finalizar manda o valor pago (o carrinho já esvaziou); os outros botões usam o sugerido.
+    const abrir = (e: Event) => {
+      const doEvento = (e as CustomEvent<{ valor?: number } | null>).detail?.valor;
+      setValor(Math.round((doEvento ?? valorSugerido) * 100) / 100);
+      setDoFinalizar(doEvento != null);
       setPessoas(lerPessoas(listaId, familiaTexto ? familiaTexto.split("\n") : []));
       setNovo("");
       ref.current?.showModal();
@@ -102,19 +108,24 @@ export function DividirConta({ listaId, nomeLista, valorSugerido, familia }: Pro
   const partes = entram.map((p, i) => ({ nome: p.nome, valor: valores[i] ?? 0 }));
   const texto = textoDaDivisao(nomeLista, valor, partes);
 
-  async function enviar() {
-    if (!texto) return;
+  async function copiar() {
     try {
-      if (navigator.share) {
-        await navigator.share({ text: texto });
-        return;
-      }
       await navigator.clipboard.writeText(texto);
       avisar("Divisão copiada. Cole no grupo.", undefined, "ok");
+    } catch {
+      avisar("Não foi possível copiar. Os valores estão na tela.");
+    }
+  }
+
+  async function enviar() {
+    if (!texto) return;
+    if (!navigator.share) return copiar();
+    try {
+      await navigator.share({ text: texto });
     } catch (e) {
-      // Fechar a folha de compartilhar não é erro.
+      // Fechar a folha de compartilhar não é erro; qualquer outra falha cai para copiar.
       if (e instanceof DOMException && e.name === "AbortError") return;
-      avisar("Não foi possível compartilhar. Copie os valores da tela.");
+      await copiar();
     }
   }
 
@@ -142,7 +153,13 @@ export function DividirConta({ listaId, nomeLista, valorSugerido, familia }: Pro
             placeholder="R$ 0,00"
             autoComplete="off"
           />
-          <p className="form-hint">Vem do carrinho (ou do previsto da lista, para cobrar antes). Pode mudar.</p>
+          <p className="form-hint">
+            {doFinalizar
+              ? "O valor pago na compra. Pode mudar."
+              : semPreco > 0
+                ? `${semPreco === 1 ? "1 item está" : `${semPreco} itens estão`} sem preço e fora deste valor: confira antes de dividir.`
+                : "Vem do carrinho (ou do previsto da lista, para cobrar antes). Pode mudar."}
+          </p>
         </div>
 
         <fieldset className="form-group" style={{ border: 0, padding: 0, margin: "0 0 8px" }}>

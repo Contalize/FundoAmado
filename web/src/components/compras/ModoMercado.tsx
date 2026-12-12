@@ -22,6 +22,11 @@ function ler(listaId: string): number | null {
   }
 }
 
+// Também chamada pelo Finalizar: compra fechada, compra encerrada.
+export function encerrarCompra(listaId: string) {
+  gravar(listaId, null);
+}
+
 function gravar(listaId: string, inicio: number | null) {
   try {
     if (inicio) localStorage.setItem(chave(listaId), String(inicio));
@@ -76,10 +81,22 @@ export function BarraDaCompra({ listaId, noCarrinho, ativos, totalCarrinho, prev
   const [agora, setAgora] = useState(() => Date.now());
   useEffect(() => {
     if (!inicio) return;
-    const t = setInterval(() => setAgora(Date.now()), 30_000);
-    return () => clearInterval(t);
+    // O relógio anda a cada 30 s e acerta na hora quando a pessoa volta ao app (o intervalo para em segundo plano).
+    const tique = () => setAgora(Date.now());
+    const t = setInterval(tique, 30_000);
+    const t0 = setTimeout(tique, 0);
+    document.addEventListener("visibilitychange", tique);
+    return () => {
+      clearInterval(t);
+      clearTimeout(t0);
+      document.removeEventListener("visibilitychange", tique);
+    };
   }, [inicio]);
-  if (!inicio) return null;
+  // Lista sem nada a comprar (tudo fechado ou removido): a compra acabou, e a barra não volta com o tempo antigo.
+  useEffect(() => {
+    if (inicio && ativos === 0) encerrar();
+  }, [inicio, ativos, encerrar]);
+  if (!inicio || ativos === 0) return null;
 
   const acima = previsto > 0 ? Math.round((totalCarrinho - previsto) * 100) / 100 : 0;
   return (

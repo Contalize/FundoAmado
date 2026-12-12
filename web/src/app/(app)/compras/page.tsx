@@ -26,7 +26,7 @@ import { ehUuid } from "@/lib/form";
 import { fmtBRL, MONTH_NAMES } from "@/lib/format";
 import { ActionButton } from "@/components/ActionButton";
 import { AdicionarItem } from "@/components/compras/AdicionarItem";
-import { NovaLista } from "@/components/compras/NovaLista";
+import { ListaAtualAVista, NovaLista } from "@/components/compras/NovaLista";
 import { BarraDaCompra, ComecarCompra } from "@/components/compras/ModoMercado";
 import { BotaoDividir, DividirConta } from "@/components/compras/DividirConta";
 import { BotaoComparar, ComparadorEmbalagens } from "@/components/compras/ComparadorEmbalagens";
@@ -288,6 +288,7 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
           ))}
         </nav>
         <NovaLista outros={outros} />
+        <ListaAtualAVista listaId={atual.id} />
       </div>
 
       <AdicionarItem
@@ -466,20 +467,19 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
         listaId={atual.id}
         nomeLista={atual.nome}
         valorSugerido={totalCarrinho > 0 ? totalCarrinho : totalEstimado}
+        semPreco={(noCarrinho.length > 0 ? noCarrinho : ativos).filter((i) => i.preco == null).length}
         familia={ctx.members.map((m) => m.profiles?.display_name ?? "Alguém")}
       />
 
       {/* Por último: presa ao pé da tela enquanto a compra está em curso. */}
-      {ativos.length > 0 && (
-        <BarraDaCompra
-          listaId={atual.id}
-          noCarrinho={noCarrinho.length}
-          ativos={ativos.length}
-          totalCarrinho={totalCarrinho}
-          previsto={totalEstimado}
-          semPreco={ativos.length - comPreco}
-        />
-      )}
+      <BarraDaCompra
+        listaId={atual.id}
+        noCarrinho={noCarrinho.length}
+        ativos={ativos.length}
+        totalCarrinho={totalCarrinho}
+        previsto={totalEstimado}
+        semPreco={ativos.length - comPreco}
+      />
     </>
   );
 }

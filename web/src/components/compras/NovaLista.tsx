@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, X } from "lucide-react";
 import { criarLista } from "@/app/(app)/compras/actions";
@@ -139,4 +139,14 @@ export function NovaLista({ outros, primeira }: Props) {
       </dialog>
     </>
   );
+}
+
+// Com muitas listas, a faixa rola de lado: a lista aberta (ex.: a recém-criada, no fim) é trazida para a vista.
+export function ListaAtualAVista({ listaId }: { listaId: string }) {
+  useEffect(() => {
+    document
+      .querySelector<HTMLElement>('.compra-listas [aria-current="true"]')
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [listaId]);
+  return null;
 }

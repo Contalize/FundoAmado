@@ -67,7 +67,7 @@ Linha nunca se apaga nem se renumera: muda o status (Ativo, Movido, Aposentado),
 | F059 | Preço do pacote, por kg ou por litro | ficha > "O preço é" | 2 | Ativo | 11/12: novo | `components/compras/EditarItem.tsx` » `Por litro` |
 | F060 | Marcar Comprei, Não tinha ou Depois (adiado não soma) | ficha, três blocos acima do rodapé | 2 | Movido | 11/12: novo; facelift aprovado: de chips para blocos | `components/compras/EditarItem.tsx` » `Não tinha` |
 | F061 | Mercado: "Estou no mercado" (tempo, carrinho × previsto) | Mercado, ao lado de Comparar; barra presa embaixo durante a compra | 1 | Ativo | 12/12: novo; o início fica no aparelho, por lista, até "Encerrar" ou 12 h | `components/compras/ModoMercado.tsx` » `Estou no mercado` |
-| F062 | Mercado: dividir a conta entre pessoas | Mercado, cartão de progresso ou barra da compra > Dividir | 2 | Ativo | 12/12: novo; partes iguais que fecham nos centavos, família marcada, nomes de fora lembrados por lista neste aparelho; não lança nada | `components/compras/DividirConta.tsx` » `Enviar a divisão` |
+| F062 | Mercado: dividir a conta entre pessoas | Mercado, cartão de progresso, barra da compra ou folha do Finalizar > Dividir | 2 | Ativo | 12/12: novo; partes iguais que fecham nos centavos, família marcada, nomes de fora lembrados por lista neste aparelho; não lança nada | `components/compras/DividirConta.tsx` » `Enviar a divisão` |
 
 ## Pendências conhecidas
 

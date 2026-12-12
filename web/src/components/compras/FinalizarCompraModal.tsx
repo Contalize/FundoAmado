@@ -9,6 +9,8 @@ import { avisar } from "@/lib/avisos";
 import { chamarAction } from "@/lib/chamar-action";
 import { fmtBRL, fmtDataBR } from "@/lib/format";
 import { digitosParaValor, formatarCentavosBRL } from "@/lib/moeda";
+import { EVENTO_DIVIDIR } from "@/lib/racha";
+import { encerrarCompra } from "@/components/compras/ModoMercado";
 import { ChipsPagador } from "@/components/lancamentos/ChipsPagador";
 import type { Categoria, HouseholdMember, ResponsavelTipo } from "@/lib/supabase/types";
 
@@ -104,6 +106,7 @@ export function FinalizarCompraModal({
         return;
       }
       ref.current?.close();
+      encerrarCompra(listaId); // compra fechada: o "Estou no mercado" desliga
       avisar(r.error ?? `Compra finalizada · ${fmtBRL(valorMoeda)} lançado!`, {
         rotulo: "Desfazer",
         aoTocar: () => {
@@ -175,6 +178,16 @@ export function FinalizarCompraModal({
                 {semPreco === 1 ? "1 item sem preço" : `${semPreco} itens sem preço`}: digite o total pago.
               </p>
             )}
+            {/* Churrasco e afins: dividir o valor pago entre quem participou, sem sair daqui. */}
+            <button
+              type="button"
+              className="row-action-btn"
+              style={{ marginTop: 6 }}
+              disabled={valorMoeda <= 0}
+              onClick={() => window.dispatchEvent(new CustomEvent(EVENTO_DIVIDIR, { detail: { valor: valorMoeda } }))}
+            >
+              <Users size={16} aria-hidden /> Dividir este valor entre pessoas
+            </button>
           </div>
 
           {/* Quem pagou: Toggle de 1 toque com inicial do parceiro */}
